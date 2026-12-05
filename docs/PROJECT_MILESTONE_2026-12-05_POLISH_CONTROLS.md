@@ -33,3 +33,7 @@ CleverKeysPL, trial/polish-keyboard-controls, HEAD 1ac0e95c3df72ea730f6c5a78eec0
 ## Zgłoszenie z pola czatu, 5 grudnia 2026
 
 Na APK z CI #202 (CleverKeysPL, trial/polish-keyboard-controls, HEAD f00a9112e74fbf596332bbf024556cef4846c5e6) użytkownik potwierdził nieskuteczne cofnięcie korekty „ggfdd” → „grze”. W SuggestionHandler poprawiono ustalanie pozycji po korekcie, jeśli tekst przed kursorem i raportowana pozycja przy wpisaniu spacji aktualizują się w różnym czasie. W KeyEventHandler na Androidzie 14+ przywrócenie używa replaceText na sprawdzonym zakresie. LearningFunnelBookkeepingTest obejmuje przykład użytkownika i wywołanie tej ścieżki na symulowanym API 35. Kontrola git diff --check przeszła. Nowy APK, suma kontrolna i wynik testu fizycznego wymagają sprawdzenia po CI.
+
+## CI #203, 5 grudnia 2026
+
+CleverKeysPL, trial/polish-keyboard-controls, HEAD f46b8ec9c8dc20c23008b1083dd1edfba89efb2c, run 47577385199. Kompilacja aplikacji zakończona powodzeniem. Kompilator testów nie rozpoznał bezpośredniego odwołania do sun.misc.Unsafe w LearningFunnelBookkeepingTest. Zestaw JVM nie ruszył, publikację APK pominięto, brak sumy APK. Test ustawia teraz symulowane API 35 przez refleksję, zgodnie ze sposobem użytym w MonetDynamicColorGateTest. Sprawdzić kolejny przebieg, potem „ggfdd” → „grze” → Backspace w polu czatu na Nubii.

@@ -666,17 +666,20 @@ class LearningFunnelBookkeepingTest {
         handler.handleCursorParkPrediction(field, ic)
         // android.jar reports SDK 0 in mock tests. Exercise the Android 15 dispatch.
         val sdk = android.os.Build.VERSION::class.java.getField("SDK_INT")
-        val unsafe = sun.misc.Unsafe::class.java.getDeclaredField("theUnsafe").apply {
-            isAccessible = true
-        }.get(null) as sun.misc.Unsafe
-        val base = unsafe.staticFieldBase(sdk)
-        val offset = unsafe.staticFieldOffset(sdk)
+        val unsafeClass = Class.forName("sun.misc.Unsafe")
+        val unsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
+        val fieldClass = java.lang.reflect.Field::class.java
+        val base = unsafeClass.getMethod("staticFieldBase", fieldClass).invoke(unsafe, sdk)
+        val offset = unsafeClass.getMethod("staticFieldOffset", fieldClass).invoke(unsafe, sdk)
+        val putInt = unsafeClass.getMethod("putInt", Any::class.java, Long::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType)
         val previous = android.os.Build.VERSION.SDK_INT
         try {
-            unsafe.putInt(base, offset, 35)
+            putInt.invoke(unsafe, base, offset, 35)
+            assertWithMessage("fixture simulates Android 15").that(android.os.Build.VERSION.SDK_INT).isEqualTo(35)
             tapBackspace(field)
         } finally {
-            unsafe.putInt(base, offset, previous)
+            putInt.invoke(unsafe, base, offset, previous)
         }
         verify(exactly = 1) { ic.replaceText(0, 5, "ggfdd ", 1, null) }
         verify(exactly = 0) { ic.setSelection(any(), any()) }

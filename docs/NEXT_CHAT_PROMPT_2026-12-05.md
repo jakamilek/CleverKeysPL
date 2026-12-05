@@ -5,3 +5,4 @@ Aktualizacja: PR #5 zawiera teraz kolejną próbę arm64-v8a. Zacznij od końcow
 Run #200 zakończył się dwoma błędami JVM. Opis poprawek jest w sekcji „CI #200”. Zacznij od najnowszego runu PR #5.
 Po CI #201 sprawdź najnowszy run PR #5 oraz sekcję CI #201 w raporcie. Testy na Nubii pozostają otwarte.
 APK #202 nadal nie przywracał „ggfdd” w polu czatu. Sprawdź najnowszy CI i próbę opisaną w sekcji „Zgłoszenie z pola czatu”.
+Po CI #203 sprawdź wynik poprawki kompilacji testu API 35 oraz artefakt PR #5.
