@@ -1904,7 +1904,7 @@ class SuggestionHandler(
                 // URL bar must still replace the typed partial token — we detect
                 // these fields up front and force the editor-scan fallback.
                 val syncSuppressedField = !contextTracker.shouldSyncForInputType(editorInfo)
-                val automaticSpacing = editorInfo != null
+                val hasEditor = editorInfo != null
 
                 // Next-word call-site 3 (audit §4.4): a NEXT_WORD candidate that
                 // was APPENDED after swipe alternates must append after the
@@ -1946,7 +1946,7 @@ class SuggestionHandler(
                     val before = inputConnection.getTextBeforeCursor(rejectedWord.length + 2, 0)?.toString()
                     val deleteCount = SmartAutoSpace.committedWordDeleteCount(before, rejectedWord)
                         ?: if (inTermuxApp && before == null) {
-                            rejectedWord.length + if (automaticSpacing && config.auto_space_after_suggestion) 1 else 0
+                            rejectedWord.length + if (hasEditor && config.auto_space_after_suggestion) 1 else 0
                         } else {
                             // Stale alternate: never erase unrelated text at a moved caret.
                             contextTracker.clearLastAutoInsertedWord()
@@ -2055,6 +2055,9 @@ class SuggestionHandler(
 
                 // Add space before word if previous character isn't whitespace.
                 // Swipe and tap share both the preference and live-field formatting policy.
+                val automaticSpacing = hasEditor && !SmartAutoSpace.continuesUrl(
+                    try { inputConnection.getTextBeforeCursor(256, 0) } catch (_: Exception) { null }
+                )
                 val needsSpaceBefore = if (!automaticSpacing || !config.auto_space_before_suggestion) {
                     false  // User disabled leading space, or the field requires literal spacing
                 } else {

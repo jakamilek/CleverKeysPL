@@ -7,6 +7,14 @@ package tribixbite.cleverkeys
  */
 object SmartAutoSpace {
 
+    private val urlPrefix = Regex("""[A-Za-z][A-Za-z0-9+.-]*://\S*$""")
+
+    /** A completion after a URL scheme stays attached to the address in any editor. */
+    fun continuesUrl(before: CharSequence?): Boolean {
+        if (before == null || !before.contains("://")) return false
+        return urlPrefix.containsMatchIn(before)
+    }
+
     /** Characters that ALWAYS open a group — never valid as closers. */
     private val UNAMBIGUOUS_OPENERS = setOf('(', '[', '{', '“', '„', '‘', '«', '¿', '¡')
 

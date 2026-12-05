@@ -7,3 +7,9 @@ Użytkownik potwierdził poprawne działanie importu practical v13 w zaakceptowa
 Sprawdzone pliki obejmują res/xml/bottom_row.xml, res/xml/bottom_row_pl.xml, LayoutModifier.kt, KeyboardData.kt, Pointers.kt, SubkeyPopoverState.kt, Keyboard2View.kt, KeyEventHandler.kt i SuggestionHandler.kt. Kontrola XML potwierdziła pięć klawiszy, ich szerokości, przypisania alternatywne i zgodność standardowej spacji. Dodano przypadki regresji przytrzymania i zaktualizowano oczekiwania testów interpunkcji. Gradle wrapper nie pobrał dystrybucji. Brak wyniku kompilacji, JVM, CI, APK oraz testu nowego kodu na urządzeniu.
 
 Do sprawdzenia na urządzeniu: rozpoznana nazwa zapisanego układu Polski2, symbole w używanym motywie, pięć stuknięć oraz przytrzymań, dostępność systemowego dyktowania, gest kursora spacji i Backspace w SimpleX. Sprawdzić A/ą przy szybkim pisaniu, swipe między literami, interpunkcję po dwóch słowach w wyszukiwaniu oraz w edytorach ograniczających dopuszczalne znaki. Kolejno push, sprawdzenie CI, build próbny i odbiór telefonu.
+
+## Kolejne sprawdzenie CI
+
+PR #5, HEAD 47ef77bb0b69bd12a8a52a087152eb4ca17cbee3. W runie 47512706666 przeszły Security Scan, Code Quality Checks i zestaw SwipeAutocapCommitTest. Zestaw SuggestionTapPartialReplaceTest zgłosił cztery błędy. Dwa ujawniły rzeczywistą regresję przy uzupełnianiu adresu https://exa, dwa dotyczyły starych oczekiwań odstępów w wyszukiwaniu i po wyborze wariantu w polu hasła. APK nie został udostępniony.
+
+Poprawka w SmartAutoSpace.kt i SuggestionHandler.kt rozpoznaje schemat URL w tekście przed kursorem. Uzupełnianie adresu zachowuje jego ciągłość, a zwykłe zapytanie w pasku adresu nadal otrzymuje odstępy. SuggestionTapPartialReplaceTest obejmuje oba zastosowania. Do sprawdzenia pozostają wynik kolejnego CI i zachowanie na urządzeniu.
