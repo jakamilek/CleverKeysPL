@@ -13,3 +13,11 @@ Do sprawdzenia na urządzeniu: rozpoznana nazwa zapisanego układu Polski2, symb
 PR #5, HEAD 47ef77bb0b69bd12a8a52a087152eb4ca17cbee3. W runie 47512706666 przeszły Security Scan, Code Quality Checks i zestaw SwipeAutocapCommitTest. Zestaw SuggestionTapPartialReplaceTest zgłosił cztery błędy. Dwa ujawniły rzeczywistą regresję przy uzupełnianiu adresu https://exa, dwa dotyczyły starych oczekiwań odstępów w wyszukiwaniu i po wyborze wariantu w polu hasła. APK nie został udostępniony.
 
 Poprawka w SmartAutoSpace.kt i SuggestionHandler.kt rozpoznaje schemat URL w tekście przed kursorem. Uzupełnianie adresu zachowuje jego ciągłość, a zwykłe zapytanie w pasku adresu nadal otrzymuje odstępy. SuggestionTapPartialReplaceTest obejmuje oba zastosowania. Do sprawdzenia pozostają wynik kolejnego CI i zachowanie na urządzeniu.
+
+## Kolejna próba na Nubii, 5 grudnia 2026
+
+Gałąź trial/polish-keyboard-controls, PR #5. Poprzedni HEAD 18ebac8425676a6f1f1b9a22fb5f4c38a9674d83. HEAD zmian aplikacji 58dace70c7d3e2fcfd10e175490199acd4c6c4e9.
+
+W build.gradle ograniczono APK tej gałęzi w CI dla PR do arm64-v8a. Pointers i Keyboard2View otwierają aktywne akcje klawisza 123 w jednym rzędzie i przekazują ostatnią próbkę krótkiego gestu do ImprovedSwipeGestureRecognizer. KeyEventHandler i SuggestionHandler obsługują granicę słowa po dodaniu do słownika oraz cofnięcie korekty przy niepełnych odpowiedziach edytora. Dodano przypadki regresji w EditorSpacingIntegrationTest, PointersSubkeyPopoverTest, SwipeNonLatinSwipeTypingTest i LearningFunnelBookkeepingTest.
+
+Kontrola git diff --check przeszła. Lokalny Gradle nie mógł pobrać dystrybucji 8.10.2. Przy sporządzaniu tego wpisu brak wyniku CI, nowego APK i jego sumy kontrolnej. Sprawdzić najnowszy run PR #5, a następnie na telefonie wykonać gest p → o, osobne stuknięcie p, przytrzymanie 123 przy lewej krawędzi oraz wpisanie nieznanego wyrazu, spację, natychmiastowy Backspace, dodanie przywróconego słowa i wpisanie litery a. Porównać w aplikacji, w której wystąpił problem, i w drugim edytorze.
