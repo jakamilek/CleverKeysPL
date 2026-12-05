@@ -142,6 +142,28 @@ class PointersSubkeyPopoverTest {
     }
 
     @Test
+    fun polishLetterOffersOnlyAssignedVariants() {
+        hold(key = keyE.copy(holdLetterVariants = true), snap = snap(popover = false))
+        val state = handler.shown!!
+        assertEquals(2, state.slots.size)
+        moveTo(400f, 450f)
+        release()
+        assertTrue(handler.ups.isEmpty())
+        assertTrue(handler.assignRequests.isEmpty())
+    }
+
+    @Test
+    fun holdingEmojiCommitsGifOnceWithoutOpeningEmojiOnRelease() {
+        val key = KeyboardData.Key.EMPTY
+            .withKeyValue(0, KeyValue.getKeyByName("switch_emoji"))
+            .withKeyValue(2, KeyValue.getKeyByName("switch_gif"))
+            .copy(holdSubkeys = true)
+        hold(key, snap = snap(popover = false))
+        release()
+        assertEquals(listOf(KeyValue.getKeyByName("switch_gif")), handler.ups)
+    }
+
+    @Test
     fun popoverDisabled_holdStillRepeats() {
         hold(snap = snap(popover = false))
 

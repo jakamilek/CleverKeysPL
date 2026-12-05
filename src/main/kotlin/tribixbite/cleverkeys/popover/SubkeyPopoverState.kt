@@ -72,7 +72,7 @@ class SubkeyPopoverState(
         if (!armed) armed = SubkeyPopoverGeometry.isArmed(restX, restY, x, y, cellWidth, cellHeight)
         val next = if (armed) SubkeyPopoverGeometry.slotAt(
             x - centreX, y - centreY, cellWidth, cellHeight, neutralWidthFraction, neutralHeightFraction
-        ) else null
+        ).takeIf { slot(it) != null } else null
         if (next == active) return false
         active = next
         activeSince = now

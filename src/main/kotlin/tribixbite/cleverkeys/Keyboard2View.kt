@@ -1644,7 +1644,7 @@ class Keyboard2View @JvmOverloads constructor(
                 // the two render overlaid. Mask is 0 (draw everything) for the common
                 // no-custom-mappings case and for non-candidate keys (empty-string cache
                 // sentinel -> empty mapping set).
-                val coveredSubLabels = if (hasCustomMappings)
+                val coveredSubLabels = if (hasCustomMappings && !k.holdSubkeys)
                     SwipeDirection.coveredSubLabelMask(
                         _shortSwipeManager.getMappingsForKey(_keyCodeLowerCache[k] ?: "").keys
                     )
@@ -1655,7 +1655,7 @@ class Keyboard2View @JvmOverloads constructor(
                 }
                 // Draw custom short swipe mappings (they own their slots — see above).
                 // Skip the whole overlay when no custom mappings are configured (R2 early-out).
-                if (hasCustomMappings)
+                if (hasCustomMappings && !k.holdSubkeys)
                     drawCustomMappings(canvas, k, x, y, keyW, keyH, tc, snap)
                 drawIndication(canvas, k, x, y, keyW, keyH, tc)
                 x += _keyWidth * k.width

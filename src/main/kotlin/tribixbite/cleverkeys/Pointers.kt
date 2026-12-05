@@ -260,6 +260,17 @@ class Pointers(
             return
         }
 
+        if (ptr.key.holdSubkeys) {
+            removePtr(ptr)
+            ptr.value?.let {
+                _handler.onPointerDown(it, false)
+                _handler.onPointerUp(it, ptr.modifiers)
+            }
+            clearLatched()
+            _handler.onPointerFlagsChanged(null)
+            return
+        }
+
         // Handle TrackPoint mode completion
         if (ptr.hasFlagsAny(FLAG_P_TRACKPOINT_MODE)) {
             if (BuildConfig.ENABLE_VERBOSE_LOGGING) Log.d("Pointers", "Path: TRACKPOINT completion")
@@ -377,7 +388,7 @@ class Pointers(
         // Allow entry if either Swipe Typing (Char keys) OR Short Gestures (Any key) is enabled
         val isCharKey = ptr_value != null && ptr_value.getKind() == KeyValue.Kind.Char
         val canSwipeType = snap.swipe_typing_enabled && isCharKey
-        val canShortGesture = snap.short_gestures_enabled && ptr_value != null
+        val canShortGesture = snap.short_gestures_enabled && ptr_value != null && !holdOnly(ptr)
 
         if (BuildConfig.ENABLE_VERBOSE_LOGGING) Log.d("Pointers", "Gesture check: isCharKey=$isCharKey, canSwipeType=$canSwipeType, canShortGesture=$canShortGesture, " +
             "gesture=${ptr.gesture}, hasExcludedFlags=${ptr.hasFlagsAny(FLAG_P_SLIDING or FLAG_P_SWIPE_TYPING or FLAG_P_LATCHED)}, hasKey=${ptr.key != null}")
@@ -483,7 +494,7 @@ class Pointers(
                 // UPDATED v1.32.926: Check custom mappings BEFORE blocking check
                 // Custom user-defined mappings should ALWAYS work, even with shift active
                 // Only built-in sublabel gestures are blocked when modifiers are active on char keys
-                if (snap.short_gestures_enabled && (!ptr.hasLeftStartingKey || allowLeftKey) &&
+                if (canShortGesture && (!ptr.hasLeftStartingKey || allowLeftKey) &&
                     distance > 0 // Basic check that we moved
                 ) {
                     
@@ -777,7 +788,7 @@ class Pointers(
         // Check if this is a backspace key for potential selection-delete mode
         val isBackspace = isBackspaceKey(value)
 
-        if (mightBeSwipe || hasNavSubkeys || isBackspace) {
+        if (mightBeSwipe || hasNavSubkeys || isBackspace || key.holdSubkeys) {
             ptr.flags = ptr.flags or FLAG_P_DEFERRED_DOWN
         }
 
@@ -793,7 +804,7 @@ class Pointers(
         // or when this is a backspace key (might enter selection-delete mode)
         // The character/key will be output in onTouchUp if it turns out not to be a swipe/TrackPoint/selection
         // OR in handleLongPress if key repeat triggers
-        if (!mightBeSwipe && !hasNavSubkeys && !isBackspace) {
+        if (!mightBeSwipe && !hasNavSubkeys && !isBackspace && !key.holdSubkeys) {
             _handler.onPointerDown(value, false)
         }
     }
@@ -1028,7 +1039,7 @@ class Pointers(
         val dy = adjustedY - ptr.downY
         val dist = abs(dx) + abs(dy)
 
-        if (dist >= snap.swipe_dist_px && ptr.gesture == null) {
+        if (!holdOnly(ptr) && dist >= snap.swipe_dist_px && ptr.gesture == null) {
             // Pointer moved significantly - check for special key activation FIRST
             val a = atan2(dy, dx) + Math.PI
             val direction = ((a * 8 / Math.PI).toInt() + 12) % 16
@@ -1086,7 +1097,7 @@ class Pointers(
                 "shouldCollect=$shouldCollectPath"
         }
 
-        if (shouldCollectPath) {
+        if (shouldCollectPath && !ptr.key.holdSubkeys) {
             // Track swipe movement for path collection
             if (BuildConfig.ENABLE_VERBOSE_LOGGING) Log.d("Pointers", "onTouchMove: collecting point ($x, $y) for potential swipe")
             _handler.onSwipeMove(x, y, _swipeRecognizer)
@@ -1569,7 +1580,7 @@ class Pointers(
         }
 
         // Hold-then-select subkey popover: replaces key repeat on the keys it applies to.
-        if (snap.subkey_popover_enabled && movementDist <= HOLD_STILLNESS_PX && tryOpenSubkeyPopover(ptr, snap)) {
+        if ((snap.subkey_popover_enabled || holdOnly(ptr)) && movementDist <= HOLD_STILLNESS_PX && tryOpenSubkeyPopover(ptr, snap)) {
             return
         }
 
@@ -1622,7 +1633,10 @@ class Pointers(
      * (TrackPoint), keys `modify_long_press` remaps (voice/IME switch), and anything that is not
      * text (Char/String).
      */
+    private fun holdOnly(ptr: Pointer) = ptr.key.holdSubkeys || ptr.key.holdLetterVariants
+
     private fun isSubkeyPopoverKey(ptr: Pointer): Boolean {
+        if (ptr.key.holdSubkeys) return true
         val value = ptr.value ?: return false
         if (ptr.hasFlagsAny(FLAG_P_LATCHABLE or FLAG_P_LATCHED)) return false
         if (value.hasFlagsAny(KeyValue.FLAG_SPECIAL)) return false
@@ -1638,11 +1652,18 @@ class Pointers(
         val metrics = _handler.subkeyPopoverMetrics(ptr.key) ?: return false
 
         val rawCode = ptr.key.keys[0]?.getString()?.lowercase() ?: ""
-        val keyCode = rawCode.takeIf { ShortSwipeCustomizationManager.isMappableKeyCode(it) }
+        val keyCode = rawCode.takeUnless { ptr.key.holdSubkeys }?.takeIf { ShortSwipeCustomizationManager.isMappableKeyCode(it) }
         val slots = SubkeyPopoverSlots.resolve(
             defaultAt = { dir -> _handler.modifyKey(ptr.key.keys[dir.subLabelIndex], ptr.modifiers) },
             customAt = { dir -> keyCode?.let { _customSwipeManager.getMapping(it, dir) } },
         )
+        val choices = if (holdOnly(ptr)) slots.filterNot { it is PopoverSlot.Empty } else slots
+        if (ptr.key.holdSubkeys && choices.size == 1) {
+            val only = choices.single() as PopoverSlot.Default
+            emitSubkeyValue(ptr, only.value, snap)
+            return true
+        }
+        if (holdOnly(ptr) && choices.isEmpty()) return false
         // A key with nothing to show and nothing assignable keeps its old hold (repeat).
         if (keyCode == null && slots.all { it is PopoverSlot.Empty }) return false
 
@@ -1651,7 +1672,7 @@ class Pointers(
             keyCode = keyCode,
             keyLabel = value.getString(),
             keyLabelUsesKeyFont = value.hasFlagsAny(KeyValue.FLAG_KEY_FONT),
-            slots = slots,
+            slots = choices,
             restX = ptr.lastX,
             restY = ptr.lastY,
             centreX = SubkeyPopoverGeometry.gridCentre(ptr.lastX, metrics.cellWidth, metrics.viewWidth),
@@ -1679,7 +1700,7 @@ class Pointers(
         _longpress_handler.removeMessages(state.dwellWhat)
         state.dwellWhat = -1
         val slot = state.slot(state.active)
-        if (slot != null && SubkeyPopoverSlots.isEditable(slot)) {
+        if (slot != null && state.keyCode != null && SubkeyPopoverSlots.isEditable(slot)) {
             state.dwellWhat = uniqueTimeoutWhat++
             _longpress_handler.sendEmptyMessageDelayed(state.dwellWhat, SubkeyPopoverState.DWELL_EDIT_MS)
         }
