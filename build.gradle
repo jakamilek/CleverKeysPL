@@ -348,7 +348,12 @@ android {
     abi {
       enable true
       reset()
-      include 'armeabi-v7a', 'arm64-v8a', 'x86_64'
+      if (System.getenv('GITHUB_HEAD_REF') == 'trial/polish-keyboard-controls' ||
+          project.findProperty('arm64Only') == 'true') {
+        include 'arm64-v8a'
+      } else {
+        include 'armeabi-v7a', 'arm64-v8a', 'x86_64'
+      }
       universalApk false
     }
   }
