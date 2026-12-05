@@ -743,6 +743,14 @@ class SuggestionHandler(
         }
     }
 
+    private fun autocorrectCursor(ic: InputConnection): Int? = try {
+        herbertSelection(ic)?.takeIf {
+            it.selectionStart >= 0 && it.selectionStart == it.selectionEnd
+        }?.let { it.startOffset + it.selectionStart }
+    } catch (_: RuntimeException) {
+        null
+    }
+
     private fun bookmarkMatches(bookmark: AutocorrectBookmark?, ic: InputConnection?, info: EditorInfo?): Boolean {
         if (bookmark == null || ic !== bookmark.connection || info !== bookmark.info || ic == null || isPasswordMode ||
             info == null || (info.inputType and InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT ||
@@ -3281,10 +3289,7 @@ class SuggestionHandler(
                                     // - We need to delete both the word AND the space, then insert corrected word + space
 
                                     // Delete the typed word + space (already committed)
-                                    val selection = try { herbertSelection(inputConnection) } catch (_: Exception) { null }
-                                    val beforeCorrectionCursor = selection?.takeIf {
-                                        it.selectionStart >= 0 && it.selectionStart == it.selectionEnd
-                                    }?.let { it.startOffset + it.selectionStart }
+                                    val beforeCorrectionCursor = autocorrectCursor(inputConnection)
                                     // Some editors supply the cursor only after accepting the replacement.
                                     val originalToken = "$completedWord "
                                     val previousPrefix = if (beforeCorrectionCursor == null) {
@@ -3324,8 +3329,7 @@ class SuggestionHandler(
                                                 val prefix = previousPrefix ?: return@mapNotNull null
                                                 if (inputConnection.getTextBeforeCursor(prefix.length + token.length, 0)
                                                         ?.toString() != prefix + token) return@mapNotNull null
-                                                val post = herbertSelection(inputConnection) ?: return@mapNotNull null
-                                                post.startOffset + post.selectionEnd
+                                                autocorrectCursor(inputConnection) ?: return@mapNotNull null
                                             }
                                             AutocorrectBookmark(inputConnection, editorInfo, correctedWord,
                                                 separator, cursor,

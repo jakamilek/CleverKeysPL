@@ -636,6 +636,16 @@ class LearningFunnelBookkeepingTest {
         assertWithMessage("exact original spelling restored").that(editor.toString()).isEqualTo("fix grzeje ")
     }
 
+    @Test fun unavailableCursorAfterCorrectionLeavesTheCommittedWordIntact() {
+        val field = attachAutocorrectEditor()
+        config.autocorrect_enabled = true
+        every { predictor.autoCorrect("grzeje") } returns "grzejemy"
+        every { ic.getExtractedText(any(), any()) } throws IllegalStateException("cursor unavailable")
+        type("grzeje ", field)
+        assertWithMessage("correction was committed once").that(editor.toString()).isEqualTo("grzejemy ")
+        assertWithMessage("undo requires a verified position").that(handler.canUndoTypedAutocorrect(ic, field)).isFalse()
+    }
+
     @Test fun ordinaryFieldBackspaceRestoresCorrectionAndSpaceAfterPredictionStateReset() {
         val field = attachAutocorrectEditor()
         config.autocorrect_enabled = true

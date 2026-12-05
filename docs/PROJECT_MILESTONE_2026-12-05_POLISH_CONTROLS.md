@@ -25,3 +25,7 @@ Kontrola git diff --check przeszła. Lokalny Gradle nie mógł pobrać dystrybuc
 ## CI #200, 5 grudnia 2026
 
 PR #5, trial/polish-keyboard-controls, testowany HEAD 1a5c8c0b9671cf324c0af48075a073aefd839868. W runie 47573140621 kompilacja, Security Scan i Code Quality Checks przeszły. Dwa z 2932 testów JVM zakończyły się błędem. ConfigSnapshotRatchetTest wykrył odczyt zmiennej konfiguracji przy oderwaniu palca, a ReleasePackagingDriftTest odczytał listę ABI próby jako listę wydania. Publikacja APK została pominięta, więc brak artefaktu i sumy kontrolnej. Poprawka przenosi wybór trybu do konfiguracji zapamiętanej przy dotknięciu klawisza (Keyboard2View, Pointers, Config, ConfigSnapshot, ConfigSnapshotFixture). W build.gradle wydanie czerpie ABI z mapy kodów wersji, próba wybiera arm64-v8a, a ReleasePackagingDriftTest sprawdza oba warianty. Kolejny krok to sprawdzenie CI, a po uzyskaniu APK test telefonu opisany powyżej.
+
+## CI #201, 5 grudnia 2026
+
+CleverKeysPL, trial/polish-keyboard-controls, HEAD 1ac0e95c3df72ea730f6c5a78eec0db957409659. Run 47574004447 przeszedł kompilację i wszystkie 2932 testy czystej JVM. W LearningFunnelBookkeepingTest 1 z 61 testów zakończył się wyjątkiem Stub! z android.jar przy odczycie kursora po zapisaniu autokorekty. Publikację APK pominięto, brak artefaktu i sumy kontrolnej. SuggestionHandler obsługuje wyjątek przy odczycie pozycji zarówno przed korektą, jak i po niej. Dodano regresję dla niedostępnej pozycji po zapisie. Kolejny krok to weryfikacja nowego CI i test telefonu po publikacji APK.
