@@ -78,10 +78,10 @@ class ReleasePackagingDriftTest {
         assertWithMessage("a universal APK would defeat the 'smaller downloads' promise")
             .that(Regex("""\buniversalApk\s+false\b""").containsMatchIn(body)).isTrue()
 
-        val included = Regex("""include\s+((?:'[^']+'\s*,?\s*)+)""").find(body)
-            ?.let { Regex("""'([^']+)'""").findAll(it.groupValues[1]).map { m -> m.groupValues[1] }.toSet() }
-        assertWithMessage("the split ABI list must be exactly the ABIs abiCodes can number")
-            .that(included).isEqualTo(abiCodes.keys)
+        assertWithMessage("release splits use the complete ABI map and the trial selects arm64")
+            .that(buildGradle).contains("def splitAbis = arm64Only ? ['arm64-v8a'] : rootProject.ext.abiCodes.keySet().toList()")
+        assertWithMessage("the configured split list is passed to the Android plugin")
+            .that(body).contains("include(*splitAbis)")
     }
 
     /**

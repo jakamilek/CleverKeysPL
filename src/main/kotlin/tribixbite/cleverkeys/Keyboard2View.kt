@@ -16,6 +16,8 @@ import android.util.AttributeSet
 import android.util.DisplayMetrics
 import android.util.Log
 import android.util.LruCache
+import android.view.Gravity
+import android.widget.PopupWindow
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -487,6 +489,7 @@ class Keyboard2View @JvmOverloads constructor(
     }
 
     fun reset() {
+        traceBackspace("view reset")
         _mods = Pointers.Modifiers.EMPTY
         _pointers.clear()
         requestLayout()
@@ -497,6 +500,7 @@ class Keyboard2View @JvmOverloads constructor(
      * Clear swipe typing state after suggestion selection
      */
     fun clearSwipeState() {
+        traceBackspace("view clear swipe state")
         // Clear any ongoing swipe gestures
         _pointers.clear()
         invalidate()
@@ -572,6 +576,28 @@ class Keyboard2View @JvmOverloads constructor(
         _config.handler?.key_up(k, mods)
         updateFlags()
         invalidate()
+    }
+
+    override fun tryWordCapitalization(): Boolean =
+        _config.handler?.tryWordCapitalization() ?: false
+
+    override fun beginBackspaceHold(): Boolean = _config.handler?.beginBackspaceHold() ?: false
+    override fun beginBackspaceDrag(): Boolean = _config.handler?.beginBackspaceDrag() ?: false
+    override fun deleteBackspaceHoldWord(): Boolean = _config.handler?.deleteBackspaceHoldWord() ?: false
+    override fun previewPreviousBackspaceWord(): Boolean = _config.handler?.previewPreviousBackspaceWord() ?: false
+    override fun stepBackspaceHold(direction: Int): Boolean =
+        _config.handler?.stepBackspaceHold(direction) ?: false
+    override fun finishBackspaceHold(commit: Boolean) {
+        _config.handler?.finishBackspaceHold(commit)
+        updateFlags()
+        invalidate()
+    }
+    override fun keepBackspaceHoldSelection() { _config.handler?.keepBackspaceHoldSelection() }
+    override fun backspaceDensity(): Float = resources.displayMetrics.density
+    override fun backspaceScreenWidth(): Float = resources.displayMetrics.widthPixels.toFloat()
+    override fun backspaceKeyboardWidth(): Float = width.toFloat()
+    override fun traceBackspace(message: String) {
+        _keyboard2?.traceBackspaceGesture("POINTER $message")
     }
 
     override fun onPointerHold(k: KeyValue, mods: Pointers.Modifiers) {
@@ -740,6 +766,7 @@ class Keyboard2View @JvmOverloads constructor(
 
     /** The open popover, drawn over the keys at the end of [onDraw]; null when closed. */
     private var _subkeyPopover: SubkeyPopoverState? = null
+    private var characterPopup: PopupWindow? = null
     private val _subkeyPopoverRenderer = SubkeyPopoverRenderer()
 
     override fun subkeyPopoverMetrics(key: KeyboardData.Key): SubkeyPopoverMetrics? {
@@ -753,15 +780,34 @@ class Keyboard2View @JvmOverloads constructor(
     }
 
     override fun onSubkeyPopoverShow(state: SubkeyPopoverState) {
+        characterPopup?.dismiss()
+        characterPopup = null
         _subkeyPopover = state
+        val row = state.row
+        if (row != null && isAttachedToWindow) {
+            val strip = object : View(context) {
+                override fun onDraw(canvas: Canvas) {
+                    _tc?.let { _subkeyPopoverRenderer.drawRow(canvas, state, _theme, it.key) }
+                }
+            }
+            val popup = PopupWindow(strip, row.width, row.height, false).apply {
+                isTouchable = false
+                inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
+            }
+            popup.showAsDropDown(this, row.left, row.top - height, Gravity.NO_GRAVITY)
+            characterPopup = popup
+        }
         invalidate()
     }
 
     override fun onSubkeyPopoverUpdate(state: SubkeyPopoverState) {
+        characterPopup?.contentView?.invalidate()
         invalidate()
     }
 
     override fun onSubkeyPopoverDismiss() {
+        characterPopup?.dismiss()
+        characterPopup = null
         _subkeyPopover = null
         invalidate()
     }
@@ -1269,9 +1315,14 @@ class Keyboard2View @JvmOverloads constructor(
 
         when (action) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
-                _pointers.onTouchUp(event.getPointerId(event.actionIndex))
+                val i = event.actionIndex
+                val x = event.getX(i)
+                val y = event.getY(i)
+                val endKey = getKeyAtPosition(x, y)
+                _pointers.onTouchUp(event.getPointerId(i), x, y, endKey)
             }
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                _keyboard2?.flushPendingHerbertSwipe()
                 val p = event.actionIndex
                 val tx = event.getX(p)
                 val ty = event.getY(p)
@@ -1284,6 +1335,7 @@ class Keyboard2View @JvmOverloads constructor(
                     _pointers.onTouchMove(event.getX(p), event.getY(p), event.getPointerId(p))
             }
             MotionEvent.ACTION_CANCEL -> {
+                traceBackspace("touch CANCEL")
                 _pointers.onTouchCancel()
             }
             else -> return false
@@ -1618,7 +1670,7 @@ class Keyboard2View @JvmOverloads constructor(
                 // the two render overlaid. Mask is 0 (draw everything) for the common
                 // no-custom-mappings case and for non-candidate keys (empty-string cache
                 // sentinel -> empty mapping set).
-                val coveredSubLabels = if (hasCustomMappings)
+                val coveredSubLabels = if (hasCustomMappings && !k.holdSubkeys)
                     SwipeDirection.coveredSubLabelMask(
                         _shortSwipeManager.getMappingsForKey(_keyCodeLowerCache[k] ?: "").keys
                     )
@@ -1629,7 +1681,7 @@ class Keyboard2View @JvmOverloads constructor(
                 }
                 // Draw custom short swipe mappings (they own their slots — see above).
                 // Skip the whole overlay when no custom mappings are configured (R2 early-out).
-                if (hasCustomMappings)
+                if (hasCustomMappings && !k.holdSubkeys)
                     drawCustomMappings(canvas, k, x, y, keyW, keyH, tc, snap)
                 drawIndication(canvas, k, x, y, keyW, keyH, tc)
                 x += _keyWidth * k.width
@@ -1643,7 +1695,7 @@ class Keyboard2View @JvmOverloads constructor(
         }
 
         // Subkey popover on top of everything; keep frames coming while it animates.
-        _subkeyPopover?.let { popover ->
+        _subkeyPopover?.takeIf { it.row == null }?.let { popover ->
             if (_subkeyPopoverRenderer.draw(canvas, popover, SubkeyPopoverState.now(), _theme, tc.key)) {
                 postInvalidateOnAnimation()
             }
@@ -1745,6 +1797,7 @@ class Keyboard2View @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        onSubkeyPopoverDismiss()
         super.onDetachedFromWindow()
         // R-6: cancel the Pointers-owned coroutine scope so the one-shot short-swipe
         // startup load doesn't leak an uncancelled scope when this view is detached or
