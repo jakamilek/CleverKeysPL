@@ -592,7 +592,7 @@ class SuggestionHandler(
         val after = try { connection.getTextAfterCursor(PersonalDictionaryToken.MAX_LENGTH + 2, 0)?.toString() }
             catch (_: Exception) { null } ?: return null
         val addSpace = config.auto_space_after_suggestion &&
-            EditorSpacingPolicy.allowsAutomaticSpacing(info, (config.edit_behavior ?: EditBehaviorOptions()).formatSearchFields) &&
+            info != null &&
             !SmartAutoSpace.hasSeparatorAfter(after.drop(offer.token.suffix.length).firstOrNull())
         val text = word + if (addSpace) " " else ""
         try { connection.beginBatchEdit() } catch (_: Exception) { return null }
@@ -1339,7 +1339,7 @@ class SuggestionHandler(
                 "TRIAL word-strip-v15 app=${BuildConfig.APPLICATION_ID} " +
                     "autocap=${config.autocapitalisation} capAtCursor=$autocapAtCursor " +
                     "before=${config.auto_space_before_suggestion} after=${config.auto_space_after_suggestion} " +
-                    "format=${!passwordField && EditorSpacingPolicy.allowsAutomaticSpacing(editorInfo, (config.edit_behavior ?: EditBehaviorOptions()).formatSearchFields)} " +
+                    "format=${editorInfo != null} " +
                     "language=$topLanguage provider=${provider != null} " +
                     "exactForms=${surfaceSlate.exactCase.count { it }}\n"
             )
@@ -1902,10 +1902,9 @@ class SuggestionHandler(
                 // (shouldSyncForInputType skips them), so deletion counts from the
                 // tracker are always (0,0) there. Tapping a suggestion in a browser
                 // URL bar must still replace the typed partial token — we detect
-                // these fields up front and (a) force the editor-scan fallback,
-                // (b) never inject a leading space (it would corrupt the value).
+                // these fields up front and force the editor-scan fallback.
                 val syncSuppressedField = !contextTracker.shouldSyncForInputType(editorInfo)
-                val automaticSpacing = !inPasswordField && EditorSpacingPolicy.allowsAutomaticSpacing(editorInfo, (config.edit_behavior ?: EditBehaviorOptions()).formatSearchFields)
+                val automaticSpacing = editorInfo != null
 
                 // Next-word call-site 3 (audit §4.4): a NEXT_WORD candidate that
                 // was APPENDED after swipe alternates must append after the
@@ -2058,11 +2057,6 @@ class SuggestionHandler(
                 // Swipe and tap share both the preference and live-field formatting policy.
                 val needsSpaceBefore = if (!automaticSpacing || !config.auto_space_before_suggestion) {
                     false  // User disabled leading space, or the field requires literal spacing
-                } else if (syncSuppressedField) {
-                    // #151: never inject a leading space into URL/email/etc. fields —
-                    // after replacing "exa" in "https://exa" the previous char is '/',
-                    // and " example" would corrupt the URL.
-                    false
                 } else {
                     try {
                         // SAS-1: read TWO chars — straight quotes " and ' are opener vs
@@ -2749,8 +2743,8 @@ class SuggestionHandler(
      * Shared field-aware separator for ordinary suggestion/undo commits.
      */
     private fun suggestionSpaceSuffix(ic: InputConnection?, info: EditorInfo?): String {
-        if (isPasswordMode || !config.auto_space_after_suggestion ||
-            !EditorSpacingPolicy.allowsAutomaticSpacing(info, (config.edit_behavior ?: EditBehaviorOptions()).formatSearchFields)) return ""
+        if (!config.auto_space_after_suggestion ||
+            info == null) return ""
         return if (SmartAutoSpace.hasSeparatorAfter(ic?.getTextAfterCursor(1, 0)?.firstOrNull())) "" else " "
     }
 

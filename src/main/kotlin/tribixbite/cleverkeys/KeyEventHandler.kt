@@ -716,8 +716,8 @@ class KeyEventHandler(
         // A formatter-added space is re-marked pending AFTER the commit below.
         var reMarkAutoSpaceAfterCommit = false
         val config = Config.globalConfig()
-        val automaticSpacing = EditorSpacingPolicy.allowsAutomaticSpacing(recv.getCurrentEditorInfo(),
-            (config.edit_behavior ?: EditBehaviorOptions()).formatSearchFields)
+        val editor = recv.getCurrentEditorInfo()
+        val automaticSpacing = editor != null
         if (automaticSpacing && config.double_space_to_period && !isKeyRepeat &&
             text.length == 1 && text[0] == ' ' && lastTypedChar == ' ' &&
             (currentTime - lastTypedTimestamp) < doubleSpaceThresholdMs) {
@@ -789,7 +789,8 @@ class KeyEventHandler(
         // below (autocap/handle_text_typed) still sees the bare char — the space is an
         // editor-text repair, not a typed character (the word context was already
         // committed at suggestion time).
-        val repairOwedSpace = automaticSpacing && owedTrailingSpaceWord != null &&
+        val repairOwedSpace = owedTrailingSpaceWord != null && EditorSpacingPolicy.allowsAutomaticSpacing(editor,
+            (config.edit_behavior ?: EditBehaviorOptions()).formatSearchFields) &&
             text.length == 1 && text[0].isLetterOrDigit() &&
             conn.getTextBeforeCursor(owedTrailingSpaceWord.length, 0)?.toString() ==
             owedTrailingSpaceWord

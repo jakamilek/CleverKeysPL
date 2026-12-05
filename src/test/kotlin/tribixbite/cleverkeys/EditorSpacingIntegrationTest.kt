@@ -81,35 +81,34 @@ class EditorSpacingIntegrationTest {
         before = "3"; type(','); type('1'); type('4')
         assertEquals("3,14", before)
     }
-    @Test fun searchActionDisablesPunctuationAndDoubleSpaceFormatting() {
+    @Test fun searchActionUsesOrdinaryPunctuation() {
         info.imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_FULLSCREEN
-        before = "Łódź "; type(','); type(' '); type(' ')
-        assertEquals("Łódź ,  ", before)
-        verify(exactly = 0) { conn.deleteSurroundingText(any(), any()) }
+        before = "Łódź "; type(',')
+        assertEquals("Łódź, ", before)
     }
-    @Test fun passwordVariantsRemainLiteral() {
+    @Test fun passwordVariantsFollowPunctuationPreferences() {
         for (variation in listOf(InputType.TYPE_TEXT_VARIATION_PASSWORD,
                 InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) {
             info.inputType = InputType.TYPE_CLASS_TEXT or variation
             before = "ab "; type('.')
-            assertEquals("ab .", before)
+            assertEquals("ab. ", before)
         }
     }
-    @Test fun technicalAndNumericFieldsRemainLiteral() {
+    @Test fun technicalAndNumericFieldsFollowPunctuationPreferences() {
         for (type in listOf(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
                 InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
                 InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
                 InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_DATETIME)) {
             info.inputType = type
             before = "ab "; type(',')
-            assertEquals("ab ,", before)
+            assertEquals("ab, ", before)
         }
     }
-    @Test fun changingTheLiveFieldDoesNotReuseOrdinaryTextFormatting() {
+    @Test fun switchingToSearchKeepsOrdinaryFormatting() {
         before = "Łódź"; type(',')
         info.imeOptions = EditorInfo.IME_ACTION_SEARCH
-        type('.')
-        assertEquals("Łódź, .", before)
+        before = "Test "; type('.')
+        assertEquals("Test. ", before)
     }
     @Test fun disabledPreferenceAndMissingEditorRemainLiteral() {
         config.smart_punctuation = false
@@ -144,17 +143,17 @@ class EditorSpacingIntegrationTest {
         verify(exactly = 0) { conn.getTextBeforeCursor(500, any()) }
         verify(exactly = 0) { conn.getTextAfterCursor(any(), any()) }
     }
-    @Test fun searchFormattingCanBeEnabledWithoutExposingPasswords() {
+    @Test fun searchPreferenceDoesNotOverrideUniformPunctuation() {
         config.edit_behavior = EditBehaviorOptions(formatSearchFields = true)
         info.imeOptions = EditorInfo.IME_ACTION_SEARCH
         before = "Łódź "; type(',')
         assertEquals("Łódź, ", before)
         info.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         before = "ab "; type(',')
-        assertEquals("ab ,", before)
+        assertEquals("ab, ", before)
         info.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         before = "ab "; type(',')
-        assertEquals("ab ,", before)
+        assertEquals("ab, ", before)
     }
     @Test fun punctuationAttachmentAndFollowingSpaceCanBeChangedSeparately() {
         config.edit_behavior = EditBehaviorOptions(punctuationAddSpace = false)
