@@ -976,7 +976,16 @@ class KeyEventHandler(
         try {
             conn.beginBatchEdit()
             if (!conn.setSelection(start, anchor)) return false
-            if (conn.getSelectedText(0)?.toString() != beforeCursor.takeLast(charsToDelete)) return false
+            val selected = conn.getSelectedText(0)?.toString() ?: run {
+                val snapshot = getCursorPos(conn) ?: return false
+                val from = snapshot.selectionStart
+                val to = snapshot.selectionEnd
+                val text = snapshot.text ?: return false
+                if (from !in 0..text.length || to !in from..text.length ||
+                    snapshot.startOffset + from != start || snapshot.startOffset + to != anchor) return false
+                text.subSequence(from, to).toString()
+            }
+            if (selected != beforeCursor.takeLast(charsToDelete)) return false
             accepted = conn.commitText(replacement, 1)
             if (!accepted) return false
         } finally {

@@ -609,6 +609,33 @@ class LearningFunnelBookkeepingTest {
         } finally { request.set(null, null) }
     }
 
+    @Test fun backspaceRestoresUnknownWordWithPartialEditorQueries() {
+        val field = attachAutocorrectEditor()
+        config.autocorrect_enabled = true
+        every { predictor.autoCorrect("grzeje") } returns "grzejemy"
+        editor.append("fix ")
+        var range: Pair<Int, Int>? = null
+        every { ic.setSelection(any(), any()) } answers { range = firstArg<Int>() to secondArg<Int>(); true }
+        every { ic.getExtractedText(any(), any()) } answers {
+            if (editor.toString() == "fix grzeje ") null else objenesis.newInstance(ExtractedText::class.java).apply {
+                startOffset = 4
+                text = editor.substring(4)
+                selectionStart = (range?.first ?: editor.length) - startOffset
+                selectionEnd = (range?.second ?: editor.length) - startOffset
+            }
+        }
+        every { ic.commitText(any(), any()) } answers {
+            val replacement = firstArg<CharSequence>().toString()
+            range?.let { editor.replace(it.first, it.second, replacement) } ?: editor.append(replacement)
+            range = null
+            true
+        }
+        type("grzeje ", field)
+        assertWithMessage("replacement happened").that(editor.toString()).isEqualTo("fix grzejemy ")
+        tapBackspace(field)
+        assertWithMessage("exact original spelling restored").that(editor.toString()).isEqualTo("fix grzeje ")
+    }
+
     @Test fun ordinaryFieldBackspaceRestoresCorrectionAndSpaceAfterPredictionStateReset() {
         val field = attachAutocorrectEditor()
         config.autocorrect_enabled = true

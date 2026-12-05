@@ -3285,6 +3285,13 @@ class SuggestionHandler(
                                     val beforeCorrectionCursor = selection?.takeIf {
                                         it.selectionStart >= 0 && it.selectionStart == it.selectionEnd
                                     }?.let { it.startOffset + it.selectionStart }
+                                    // Some editors supply the cursor only after accepting the replacement.
+                                    val originalToken = "$completedWord "
+                                    val previousPrefix = if (beforeCorrectionCursor == null) {
+                                        inputConnection.getTextBeforeCursor(originalToken.length + 32, 0)
+                                            ?.toString()?.takeIf { it.endsWith(originalToken) }
+                                            ?.dropLast(originalToken.length)
+                                    } else null
                                     inputConnection.deleteSurroundingText(completedWord.length + 1, 0)
 
                                     // Insert the corrected word WITH trailing space (normal apps only)
@@ -3306,14 +3313,22 @@ class SuggestionHandler(
                                     contextTracker.setLastAutoInsertedWord(correctedWord)
                                     contextTracker.setLastCommitSource(PredictionSource.AUTOCORRECT)
                                     contextTracker.setLastAutocorrectOriginalWord(completedWord)
-                                    if (correctionAccepted && beforeCorrectionCursor != null) {
+                                    if (correctionAccepted) {
                                         // Composing-less search editors can discard the trailing
                                         // space of a replacement commit. Stamp the actual verified
                                         // word ending, rather than disarming immediate BS undo.
-                                        val start = beforeCorrectionCursor - completedWord.length - 1
-                                        typedAutocorrectBookmark = listOf(" ", "").map { separator ->
+                                        val start = beforeCorrectionCursor?.minus(originalToken.length)
+                                        typedAutocorrectBookmark = listOf(" ", "").mapNotNull { separator ->
+                                            val token = correctedWord + separator
+                                            val cursor = if (start != null) start + token.length else {
+                                                val prefix = previousPrefix ?: return@mapNotNull null
+                                                if (inputConnection.getTextBeforeCursor(prefix.length + token.length, 0)
+                                                        ?.toString() != prefix + token) return@mapNotNull null
+                                                val post = herbertSelection(inputConnection) ?: return@mapNotNull null
+                                                post.startOffset + post.selectionEnd
+                                            }
                                             AutocorrectBookmark(inputConnection, editorInfo, correctedWord,
-                                                separator, start + correctedWord.length + separator.length,
+                                                separator, cursor,
                                                 completedWord)
                                         }.firstOrNull { bookmarkMatches(it, inputConnection, editorInfo) }
                                     }
