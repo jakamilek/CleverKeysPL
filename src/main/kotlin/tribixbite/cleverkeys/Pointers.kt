@@ -248,6 +248,7 @@ class Pointers(
 
         // The last coordinate of a quick stroke may arrive only on ACTION_UP.
         if (endKey != null && ptr.key.holdLetterVariants && snap.swipe_typing_enabled &&
+            snap.swipe_engine_mode == "geometric" &&
             ptr.hasFlagsAny(FLAG_P_DEFERRED_DOWN or FLAG_P_SWIPE_TYPING) &&
             !ptr.hasFlagsAny(FLAG_P_POPOVER_MODE) && countActivePointers() == 1 &&
             _swipeRecognizer.finishShortLetterStroke(ptr.key, endKey, x, y, _handler.getKeyWidth(ptr.key))) {

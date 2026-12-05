@@ -1184,6 +1184,7 @@ class Config private constructor(
         swipe_dist_px = swipe_dist_px,
         slide_step_px = slide_step_px,
         swipe_typing_enabled = swipe_typing_enabled,
+        swipe_engine_mode = swipe_engine_mode,
         slider_speed_smoothing = slider_speed_smoothing,
         slider_speed_max = slider_speed_max,
         marginTop = marginTop,
