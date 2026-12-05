@@ -234,7 +234,7 @@ class Pointers(
         try { _handler.traceBackspace(message) } catch (_: Exception) {}
     }
 
-    fun onTouchUp(pointerId: Int) {
+    fun onTouchUp(pointerId: Int, x: Float = 0f, y: Float = 0f, endKey: KeyboardData.Key? = null) {
         val ptr = getPtr(pointerId) ?: run {
             traceBackspace(null, "up missing pointer=$pointerId", terminal = true); return
         }
@@ -245,6 +245,14 @@ class Pointers(
 
         // ARC-072: the configuration this gesture began under, captured at its pointer-down.
         val snap = ptr.snap
+
+        // The last coordinate of a quick stroke may arrive only on ACTION_UP.
+        if (endKey != null && ptr.key.holdLetterVariants && snap.swipe_typing_enabled &&
+            ptr.hasFlagsAny(FLAG_P_DEFERRED_DOWN or FLAG_P_SWIPE_TYPING) &&
+            !ptr.hasFlagsAny(FLAG_P_POPOVER_MODE) && countActivePointers() == 1 &&
+            _swipeRecognizer.finishShortLetterStroke(ptr.key, endKey, x, y, _handler.getKeyWidth(ptr.key))) {
+            ptr.flags = ptr.flags or FLAG_P_SWIPE_TYPING
+        }
 
         // Handle swipe typing completion
         if (snap.swipe_typing_enabled && ptr.hasFlagsAny(FLAG_P_SWIPE_TYPING)) {
@@ -1687,7 +1695,7 @@ class Pointers(
             neutralWidthFraction = snap.subkey_popover_neutral_width / 100f,
             neutralHeightFraction = snap.subkey_popover_neutral_height / 100f,
             openedAt = SubkeyPopoverState.now(),
-            row = if (usesCharacterRow(ptr)) SubkeyRow.above(ptr.lastX, ptr.lastY, metrics, choices.size) else null,
+            row = if (holdOnly(ptr)) SubkeyRow.above(ptr.lastX, ptr.lastY, metrics, choices.size) else null,
         )
         vlog { "SUBKEY_POPOVER: open key=${ptr.key.keys[0]} code=$keyCode slots=${slots.map { it::class.simpleName }}" }
 

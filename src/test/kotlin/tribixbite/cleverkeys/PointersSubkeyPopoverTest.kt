@@ -152,6 +152,16 @@ class PointersSubkeyPopoverTest {
         assertTrue(handler.assignRequests.isEmpty())
     }
 
+    @Test fun numericKeyShowsItsTwoActionsInOneRow() {
+        val key = KeyboardData.Key.EMPTY
+            .withKeyValue(0, KeyValue.getKeyByName("switch_numeric"))
+            .withKeyValue(1, KeyValue.getKeyByName("switch_clipboard"))
+            .withKeyValue(2, KeyValue.getKeyByName("config"))
+            .copy(holdSubkeys = true)
+        hold(key)
+        assertEquals(2, handler.shown!!.row!!.count)
+    }
+
     @Test
     fun holdingEmojiCommitsGifOnceWithoutOpeningEmojiOnRelease() {
         val key = KeyboardData.Key.EMPTY

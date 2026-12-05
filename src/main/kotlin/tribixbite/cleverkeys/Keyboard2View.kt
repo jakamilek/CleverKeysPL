@@ -1315,7 +1315,11 @@ class Keyboard2View @JvmOverloads constructor(
 
         when (action) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
-                _pointers.onTouchUp(event.getPointerId(event.actionIndex))
+                val i = event.actionIndex
+                val x = event.getX(i)
+                val y = event.getY(i)
+                val endKey = if (_config.swipe_engine_mode == "geometric") getKeyAtPosition(x, y) else null
+                _pointers.onTouchUp(event.getPointerId(i), x, y, endKey)
             }
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 _keyboard2?.flushPendingHerbertSwipe()
