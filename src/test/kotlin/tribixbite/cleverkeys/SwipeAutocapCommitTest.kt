@@ -520,20 +520,20 @@ class SwipeAutocapCommitTest {
     }
 
     @Test
-    fun searchSwipeAfterTypedWordKeepsSpacingLiteral() {
+    fun searchSwipeAfterTypedWordUsesConfiguredSeparators() {
         config.auto_space_before_suggestion = true
         val text = editorBuffer("hel")
         val field = noCapsField().apply { imeOptions = EditorInfo.IME_ACTION_SEARCH }
 
         swipe(field)
 
-        assertWithMessage("search exclusions must cover the wrapper as well as the commit")
-            .that(text.toString()).isEqualTo("helbowie")
+        assertWithMessage("search swipe applies the configured leading and trailing spaces")
+            .that(text.toString()).isEqualTo("hel bowie ")
         verify(exactly = 0) { ic.commitText(" ", 1) }
     }
 
     @Test
-    fun optedInPasswordSwipeAfterTypedWordKeepsSpacingLiteral() {
+    fun optedInPasswordSwipeAfterTypedWordUsesConfiguredSeparators() {
         config.auto_space_before_suggestion = true
         config.swipe_on_password_fields = true
         val text = editorBuffer("hel")
@@ -543,8 +543,8 @@ class SwipeAutocapCommitTest {
 
         swipe(field)
 
-        assertWithMessage("opt-in password swipe must not inject either separator")
-            .that(text.toString()).isEqualTo("helbowie")
+        assertWithMessage("explicitly enabled password swipe uses configured word separators")
+            .that(text.toString()).isEqualTo("hel bowie ")
         verify(exactly = 0) { ic.commitText(" ", 1) }
     }
 
@@ -585,7 +585,7 @@ class SwipeAutocapCommitTest {
     }
 
     @Test
-    fun numericBoundaryRespectsAutocapAndSearchExclusions() {
+    fun numericBoundarySeparatesSearchWordsAndRespectsAutocap() {
         config.auto_space_before_suggestion = true
         config.autocapitalisation = false
         val text = editorBuffer("3.")
@@ -595,7 +595,7 @@ class SwipeAutocapCommitTest {
         config.autocapitalisation = true
         val searchText = editorBuffer("3.")
         swipe(capSentencesField().apply { imeOptions = EditorInfo.IME_ACTION_SEARCH })
-        assertWithMessage("the fallback must not format search input").that(searchText.toString()).isEqualTo("3.bowie")
+        assertWithMessage("search swipe separates words while the casing fallback stays disabled").that(searchText.toString()).isEqualTo("3. bowie ")
     }
 
     // ------------------------------------------------------------------ reflection
