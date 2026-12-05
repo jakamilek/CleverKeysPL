@@ -3290,13 +3290,11 @@ class SuggestionHandler(
 
                                     // Delete the typed word + space (already committed)
                                     val beforeCorrectionCursor = autocorrectCursor(inputConnection)
-                                    // Some editors supply the cursor only after accepting the replacement.
+                                    // The extracted caret can still precede the just-typed space.
+                                    // Keep the text context so the post-edit position can be verified.
                                     val originalToken = "$completedWord "
-                                    val previousPrefix = if (beforeCorrectionCursor == null) {
-                                        inputConnection.getTextBeforeCursor(originalToken.length + 32, 0)
-                                            ?.toString()?.takeIf { it.endsWith(originalToken) }
-                                            ?.dropLast(originalToken.length)
-                                    } else null
+                                    val previousPrefix = inputConnection.getTextBeforeCursor(originalToken.length + 32, 0)
+                                        ?.toString()?.takeIf { it.endsWith(originalToken) }?.dropLast(originalToken.length)
                                     inputConnection.deleteSurroundingText(completedWord.length + 1, 0)
 
                                     // Insert the corrected word WITH trailing space (normal apps only)
@@ -3325,11 +3323,13 @@ class SuggestionHandler(
                                         val start = beforeCorrectionCursor?.minus(originalToken.length)
                                         typedAutocorrectBookmark = listOf(" ", "").mapNotNull { separator ->
                                             val token = correctedWord + separator
-                                            val cursor = if (start != null) start + token.length else {
-                                                val prefix = previousPrefix ?: return@mapNotNull null
-                                                if (inputConnection.getTextBeforeCursor(prefix.length + token.length, 0)
-                                                        ?.toString() != prefix + token) return@mapNotNull null
+                                            val cursor = if (previousPrefix != null) {
+                                                val expected = previousPrefix + token
+                                                if (inputConnection.getTextBeforeCursor(expected.length, 0)
+                                                        ?.toString() != expected) return@mapNotNull null
                                                 autocorrectCursor(inputConnection) ?: return@mapNotNull null
+                                            } else {
+                                                (start ?: return@mapNotNull null) + token.length
                                             }
                                             AutocorrectBookmark(inputConnection, editorInfo, correctedWord,
                                                 separator, cursor,

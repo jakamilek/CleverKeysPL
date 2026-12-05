@@ -29,3 +29,7 @@ PR #5, trial/polish-keyboard-controls, testowany HEAD 1a5c8c0b9671cf324c0af48075
 ## CI #201, 5 grudnia 2026
 
 CleverKeysPL, trial/polish-keyboard-controls, HEAD 1ac0e95c3df72ea730f6c5a78eec0db957409659. Run 47574004447 przeszedł kompilację i wszystkie 2932 testy czystej JVM. W LearningFunnelBookkeepingTest 1 z 61 testów zakończył się wyjątkiem Stub! z android.jar przy odczycie kursora po zapisaniu autokorekty. Publikację APK pominięto, brak artefaktu i sumy kontrolnej. SuggestionHandler obsługuje wyjątek przy odczycie pozycji zarówno przed korektą, jak i po niej. Dodano regresję dla niedostępnej pozycji po zapisie. Kolejny krok to weryfikacja nowego CI i test telefonu po publikacji APK.
+
+## Zgłoszenie z pola czatu, 5 grudnia 2026
+
+Na APK z CI #202 (CleverKeysPL, trial/polish-keyboard-controls, HEAD f00a9112e74fbf596332bbf024556cef4846c5e6) użytkownik potwierdził nieskuteczne cofnięcie korekty „ggfdd” → „grze”. W SuggestionHandler poprawiono ustalanie pozycji po korekcie, jeśli tekst przed kursorem i raportowana pozycja przy wpisaniu spacji aktualizują się w różnym czasie. W KeyEventHandler na Androidzie 14+ przywrócenie używa replaceText na sprawdzonym zakresie. LearningFunnelBookkeepingTest obejmuje przykład użytkownika i wywołanie tej ścieżki na symulowanym API 35. Kontrola git diff --check przeszła. Nowy APK, suma kontrolna i wynik testu fizycznego wymagają sprawdzenia po CI.

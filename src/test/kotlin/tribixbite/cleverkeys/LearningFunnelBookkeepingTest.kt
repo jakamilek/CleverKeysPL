@@ -646,6 +646,43 @@ class LearningFunnelBookkeepingTest {
         assertWithMessage("undo requires a verified position").that(handler.canUndoTypedAutocorrect(ic, field)).isFalse()
     }
 
+    @Test fun delayedSpaceCaretStillAllowsUndoOfShorterCorrection() {
+        val field = attachAutocorrectEditor()
+        config.autocorrect_enabled = true
+        every { predictor.autoCorrect("ggfdd") } returns "grze"
+        every { ic.getExtractedText(any(), any()) } answers {
+            objenesis.newInstance(ExtractedText::class.java).apply {
+                val caret = if (editor.toString() == "ggfdd ") 5 else editor.length
+                selectionStart = caret
+                selectionEnd = caret
+            }
+        }
+        every { ic.replaceText(0, 5, "ggfdd ", 1, null) } answers {
+            editor.replace(0, 5, "ggfdd ")
+            true
+        }
+        type("ggfdd ", field)
+        assertWithMessage("shorter correction committed").that(editor.toString()).isEqualTo("grze ")
+        handler.handleCursorParkPrediction(field, ic)
+        // android.jar reports SDK 0 in mock tests. Exercise the Android 15 dispatch.
+        val sdk = android.os.Build.VERSION::class.java.getField("SDK_INT")
+        val unsafe = sun.misc.Unsafe::class.java.getDeclaredField("theUnsafe").apply {
+            isAccessible = true
+        }.get(null) as sun.misc.Unsafe
+        val base = unsafe.staticFieldBase(sdk)
+        val offset = unsafe.staticFieldOffset(sdk)
+        val previous = android.os.Build.VERSION.SDK_INT
+        try {
+            unsafe.putInt(base, offset, 35)
+            tapBackspace(field)
+        } finally {
+            unsafe.putInt(base, offset, previous)
+        }
+        verify(exactly = 1) { ic.replaceText(0, 5, "ggfdd ", 1, null) }
+        verify(exactly = 0) { ic.setSelection(any(), any()) }
+        assertWithMessage("one tap restores the typed word").that(editor.toString()).isEqualTo("ggfdd ")
+    }
+
     @Test fun ordinaryFieldBackspaceRestoresCorrectionAndSpaceAfterPredictionStateReset() {
         val field = attachAutocorrectEditor()
         config.autocorrect_enabled = true

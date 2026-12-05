@@ -972,25 +972,31 @@ class KeyEventHandler(
         val anchor = selection.startOffset + selection.selectionStart
         val start = anchor - charsToDelete
         if (start < 0) return false
-        var accepted = false
-        try {
-            conn.beginBatchEdit()
-            if (!conn.setSelection(start, anchor)) return false
-            val selected = conn.getSelectedText(0)?.toString() ?: run {
-                val snapshot = getCursorPos(conn) ?: return false
-                val from = snapshot.selectionStart
-                val to = snapshot.selectionEnd
-                val text = snapshot.text ?: return false
-                if (from !in 0..text.length || to !in from..text.length ||
-                    snapshot.startOffset + from != start || snapshot.startOffset + to != anchor) return false
-                text.subSequence(from, to).toString()
+        if (Build.VERSION.SDK_INT >= 34) {
+            // The token and caret were verified above. A range edit does not need
+            // an intermediate selection acknowledgement from the editor.
+            if (!conn.replaceText(start, anchor, replacement, 1, null)) return false
+        } else {
+            var accepted = false
+            try {
+                conn.beginBatchEdit()
+                if (!conn.setSelection(start, anchor)) return false
+                val selected = conn.getSelectedText(0)?.toString() ?: run {
+                    val snapshot = getCursorPos(conn) ?: return false
+                    val from = snapshot.selectionStart
+                    val to = snapshot.selectionEnd
+                    val text = snapshot.text ?: return false
+                    if (from !in 0..text.length || to !in from..text.length ||
+                        snapshot.startOffset + from != start || snapshot.startOffset + to != anchor) return false
+                    text.subSequence(from, to).toString()
+                }
+                if (selected != beforeCursor.takeLast(charsToDelete)) return false
+                accepted = conn.commitText(replacement, 1)
+                if (!accepted) return false
+            } finally {
+                if (!accepted) conn.setSelection(anchor, anchor)
+                conn.endBatchEdit()
             }
-            if (selected != beforeCursor.takeLast(charsToDelete)) return false
-            accepted = conn.commitText(replacement, 1)
-            if (!accepted) return false
-        } finally {
-            if (!accepted) conn.setSelection(anchor, anchor)
-            conn.endBatchEdit()
         }
         noteEditorTextMutation(conn)
 
