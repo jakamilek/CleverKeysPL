@@ -301,7 +301,8 @@ class LearningFunnelBookkeepingTest {
         verify(exactly = 0) { personalization.recordWordTyped(word, any()) }
     }
 
-    @Test fun addressCompletesAcrossDotAtAndDigitsInEmailFieldWithoutSpace() {
+    @Test fun addressCompletesAcrossDotAtAndDigitsInEmailFieldWithConfiguredSeparator() {
+        config.auto_space_after_suggestion = true
         val word = "jan2.kowalski@Example.com"
         val field = completionEditor(word).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
@@ -309,7 +310,8 @@ class LearningFunnelBookkeepingTest {
         type("jan2.kowalski@E", field)
         assertWithMessage("full address not a domain fragment").that(barWords).containsExactly(word)
         tap(word, field)
-        assertWithMessage("email field has no inserted space").that(editor.toString()).isEqualTo(word)
+        assertWithMessage("preserve the complete saved address and append the configured separator")
+            .that(editor.toString()).isEqualTo(word + " ")
         verify(exactly = 0) { personalization.recordWordTyped(any(), any()) }
     }
 
@@ -1117,13 +1119,14 @@ class LearningFunnelBookkeepingTest {
 
     @Test
     fun swipingIntoAPasswordFieldNeverLearns() {
+        config.auto_space_after_suggestion = true
         config.swipe_on_password_fields = true
         handler.setPasswordMode(true)
 
         swipe("hunter", "hunted", field = passwordField())
 
-        assertWithMessage("opted-in password swipe commits without automatic spacing")
-            .that(editor.toString()).isEqualTo("hunter")
+        assertWithMessage("opted-in password swipe commits the word and configured separator")
+            .that(editor.toString()).isEqualTo("hunter ")
         assertWithMessage("learn window").that(learnWindow()).isEmpty()
         assertWithMessage("session context").that(tracker.getContextWords()).isEmpty()
         verify(exactly = 0) { personalization.recordWordTyped(any(), any()) }
