@@ -59,6 +59,16 @@ class EditorSpacingIntegrationTest {
     @After fun teardown() = unmockkAll()
     private fun type(char: Char) =
         handler.key_up(KeyValue.makeCharKey(char), Pointers.Modifiers.EMPTY, false)
+    @Test fun dictionaryAddSeparatesTheNextLetterOnce() {
+        config.auto_space_after_suggestion = true
+        every { conn.getSelectedText(0) } returns null
+        before = "neologizm"
+        handler.expectNextWordAfterAdd(conn, before)
+        assertEquals("neologizm", before)
+        type('a'); type('b')
+        assertEquals("neologizm ab", before)
+    }
+
     @Test fun ordinaryCommaUsesTheActualManualSpace() {
         before = "Łódź "; type(',')
         assertEquals("Łódź, ", before)

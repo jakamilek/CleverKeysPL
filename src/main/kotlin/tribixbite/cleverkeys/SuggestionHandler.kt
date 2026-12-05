@@ -1765,7 +1765,7 @@ class SuggestionHandler(
         when (val route = routeSuggestionSelection(word)) {
             // "Add to dictionary?" tap → add the word to the user dictionary.
             is SelectionRoute.AddToDictionary -> {
-                handleAddToDictionary(route.word)
+                handleAddToDictionary(route.word, ic)
                 return null
             }
             // "+word" adds the live exact token to the dictionary without rewriting text.
@@ -2394,7 +2394,7 @@ class SuggestionHandler(
      *
      * @param wordToAdd The word to add to dictionary
      */
-    private fun handleAddToDictionary(wordToAdd: String) {
+    private fun handleAddToDictionary(wordToAdd: String, ic: InputConnection?) {
         if (wordToAdd.isEmpty()) {
             Log.w(TAG, "ADD TO DICTIONARY: Empty word, ignoring")
             return
@@ -2414,6 +2414,7 @@ class SuggestionHandler(
         specialPromptActive = false
 
         // Tappable confirmation (bar clears after it instead of restoring the prompt)
+        if (inserted) keyeventhandler.expectNextWordAfterAdd(ic, wordToAdd)
         confirmDictionaryAdd(wordToAdd, inserted, R.string.suggestion_added_to_dictionary)
     }
 
@@ -2788,6 +2789,7 @@ class SuggestionHandler(
         // Keep the typed word pending until its ordinary completion; adding to the
         // dictionary neither completes a word nor changes the editor or caret.
         specialPromptActive = false
+        if (inserted) keyeventhandler.expectNextWordAfterAdd(ic, exactWord)
         confirmDictionaryAdd(exactWord, inserted, R.string.suggestion_added_to_dictionary)
     }
 

@@ -82,8 +82,21 @@ class KeyEventHandler(
     private val doubleSpaceThresholdMs: Long
         get() = Config.globalConfig().double_space_threshold
 
+    private data class DictionaryBoundary(val connection: InputConnection, val position: Int, val word: String)
+    private var dictionaryBoundary: DictionaryBoundary? = null
+
+    fun expectNextWordAfterAdd(conn: InputConnection?, word: String) {
+        dictionaryBoundary = null
+        if (conn == null) return
+        val before = conn.getTextBeforeCursor(word.length, 0)?.toString()
+        if (before != word || !conn.getSelectedText(0).isNullOrEmpty()) return
+        val pos = PredictionContextTracker.currentCursorPosition(conn)
+        dictionaryBoundary = DictionaryBoundary(conn, pos, word)
+    }
+
     /** Editing just started. */
     fun started(info: EditorInfo) {
+        dictionaryBoundary = null
         if (backspaceHold != null) traceBackspace("session reset: input started")
         backspaceHold = null
         cursorWordCapitalization.reset()
@@ -99,6 +112,10 @@ class KeyEventHandler(
         oldSelStart: Int, newSelStart: Int,
         oldSelEnd: Int = oldSelStart, newSelEnd: Int = newSelStart
     ) {
+        dictionaryBoundary?.let {
+            if (newSelStart != newSelEnd || (newSelStart != it.position &&
+                    (it.position >= 0 || oldSelStart != newSelStart))) dictionaryBoundary = null
+        }
         // Android can acknowledge setSelection before getExtractedText catches up.
         // The callback carries absolute editor offsets, unlike a bounded extraction.
         backspaceHold?.acknowledgedSelection = if (newSelStart >= 0 && newSelEnd >= 0)
@@ -109,6 +126,7 @@ class KeyEventHandler(
     }
 
     fun invalidateWordCaseEdit() {
+        dictionaryBoundary = null
         cursorWordCapitalization.reset()
         if (backspaceHold != null) traceBackspace("session reset: input finished")
         backspaceHold = null
@@ -313,6 +331,7 @@ class KeyEventHandler(
 
     /** A commit's cursor callback is not a user returning to an existing word. */
     fun noteEditorTextMutation(conn: InputConnection?) {
+        dictionaryBoundary = null
         onEditorTextMutation?.invoke()
         val pos = try {
             val et = conn?.let { getCursorPos(it) }
@@ -668,6 +687,8 @@ class KeyEventHandler(
     }
 
     private fun sendText(text: CharSequence, isKeyRepeat: Boolean = false) {
+        val boundary = dictionaryBoundary
+        dictionaryBoundary = null
         // Tag dialog mode — highest priority modal overlay
         if (recv.isClipboardTagMode()) {
             recv.insertToClipboardTag(text.toString())
@@ -707,6 +728,17 @@ class KeyEventHandler(
         // suggestion commit (dropped-space cursor signature, see
         // PredictionContextTracker.markTrailingSpaceWatch) — only an alphanumeric
         // single char earns the repair (below); any other keystroke just cleared it.
+        if (boundary != null && boundary.connection === conn && text.firstOrNull()?.isLetterOrDigit() == true &&
+            Config.globalConfig().auto_space_after_suggestion &&
+            (boundary.position < 0 || PredictionContextTracker.currentCursorPosition(conn) == boundary.position) &&
+            conn.getSelectedText(0).isNullOrEmpty() &&
+            conn.getTextBeforeCursor(boundary.word.length, 0)?.toString() == boundary.word) {
+            if (conn.commitText(" ", 1)) {
+                noteEditorTextMutation(conn)
+                autocap.typed(" ")
+                recv.handle_text_typed(" ")
+            }
+        }
         val owedTrailingSpaceWord = recv.takeOwedTrailingSpace()
 
         // Double-space-to-period: If typing space after space within threshold, replace with ". "
