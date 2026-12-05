@@ -37,6 +37,7 @@ class SubkeyPopoverState(
     val neutralHeightFraction: Float,
     /** Uptime (ms) the popover opened; drives the open animation. */
     val openedAt: Long,
+    val row: SubkeyRow? = null,
 ) {
     /** The selected slot's direction, or null while in the neutral zone. */
     var active: SwipeDirection? = null
@@ -70,7 +71,9 @@ class SubkeyPopoverState(
      */
     fun track(x: Float, y: Float, now: Long): Boolean {
         if (!armed) armed = SubkeyPopoverGeometry.isArmed(restX, restY, x, y, cellWidth, cellHeight)
-        val next = if (armed) SubkeyPopoverGeometry.slotAt(
+        val next = if (armed && row != null) {
+            row.indexAt(x, y, restY)?.let { slots[it].direction }
+        } else if (armed) SubkeyPopoverGeometry.slotAt(
             x - centreX, y - centreY, cellWidth, cellHeight, neutralWidthFraction, neutralHeightFraction
         ).takeIf { slot(it) != null } else null
         if (next == active) return false

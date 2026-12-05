@@ -16,6 +16,8 @@ import android.util.AttributeSet
 import android.util.DisplayMetrics
 import android.util.Log
 import android.util.LruCache
+import android.view.Gravity
+import android.widget.PopupWindow
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -764,6 +766,7 @@ class Keyboard2View @JvmOverloads constructor(
 
     /** The open popover, drawn over the keys at the end of [onDraw]; null when closed. */
     private var _subkeyPopover: SubkeyPopoverState? = null
+    private var characterPopup: PopupWindow? = null
     private val _subkeyPopoverRenderer = SubkeyPopoverRenderer()
 
     override fun subkeyPopoverMetrics(key: KeyboardData.Key): SubkeyPopoverMetrics? {
@@ -777,15 +780,34 @@ class Keyboard2View @JvmOverloads constructor(
     }
 
     override fun onSubkeyPopoverShow(state: SubkeyPopoverState) {
+        characterPopup?.dismiss()
+        characterPopup = null
         _subkeyPopover = state
+        val row = state.row
+        if (row != null && isAttachedToWindow) {
+            val strip = object : View(context) {
+                override fun onDraw(canvas: Canvas) {
+                    _tc?.let { _subkeyPopoverRenderer.drawRow(canvas, state, _theme, it.key) }
+                }
+            }
+            val popup = PopupWindow(strip, row.width, row.height, false).apply {
+                isTouchable = false
+                inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
+            }
+            popup.showAsDropDown(this, row.left, row.top - height, Gravity.NO_GRAVITY)
+            characterPopup = popup
+        }
         invalidate()
     }
 
     override fun onSubkeyPopoverUpdate(state: SubkeyPopoverState) {
+        characterPopup?.contentView?.invalidate()
         invalidate()
     }
 
     override fun onSubkeyPopoverDismiss() {
+        characterPopup?.dismiss()
+        characterPopup = null
         _subkeyPopover = null
         invalidate()
     }
@@ -1669,7 +1691,7 @@ class Keyboard2View @JvmOverloads constructor(
         }
 
         // Subkey popover on top of everything; keep frames coming while it animates.
-        _subkeyPopover?.let { popover ->
+        _subkeyPopover?.takeIf { it.row == null }?.let { popover ->
             if (_subkeyPopoverRenderer.draw(canvas, popover, SubkeyPopoverState.now(), _theme, tc.key)) {
                 postInvalidateOnAnimation()
             }
@@ -1771,6 +1793,7 @@ class Keyboard2View @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        onSubkeyPopoverDismiss()
         super.onDetachedFromWindow()
         // R-6: cancel the Pointers-owned coroutine scope so the one-shot short-swipe
         // startup load doesn't leak an uncancelled scope when this view is detached or

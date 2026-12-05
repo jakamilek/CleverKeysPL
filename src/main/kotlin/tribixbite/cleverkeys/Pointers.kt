@@ -19,6 +19,7 @@ import tribixbite.cleverkeys.popover.SubkeyAssignRequest
 import tribixbite.cleverkeys.popover.SubkeyPopoverGeometry
 import tribixbite.cleverkeys.popover.SubkeyPopoverMetrics
 import tribixbite.cleverkeys.popover.SubkeyPopoverSlots
+import tribixbite.cleverkeys.popover.SubkeyRow
 import tribixbite.cleverkeys.popover.SubkeyPopoverState
 import tribixbite.cleverkeys.prefs.ConfigSnapshot
 import java.util.NoSuchElementException
@@ -1236,7 +1237,8 @@ class Pointers(
     private fun startLongPress(ptr: Pointer) {
         val what = uniqueTimeoutWhat++
         ptr.timeoutWhat = what
-        _longpress_handler.sendEmptyMessageDelayed(what, ptr.snap.longPressTimeout.toLong())
+        val timeout = ptr.snap.longPressTimeout.toLong()
+        _longpress_handler.sendEmptyMessageDelayed(what, if (usesCharacterRow(ptr)) timeout / 2 else timeout)
     }
 
     private fun stopLongPress(ptr: Pointer) {
@@ -1633,6 +1635,9 @@ class Pointers(
      * (TrackPoint), keys `modify_long_press` remaps (voice/IME switch), and anything that is not
      * text (Char/String).
      */
+    private fun usesCharacterRow(ptr: Pointer): Boolean = ptr.key.holdLetterVariants ||
+        (ptr.key.holdSubkeys && ptr.key.keys[0]?.getKind() == KeyValue.Kind.Char)
+
     private fun holdOnly(ptr: Pointer) = ptr.key.holdSubkeys || ptr.key.holdLetterVariants
 
     private fun isSubkeyPopoverKey(ptr: Pointer): Boolean {
@@ -1682,6 +1687,7 @@ class Pointers(
             neutralWidthFraction = snap.subkey_popover_neutral_width / 100f,
             neutralHeightFraction = snap.subkey_popover_neutral_height / 100f,
             openedAt = SubkeyPopoverState.now(),
+            row = if (usesCharacterRow(ptr)) SubkeyRow.above(ptr.lastX, ptr.lastY, metrics, choices.size) else null,
         )
         vlog { "SUBKEY_POPOVER: open key=${ptr.key.keys[0]} code=$keyCode slots=${slots.map { it::class.simpleName }}" }
 

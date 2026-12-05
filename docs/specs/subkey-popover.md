@@ -102,3 +102,7 @@ read through `ConfigSnapshot`, captured at touch-down (ARC-072).
 - `PointersSubkeyPopoverTest` (mock tier, built like `PointersShortSwipeCustomOverrideTest`): open on hold; a neutral release emits nothing; a slot release emits the default or custom mapping; a custom dead-key mapping latches; an empty slot asks for assign; the 3 s dwell asks for edit; repeat is not started.
 - `CommandRoutingTest` (pure): pipeline vs executor routing, and every catalogue command has a path.
 - Drift guards: `SettingsDefaultsDriftTest`, `SettingsResetPolicyTest`, `ConfigSnapshotFixture`.
+
+### Polski2 — 5 grudnia 2026
+
+Po zaakceptowanym na telefonie buildzie 26ad944 litery i klawisz interpunkcji mają otwierać przypisane warianty po połowie ustawionego czasu przytrzymania. Jeden poziomy rząd znajduje się nad punktem dotyku. Przesunięcie palca wskazuje kolumnę, zwolnienie zatwierdza podświetlony znak. Zwolnienie bez ruchu lub opuszczenie obszaru wyboru anuluje wybór. Skrajne klawisze przesuwają rząd w granice szerokości klawiatury.
