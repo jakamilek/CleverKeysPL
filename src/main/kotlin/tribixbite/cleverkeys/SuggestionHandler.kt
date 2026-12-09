@@ -670,20 +670,31 @@ class SuggestionHandler(
         return true
     }
 
-    private fun idleSnapshot(ic: InputConnection?, info: EditorInfo?): StartupSession? = try {
+    private fun idleSnapshot(ic: InputConnection?, info: EditorInfo?): StartupSession? {
         if (ic == null || info == null || isPasswordMode || SuggestionBar.isPasswordField(info) ||
             !config.word_prediction_enabled || isTermuxEditor(info) ||
-            (info.inputType and InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT ||
-            !ic.getSelectedText(0).isNullOrEmpty()) null
-        else {
-            val before = ic.getTextBeforeCursor(32, 0)?.toString()
-            val after = ic.getTextAfterCursor(32, 0)?.toString()
-            if (before == null || after == null ||
-                before.lastOrNull()?.let { it.isLetterOrDigit() || isIntraWordJoiner(it) } == true ||
+            (info.inputType and InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return null
+        return try {
+            // A single editor call covers both sides and the selection on modern Android.
+            val around = if (android.os.Build.VERSION.SDK_INT >= 31) ic.getSurroundingText(32, 32, 0) else null
+            val before: String
+            val after: String
+            if (around != null) {
+                val text = around.text
+                val caret = around.selectionStart
+                if (caret != around.selectionEnd || caret !in 0..text.length) return null
+                before = text.subSequence(maxOf(0, caret - 32), caret).toString()
+                after = text.subSequence(caret, minOf(text.length, caret + 32)).toString()
+            } else {
+                if (!ic.getSelectedText(0).isNullOrEmpty()) return null
+                before = ic.getTextBeforeCursor(32, 0)?.toString() ?: return null
+                after = ic.getTextAfterCursor(32, 0)?.toString() ?: return null
+            }
+            if (before.lastOrNull()?.let { it.isLetterOrDigit() || isIntraWordJoiner(it) } == true ||
                 after.firstOrNull()?.let { it.isLetterOrDigit() || isIntraWordJoiner(it) } == true) null
             else StartupSession(ic, info, before, after)
-        }
-    } catch (_: Exception) { null }
+        } catch (_: Exception) { null }
+    }
 
     fun startStartupWords(ic: InputConnection?, info: EditorInfo?) {
         dismissStartupWords()

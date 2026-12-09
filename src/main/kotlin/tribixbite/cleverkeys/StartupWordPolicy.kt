@@ -18,6 +18,12 @@ object StartupWordPolicy {
         val best = mutableListOf<Pair<String, Int>>()
         val order = compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first }
         for ((word, frequency) in lexicon) {
+            // Only allocate and sort for entries that could make the bounded top list.
+            if (Thread.currentThread().isInterrupted) return emptyList()
+            if (best.size == remaining) {
+                val last = best.last()
+                if (frequency < last.second || frequency == last.second && word >= last.first) continue
+            }
             if (frequency <= 0 || word in selected || word in excludeFallback || !eligible(word)) continue
             best.add(word to frequency)
             best.sortWith(order)
