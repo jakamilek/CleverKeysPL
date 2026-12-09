@@ -152,6 +152,20 @@ class PointersSubkeyPopoverTest {
         assertTrue(handler.assignRequests.isEmpty())
     }
 
+    @Test fun releasingAStillFingerChoosesTheHighlightedVariant() {
+        hold(key = keyE.copy(holdLetterVariants = true))
+        val state = handler.shown!!
+        assertEquals(state.slots[state.slots.size / 2].direction, state.active)
+        moveTo(501f, 300f)
+        release()
+        assertTrue(typed("3"))
+        handler.favorite = SwipeDirection.N
+        hold(key = keyE.copy(holdLetterVariants = true))
+        assertEquals(SwipeDirection.N, handler.shown!!.active)
+        release()
+        assertTrue(typed("é"))
+    }
+
     @Test fun numericKeyShowsItsTwoActionsInOneRow() {
         val key = KeyboardData.Key.EMPTY
             .withKeyValue(0, KeyValue.getKeyByName("switch_numeric"))
@@ -345,6 +359,9 @@ class PointersSubkeyPopoverTest {
         val assignRequests = mutableListOf<SubkeyAssignRequest>()
         var shown: SubkeyPopoverState? = null
         var dismissed = false
+        var favorite: SwipeDirection? = null
+        override fun subkeyUseCount(key: KeyValue, slot: PopoverSlot): Int =
+            if (slot.direction == favorite) 1 else 0
 
         override fun modifyKey(k: KeyValue?, mods: Pointers.Modifiers): KeyValue? = k
         override fun onPointerDown(k: KeyValue?, isSwipe: Boolean) {}

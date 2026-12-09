@@ -1247,7 +1247,7 @@ class Pointers(
         val what = uniqueTimeoutWhat++
         ptr.timeoutWhat = what
         val timeout = ptr.snap.longPressTimeout.toLong()
-        _longpress_handler.sendEmptyMessageDelayed(what, if (usesCharacterRow(ptr)) timeout / 2 else timeout)
+        _longpress_handler.sendEmptyMessageDelayed(what, timeout)
     }
 
     private fun stopLongPress(ptr: Pointer) {
@@ -1644,9 +1644,6 @@ class Pointers(
      * (TrackPoint), keys `modify_long_press` remaps (voice/IME switch), and anything that is not
      * text (Char/String).
      */
-    private fun usesCharacterRow(ptr: Pointer): Boolean = ptr.key.holdLetterVariants ||
-        (ptr.key.holdSubkeys && ptr.key.keys[0]?.getKind() == KeyValue.Kind.Char)
-
     private fun holdOnly(ptr: Pointer) = ptr.key.holdSubkeys || ptr.key.holdLetterVariants
 
     private fun isSubkeyPopoverKey(ptr: Pointer): Boolean {
@@ -1687,6 +1684,12 @@ class Pointers(
             keyLabel = value.getString(),
             keyLabelUsesKeyFont = value.hasFlagsAny(KeyValue.FLAG_KEY_FONT),
             slots = choices,
+            preferred = if (holdOnly(ptr)) {
+                val middle = choices[choices.size / 2]
+                choices.maxWithOrNull(compareBy<PopoverSlot>(
+                    { _handler.subkeyUseCount(value, it) }, { it == middle }
+                ))?.direction
+            } else null,
             restX = ptr.lastX,
             restY = ptr.lastY,
             centreX = SubkeyPopoverGeometry.gridCentre(ptr.lastX, metrics.cellWidth, metrics.viewWidth),
@@ -1744,6 +1747,7 @@ class Pointers(
         closeSubkeyPopover(ptr)
         val slot = state?.slot(state.active)
         vlog { "SUBKEY_POPOVER: release slot=$slot" }
+        if (state?.row != null && slot != null) ptr.value?.let { _handler.recordSubkeyUse(it, slot) }
         when (slot) {
             null -> removePtr(ptr)  // neutral zone: nothing
             is PopoverSlot.Default -> emitSubkeyValue(ptr, slot.value, snap)
@@ -2268,6 +2272,8 @@ class Pointers(
 
         /** A popover opened; draw [state] until [onSubkeyPopoverDismiss]. */
         fun onSubkeyPopoverShow(state: SubkeyPopoverState) {}
+        fun subkeyUseCount(key: KeyValue, slot: PopoverSlot): Int = 0
+        fun recordSubkeyUse(key: KeyValue, slot: PopoverSlot) {}
 
         /** The popover's selection changed; redraw. */
         fun onSubkeyPopoverUpdate(state: SubkeyPopoverState) {}

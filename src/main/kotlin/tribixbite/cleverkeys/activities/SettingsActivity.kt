@@ -357,7 +357,7 @@ class SettingsActivity : ComponentActivity(), SharedPreferences.OnSharedPreferen
     internal var sliderSensitivity by mutableIntStateOf(30) // Phase 5: Space bar slider (0-100%)
 
     // Long press settings
-    internal var longPressTimeout by mutableIntStateOf(600)
+    internal var longPressTimeout by mutableIntStateOf(Defaults.LONGPRESS_TIMEOUT)
     internal var longPressInterval by mutableIntStateOf(65)
     internal var keyRepeatEnabled by mutableStateOf(true)
     internal var keyRepeatBackspaceOnly by mutableStateOf(false)  // #81: Only repeat backspace/nav

@@ -35,6 +35,7 @@ import tribixbite.cleverkeys.customization.CustomShortSwipeExecutor
 import tribixbite.cleverkeys.customization.ShortSwipeCustomizationManager
 import tribixbite.cleverkeys.customization.ShortSwipeMapping
 import tribixbite.cleverkeys.customization.SwipeDirection
+import tribixbite.cleverkeys.popover.PopoverSlot
 import tribixbite.cleverkeys.popover.SubkeyAssignActivity
 import tribixbite.cleverkeys.popover.SubkeyAssignRequest
 import tribixbite.cleverkeys.popover.SubkeyPopoverMetrics
@@ -598,6 +599,25 @@ class Keyboard2View @JvmOverloads constructor(
     override fun backspaceKeyboardWidth(): Float = width.toFloat()
     override fun traceBackspace(message: String) {
         _keyboard2?.traceBackspaceGesture("POINTER $message")
+    }
+
+    private val subkeyCounts = mutableMapOf<Pair<KeyValue, PopoverSlot>, Int>()
+
+    private fun mayLearnSubkeys(): Boolean {
+        val service = _keyboard2 ?: return false
+        val info = service.currentInputEditorInfo ?: return false
+        return service.getConfig()?.on_device_learning_enabled == true &&
+            LearningGate.fieldAllowsPersonalizedLearning(info.imeOptions) && !SuggestionBar.isPasswordField(info)
+    }
+
+    override fun subkeyUseCount(key: KeyValue, slot: PopoverSlot): Int =
+        if (mayLearnSubkeys()) subkeyCounts[key to slot] ?: 0 else 0
+
+    override fun recordSubkeyUse(key: KeyValue, slot: PopoverSlot) {
+        if (mayLearnSubkeys()) {
+            val entry = key to slot
+            subkeyCounts[entry] = (subkeyCounts[entry] ?: 0) + 1
+        }
     }
 
     override fun onPointerHold(k: KeyValue, mods: Pointers.Modifiers) {
