@@ -2079,7 +2079,8 @@ class SuggestionHandler(
                                 if (textBefore.length >= 2) textBefore[textBefore.length - 2] else null
                             // SAS-1: no leading auto-space after opening punctuation
                             // ( [ { " ' “ ‘ ¿ ¡ — `("` + swipe "word" → `(word`, not `( word`
-                            SmartAutoSpace.needsLeadingSpace(prevChar, charBeforePrev)
+                            !(prevChar == '.' && EditorSpacingPolicy.isSearch(editorInfo)) &&
+                                SmartAutoSpace.needsLeadingSpace(prevChar, charBeforePrev)
                         } else {
                             false
                         }

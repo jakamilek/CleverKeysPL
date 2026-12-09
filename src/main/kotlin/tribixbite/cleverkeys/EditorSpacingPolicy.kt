@@ -5,9 +5,12 @@ import android.view.inputmethod.EditorInfo
 
 /** Automatic prose formatting is independent of prediction/cursor-sync eligibility. */
 object EditorSpacingPolicy {
+    fun isSearch(info: EditorInfo?): Boolean =
+        info != null && (info.imeOptions and EditorInfo.IME_MASK_ACTION) == EditorInfo.IME_ACTION_SEARCH
+
     fun allowsAutomaticSpacing(info: EditorInfo?, allowSearch: Boolean = false): Boolean {
         info ?: return false
-        if (!allowSearch && (info.imeOptions and EditorInfo.IME_MASK_ACTION) == EditorInfo.IME_ACTION_SEARCH) {
+        if (!allowSearch && isSearch(info)) {
             return false
         }
         if ((info.inputType and InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) {

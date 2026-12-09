@@ -114,11 +114,13 @@ class EditorSpacingIntegrationTest {
             assertEquals("ab, ", before)
         }
     }
-    @Test fun switchingToSearchKeepsOrdinaryFormatting() {
+    @Test fun searchPeriodAttachesAndNextLetterFollowsImmediately() {
         before = "Łódź"; type(',')
         info.imeOptions = EditorInfo.IME_ACTION_SEARCH
         before = "Test "; type('.')
-        assertEquals("Test. ", before)
+        assertEquals("Test.", before)
+        type('p'); type('l')
+        assertEquals("Test.pl", before)
     }
     @Test fun disabledPreferenceAndMissingEditorRemainLiteral() {
         config.smart_punctuation = false
