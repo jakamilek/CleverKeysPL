@@ -1,0 +1,1 @@
+Kontynuuj od [odbioru cofania autokorekty na telefonie](PROJECT_MILESTONE_2026-12-09_AUTOCORRECT_PHONE.md). Sprawdź najnowszy HEAD PR #5. CI #204 jest zielone. Użytkownik potwierdził cofanie korekty w polu czatu. Najbliższy test dotyczy krótkiego swipe „po” w Polski2.
