@@ -239,6 +239,13 @@ class SuggestionTapPartialReplaceTest {
         verify(exactly = 1) { contextTracker.markTrailingSpaceWatch(any(), any()) }
     }
 
+    @Test fun searchSwipeAfterPeriodKeepsTheQueryContiguous() {
+        editorText.append("example.")
+        val info = editorInfo(plainField).apply { imeOptions = EditorInfo.IME_ACTION_SEARCH }
+        handler().onSuggestionSelected("pl", ic, info, resources, isManualSelection = false)
+        assertThat(editorText.toString()).isEqualTo("example.pl ")
+    }
+
     @Test fun urlBarSearchWordsUseOrdinarySpacing() {
         editorText.append("mapa Pol")
         every { contextTracker.getCurrentWordLength() } returns 3
