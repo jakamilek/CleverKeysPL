@@ -1,0 +1,1 @@
+Kontynuuj od PROJECT_MILESTONE_2026-12-10_SUBKEY_SCORES.md i HEAD PR #5. Zweryfikuj najnowszy CI i próbę trwałego wyboru podklawisza na Nubii. Pozostałe próby przytrzymania, wyszukiwania i szybkości otwarcia opisano w PROJECT_MILESTONE_2026-12-09_HOLD_SEARCH_STARTUP.md.
