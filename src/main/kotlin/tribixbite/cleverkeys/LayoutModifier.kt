@@ -106,6 +106,10 @@ object LayoutModifier {
             )
         }
 
+        val topLetterKeys = if (polish) newKw.rows.firstOrNull { row ->
+            row.keys.any { key -> key.keys[0]?.let { it.getKind() == KeyValue.Kind.Char && it.getChar().isLetter() } == true }
+        }?.keys.orEmpty() else emptyList()
+
         newKw = newKw.mapKeys(object : KeyboardData.MapKeyValues() {
             override fun apply(k: KeyboardData.Key): KeyboardData.Key {
                 val mapped = super.apply(k)
@@ -113,7 +117,7 @@ object LayoutModifier {
                 if (k.holdSubkeys && center == KeyValue.getKeyByName("enter"))
                     return mapped.withKeyValue(0, KeyValue.getKeyByName("enter"))
                 if (polish && center?.getKind() == KeyValue.Kind.Char && center.getChar().isLetter())
-                    return mapped.copy(holdLetterVariants = true)
+                    return mapped.copy(holdLetterVariants = true, preferDigitOnHold = topLetterKeys.any { it === k })
                 return mapped
             }
 

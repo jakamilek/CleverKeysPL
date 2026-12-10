@@ -166,6 +166,14 @@ class PointersSubkeyPopoverTest {
         assertTrue(typed("é"))
     }
 
+    @Test fun topRowDigitWinsEvenAfterAnotherVariantBecameFavorite() {
+        handler.favorite = SwipeDirection.N
+        hold(key = keyE.copy(holdLetterVariants = true, preferDigitOnHold = true))
+        assertEquals(SwipeDirection.NE, handler.shown!!.active)
+        release()
+        assertTrue(typed("3"))
+    }
+
     @Test fun numericKeyShowsItsTwoActionsInOneRow() {
         val key = KeyboardData.Key.EMPTY
             .withKeyValue(0, KeyValue.getKeyByName("switch_numeric"))

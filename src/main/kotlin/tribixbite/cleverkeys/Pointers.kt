@@ -1687,6 +1687,7 @@ class Pointers(
             preferred = if (holdOnly(ptr)) {
                 val middle = choices[choices.size / 2]
                 choices.maxWithOrNull(compareBy<PopoverSlot>(
+                    { ptr.key.preferDigitOnHold && SubkeyPopoverSlots.emitsDigit(it) },
                     { _handler.subkeyUseCount(value, it) }, { it == middle }
                 ))?.direction
             } else null,

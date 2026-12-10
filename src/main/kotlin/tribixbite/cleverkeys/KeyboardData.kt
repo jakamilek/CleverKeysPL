@@ -264,7 +264,8 @@ class KeyboardData private constructor(
         /** String printed on the keys. It has no other effect. */
         val indication: String?,
         val holdSubkeys: Boolean = false,
-        val holdLetterVariants: Boolean = false
+        val holdLetterVariants: Boolean = false,
+        val preferDigitOnHold: Boolean = false
     ) {
         /** Whether key at [index] as [flag]. */
         fun keyHasFlag(index: Int, flag: Int): Boolean =

@@ -65,6 +65,21 @@ object SubkeyPopoverSlots {
     private fun isUsable(kv: KeyValue): Boolean =
         kv.getKind() != KeyValue.Kind.Placeholder && kv.getString().isNotEmpty()
 
+    /** Check the emitted value, since a custom action can have an unrelated label. */
+    fun emitsDigit(slot: PopoverSlot): Boolean {
+        val text = when (slot) {
+            is PopoverSlot.Default -> when (slot.value.getKind()) {
+                KeyValue.Kind.Char -> slot.value.getChar().toString()
+                KeyValue.Kind.String -> slot.value.getString()
+                else -> return false
+            }
+            is PopoverSlot.Custom -> if (slot.mapping.actionType == tribixbite.cleverkeys.customization.ActionType.TEXT)
+                slot.mapping.actionValue else return false
+            is PopoverSlot.Empty -> return false
+        }
+        return text.length == 1 && text[0] in '0'..'9'
+    }
+
     /** The label a slot is drawn with. */
     fun labelOf(slot: PopoverSlot): PopoverSlotLabel = when (slot) {
         is PopoverSlot.Default -> PopoverSlotLabel(
