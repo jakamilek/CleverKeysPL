@@ -676,19 +676,20 @@ class SuggestionHandler(
             (info.inputType and InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return null
         return try {
             // A single editor call covers both sides and the selection on modern Android.
-            val around = if (android.os.Build.VERSION.SDK_INT >= 31) ic.getSurroundingText(32, 32, 0) else null
-            val before: String
-            val after: String
-            if (around != null) {
-                val text = around.text
-                val caret = around.selectionStart
-                if (caret != around.selectionEnd || caret !in 0..text.length) return null
-                before = text.subSequence(maxOf(0, caret - 32), caret).toString()
-                after = text.subSequence(caret, minOf(text.length, caret + 32)).toString()
-            } else {
+            val surrounding = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                ic.getSurroundingText(32, 32, 0)?.let { around ->
+                    val text = around.text
+                    val caret = around.selectionStart
+                    if (caret != around.selectionEnd || caret !in 0..text.length) return null
+                    text.subSequence(maxOf(0, caret - 32), caret).toString() to
+                        text.subSequence(caret, minOf(text.length, caret + 32)).toString()
+                }
+            } else null
+            val (before, after) = surrounding ?: run {
                 if (!ic.getSelectedText(0).isNullOrEmpty()) return null
-                before = ic.getTextBeforeCursor(32, 0)?.toString() ?: return null
-                after = ic.getTextAfterCursor(32, 0)?.toString() ?: return null
+                val prefix = ic.getTextBeforeCursor(32, 0)?.toString() ?: return null
+                val suffix = ic.getTextAfterCursor(32, 0)?.toString() ?: return null
+                prefix to suffix
             }
             if (before.lastOrNull()?.let { it.isLetterOrDigit() || isIntraWordJoiner(it) } == true ||
                 after.firstOrNull()?.let { it.isLetterOrDigit() || isIntraWordJoiner(it) } == true) null
