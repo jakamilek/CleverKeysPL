@@ -28,6 +28,7 @@ import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tribixbite.cleverkeys.Config
+import tribixbite.cleverkeys.popover.SubkeyUsage
 import tribixbite.cleverkeys.SwipeCorrectionStore
 import tribixbite.cleverkeys.SwipePerformanceStats
 import tribixbite.cleverkeys.R
@@ -53,8 +54,8 @@ import tribixbite.cleverkeys.ui.settings.scrollToSetting
  * in the Learning Data manager (Input Behaviour → Advanced Prediction), which
  * also owns browse and per-entry delete.
  */
-private data class LearnedCounts(val pairs: Int, val triples: Int, val words: Int) {
-    val isEmpty: Boolean get() = pairs == 0 && triples == 0 && words == 0
+private data class LearnedCounts(val pairs: Int, val triples: Int, val words: Int, val hasSubkeys: Boolean) {
+    val isEmpty: Boolean get() = pairs == 0 && triples == 0 && words == 0 && !hasSubkeys
 }
 
 /**
@@ -73,6 +74,7 @@ private fun clearLearnedLanguageData(context: Context) {
     UserVocabulary.getInstance(context).clearAll()
     UserAdaptationManager.getInstance(context).resetAdaptation()
     SwipeCorrectionStore.getInstance(context).clearAll()
+    SubkeyUsage.store(context).clear()
 }
 
 @Composable
@@ -165,7 +167,8 @@ internal fun SettingsActivity.PrivacySection() {
                                 .sumOf { bigrams.getTotalBigramCount(it) },
                             triples = trigrams.getKnownLanguages()
                                 .sumOf { trigrams.getTotalTrigramCount(it) },
-                            words = UserVocabulary.getInstance(appContext).getStats().totalWords
+                            words = UserVocabulary.getInstance(appContext).getStats().totalWords,
+                            hasSubkeys = SubkeyUsage.store(appContext).hasData()
                         )
                     }
                 }
