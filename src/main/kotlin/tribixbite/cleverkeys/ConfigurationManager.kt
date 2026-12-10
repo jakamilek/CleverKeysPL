@@ -128,6 +128,7 @@ class ConfigurationManager(
      * @param key Key of the preference that changed (may be null)
      */
     override fun onSharedPreferenceChanged(prefs: SharedPreferences, key: String?) {
+        if (LanguagePreferenceKeys.isWordListChange(key)) return
         // Refresh config and notify listeners
         try {
             refresh(context.resources)

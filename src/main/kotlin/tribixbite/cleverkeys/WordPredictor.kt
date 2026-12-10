@@ -627,11 +627,12 @@ class WordPredictor : Predictor {
             // their shadowed base frequency before rebuilding the prefix index.
             handleIncrementalUpdate(emptyMap(), customAndUserWords - customWords)
             customAndUserWords = customWords  // Track for disabled-word override check
-            // Additions and updates still need the full prefix rebuild.
-            buildPrefixIndex()
+            // Base prefixes are already indexed. Removed entries were handled above,
+            // and existing prefixes do not depend on frequency or display casing.
+            addToPrefixIndex(customWords)
             lastReloadTime = System.currentTimeMillis()
             if (BuildConfig.ENABLE_VERBOSE_LOGGING) {
-                Log.d(TAG, "Reloaded ${customWords.size} custom/user words for '$currentLanguage' + rebuilt prefix index")
+                Log.d(TAG, "Reloaded ${customWords.size} custom/user words for '$currentLanguage' + updated personal prefixes")
             }
         }
     }
