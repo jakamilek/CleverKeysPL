@@ -585,7 +585,7 @@ class SwipeAutocapCommitTest {
     }
 
     @Test
-    fun numericBoundarySeparatesSearchWordsAndRespectsAutocap() {
+    fun numericBoundaryRespectsSearchSpacingAndAutocap() {
         config.auto_space_before_suggestion = true
         config.autocapitalisation = false
         val text = editorBuffer("3.")
@@ -595,7 +595,8 @@ class SwipeAutocapCommitTest {
         config.autocapitalisation = true
         val searchText = editorBuffer("3.")
         swipe(capSentencesField().apply { imeOptions = EditorInfo.IME_ACTION_SEARCH })
-        assertWithMessage("search swipe separates words while the casing fallback stays disabled").that(searchText.toString()).isEqualTo("3. bowie ")
+        assertWithMessage("search keeps a swipe adjacent to the period and preserves lowercase")
+            .that(searchText.toString()).isEqualTo("3.bowie ")
     }
 
     // ------------------------------------------------------------------ reflection
