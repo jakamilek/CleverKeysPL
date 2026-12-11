@@ -86,6 +86,11 @@ class KeyEventHandler(
     private var dictionaryBoundary: DictionaryBoundary? = null
 
     fun expectNextWordAfterAdd(conn: InputConnection?, word: String) {
+        if (Config.globalConfig().auto_space_after_suggestion) expectNextWordBoundary(conn, word)
+    }
+
+    /** The editor can leave a separator after the caret, or trim the one we committed. */
+    fun expectNextWordBoundary(conn: InputConnection?, word: String) {
         dictionaryBoundary = null
         if (conn == null) return
         val before = conn.getTextBeforeCursor(word.length, 0)?.toString()
@@ -728,17 +733,11 @@ class KeyEventHandler(
         // suggestion commit (dropped-space cursor signature, see
         // PredictionContextTracker.markTrailingSpaceWatch) — only an alphanumeric
         // single char earns the repair (below); any other keystroke just cleared it.
-        if (boundary != null && boundary.connection === conn && text.firstOrNull()?.isLetterOrDigit() == true &&
-            Config.globalConfig().auto_space_after_suggestion &&
+        val needsBoundary = boundary != null && boundary.connection === conn &&
+            text.firstOrNull()?.isLetterOrDigit() == true &&
             (boundary.position < 0 || PredictionContextTracker.currentCursorPosition(conn) == boundary.position) &&
             conn.getSelectedText(0).isNullOrEmpty() &&
-            conn.getTextBeforeCursor(boundary.word.length, 0)?.toString() == boundary.word) {
-            if (conn.commitText(" ", 1)) {
-                noteEditorTextMutation(conn)
-                autocap.typed(" ")
-                recv.handle_text_typed(" ")
-            }
-        }
+            conn.getTextBeforeCursor(boundary.word.length, 0)?.toString() == boundary.word
         val owedTrailingSpaceWord = recv.takeOwedTrailingSpace()
 
         // Double-space-to-period: If typing space after space within threshold, replace with ". "
@@ -747,6 +746,7 @@ class KeyEventHandler(
         var textToCommit = text
         // A formatter-added space is re-marked pending AFTER the commit below.
         var reMarkAutoSpaceAfterCommit = false
+        var commaBoundary: String? = null
         val config = Config.globalConfig()
         val editor = recv.getCurrentEditorInfo()
         val automaticSpacing = editor != null
@@ -792,6 +792,9 @@ class KeyEventHandler(
                         conn.deleteSurroundingText(edit.deleteBefore, 0))) {
                     textToCommit = edit.text
                     reMarkAutoSpaceAfterCommit = edit.addedSpace
+                    if (char == ',' && (config.edit_behavior ?: EditBehaviorOptions()).punctuationAddSpace) {
+                        commaBoundary = before?.dropLast(edit.deleteBefore)?.takeLast(16)?.plus(char)
+                    }
                 }
             }
 
@@ -839,14 +842,19 @@ class KeyEventHandler(
             )
         }
 
-        conn.commitText(if (repairOwedSpace) " $textToCommit" else textToCommit, 1)
+        val accepted = conn.commitText(if (repairOwedSpace || needsBoundary) " $textToCommit" else textToCommit, 1)
         noteEditorTextMutation(conn)
+        if (accepted) commaBoundary?.let { expectNextWordBoundary(conn, it) }
         if (reMarkAutoSpaceAfterCommit) {
             // SAS-1: fixes the v1.2.7 clobber where the chain flag was set BEFORE the
             // unconditional clear above and thus never survived — mark AFTER commit.
             recv.markAutoSpacePending(
                 if (preCommitPos >= 0) preCommitPos + textToCommit.length else -1
             )
+        }
+        if (accepted && needsBoundary) {
+            autocap.typed(" ")
+            recv.handle_text_typed(" ")
         }
         autocap.typed(textToCommit)
         recv.handle_text_typed(textToCommit.toString())

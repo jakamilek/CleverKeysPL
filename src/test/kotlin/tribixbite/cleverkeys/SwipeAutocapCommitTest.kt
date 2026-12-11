@@ -406,6 +406,14 @@ class SwipeAutocapCommitTest {
             .that(barWords.first()).isEqualTo("Bowie")
     }
 
+    @Test fun swipeCommitsWhileFeedbackOccupiesTheSuggestionStrip() {
+        every { bar.setSuggestionsWithScores(any(), any(), any()) } just Runs
+        every { bar.getTopSuggestion() } returns null
+        every { ic.getCursorCapsMode(any()) } returns 0
+        swipe(noCapsField())
+        verify(exactly = 1) { ic.commitText("bowie ", 1) }
+    }
+
     @Test
     fun midSentenceTheSwipeCommitStaysLowercase() {
         every { ic.getCursorCapsMode(any()) } returns 0

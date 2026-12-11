@@ -69,6 +69,14 @@ class EditorSpacingIntegrationTest {
         assertEquals("neologizm ab", before)
     }
 
+    @Test fun typedLetterAfterCommaBeforeNewlineGetsItsOwnSpace() {
+        every { conn.getSelectedText(0) } returns null
+        before = "list"; after = "\n"
+        type(','); type('i')
+        assertEquals("list, i", before)
+        assertEquals("\n", after)
+    }
+
     @Test fun ordinaryCommaUsesTheActualManualSpace() {
         before = "Łódź "; type(',')
         assertEquals("Łódź, ", before)

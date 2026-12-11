@@ -219,7 +219,11 @@ class TemplateCache(private val config: GeometricEngineConfig) {
     /** Build a fresh [CachedIndex] (Tier-A + an empty Tier-B memo). */
     private fun buildCached(layout: LayoutGeometry, dictionary: GeometricDictionary): CachedIndex {
         val generator = TemplateGenerator(config)
-        val index = TemplateIndex.build(layout, dictionary, config, generator)
+        val fingerprint = layout.fingerprint()
+        val previous = synchronized(lock) {
+            indices.entries.lastOrNull { it.key.fingerprint == fingerprint && it.key.language == dictionary.language }?.value
+        }
+        val index = TemplateIndex.build(layout, dictionary, config, generator, previous)
         return CachedIndex(index, layout, dictionary, generator, config.templateMemoCapacity)
     }
 

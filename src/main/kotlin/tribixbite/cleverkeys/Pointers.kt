@@ -1679,18 +1679,26 @@ class Pointers(
         if (keyCode == null && slots.all { it is PopoverSlot.Empty }) return false
 
         val value = ptr.value ?: return false
+        val preferred = if (holdOnly(ptr)) {
+            val middle = choices[choices.size / 2]
+            choices.maxWithOrNull(compareBy<PopoverSlot>(
+                { ptr.key.preferDigitOnHold && SubkeyPopoverSlots.emitsDigit(it) },
+                { _handler.subkeyUseCount(value, it) }, { it == middle }
+            ))
+        } else null
+        val displayedChoices = if (ptr.key.preferDigitOnHold && preferred != null &&
+            SubkeyPopoverSlots.emitsDigit(preferred)) {
+            choices.toMutableList().apply {
+                remove(preferred)
+                add(choices.size / 2, preferred)
+            }
+        } else choices
         val state = SubkeyPopoverState(
             keyCode = keyCode,
             keyLabel = value.getString(),
             keyLabelUsesKeyFont = value.hasFlagsAny(KeyValue.FLAG_KEY_FONT),
-            slots = choices,
-            preferred = if (holdOnly(ptr)) {
-                val middle = choices[choices.size / 2]
-                choices.maxWithOrNull(compareBy<PopoverSlot>(
-                    { ptr.key.preferDigitOnHold && SubkeyPopoverSlots.emitsDigit(it) },
-                    { _handler.subkeyUseCount(value, it) }, { it == middle }
-                ))?.direction
-            } else null,
+            slots = displayedChoices,
+            preferred = preferred?.direction,
             restX = ptr.lastX,
             restY = ptr.lastY,
             centreX = SubkeyPopoverGeometry.gridCentre(ptr.lastX, metrics.cellWidth, metrics.viewWidth),

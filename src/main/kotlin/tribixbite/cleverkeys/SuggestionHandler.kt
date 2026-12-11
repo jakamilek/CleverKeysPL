@@ -1395,7 +1395,7 @@ class SuggestionHandler(
                 // Auto-insert the top (highest-scoring) prediction through THE single commit engine
                 // (step 6): haptic + manual-typing termination + tracking clear were absorbed verbatim
                 // from the deleted InputCoordinator.autoInsertTopSuggestion.
-                bar.getTopSuggestion()?.takeIf { it.isNotEmpty() }?.let { topPrediction ->
+                barWords.firstOrNull()?.takeIf { it.isNotEmpty() }?.let { topPrediction ->
                     inputCoordinator.triggerSwipeCompleteHaptic()
 
                     // Typed chars are already committed via KeyEventHandler.send_text(). End their
@@ -2169,9 +2169,12 @@ class SuggestionHandler(
                 }
 
                 vlog { "Committing text: len=${textToInsert.length}" }
-                inputConnection.commitText(textToInsert, 1)
+                val accepted = inputConnection.commitText(textToInsert, 1)
                 keyeventhandler.noteEditorTextMutation(inputConnection)
 
+                if (isSwipeAutoInsert && accepted && automaticSpacing && config.auto_space_after_suggestion) {
+                    keyeventhandler.expectNextWordBoundary(inputConnection, capitalizedWord)
+                }
                 if (addedTrailingSpace) {
                     contextTracker.markAutoSpacePending(
                         if (preCommitCursorPos >= 0) preCommitCursorPos + textToInsert.length else -1

@@ -168,7 +168,11 @@ class PointersSubkeyPopoverTest {
 
     @Test fun topRowDigitWinsEvenAfterAnotherVariantBecameFavorite() {
         handler.favorite = SwipeDirection.N
-        hold(key = keyE.copy(holdLetterVariants = true, preferDigitOnHold = true))
+        val alternatives = keyE.withKeyValue(SwipeDirection.E.subLabelIndex, KeyValue.makeCharKey('!'))
+            .withKeyValue(SwipeDirection.S.subLabelIndex, KeyValue.makeCharKey('?'))
+        hold(key = alternatives.copy(holdLetterVariants = true, preferDigitOnHold = true))
+        val row = handler.shown!!.slots
+        assertEquals(SwipeDirection.NE, row[row.size / 2].direction)
         assertEquals(SwipeDirection.NE, handler.shown!!.active)
         release()
         assertTrue(typed("3"))
