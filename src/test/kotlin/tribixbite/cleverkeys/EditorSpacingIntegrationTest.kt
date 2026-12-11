@@ -152,9 +152,16 @@ class EditorSpacingIntegrationTest {
         snapshot.text = "www.chatgpt dalej"
         snapshot.selectionStart = before.length
         snapshot.selectionEnd = before.length
-        every { conn.getExtractedText(any(), any()) } returns snapshot
+        // android.jar constructor stubs throw before the fake connection is reached.
+        val request = mockk<android.view.inputmethod.ExtractedTextRequest>()
+        KeyEventHandler::class.java.getDeclaredField("addressContextRequest").apply {
+            isAccessible = true
+            set(handler, request)
+        }
+        every { conn.getExtractedText(request, 0) } returns snapshot
         type('.')
         assertEquals("www.chatgpt.", before)
+        verify { conn.getExtractedText(request, 0) }
         verify { conn.commitText(".", 1) }
     }
 

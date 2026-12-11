@@ -88,6 +88,7 @@ class KeyEventHandler(
     // Only the label typed since a verified www. dot, scoped to this editor session.
     private data class HostLabel(val connection: InputConnection, val text: String)
     private var hostLabel: HostLabel? = null
+    private var addressContextRequest: ExtractedTextRequest? = null
 
     fun expectNextWordAfterAdd(conn: InputConnection?, word: String) {
         if (Config.globalConfig().auto_space_after_suggestion) expectNextWordBoundary(conn, word)
@@ -1232,7 +1233,11 @@ class KeyEventHandler(
             if (matches == true) return true
         }
         return runCatching {
-            val request = ExtractedTextRequest().apply { hintMaxChars = 256; hintMaxLines = 1 }
+            val request = addressContextRequest ?: ExtractedTextRequest().apply {
+                hintMaxChars = 256
+                hintMaxLines = 1
+                addressContextRequest = this
+            }
             conn.getExtractedText(request, 0)?.let { confirms(it.text, it.selectionStart, it.selectionEnd) }
         }.getOrNull() == true
     }

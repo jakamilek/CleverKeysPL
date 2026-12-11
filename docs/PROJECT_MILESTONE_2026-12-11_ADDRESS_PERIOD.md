@@ -14,3 +14,5 @@ Baza 69d8dac783f60718bfc464b755e304f9da325e10, CI #212 zakończony pomyślnie. U
 
 Użytkownik potwierdził objaw w pasku przeglądarki i w czacie. Baza 6b043669cc456259cbc10b0d05e5e96e104bca19, zielony CI #213. KeyEventHandler sprawdza dodatkowy kontekst kursora, gdy pierwszy odczyt zawiera wyłącznie krótką etykietę domeny. EditorSpacingIntegrationTest sprawdza stan bezpośrednio po drugiej kropce przy skróconym odczycie. Dokładna odpowiedź edytora telefonu pozostaje nieznana. Sprawdzić nowy CI i wpisać www.chatgpt.pl na Nubii.
 Dla ciągłego wpisywania po rozpoznaniu www. klawiatura śledzi również bieżący człon (maksymalnie 63 znaki) w pamięci sesji. Osobny test odtwarza brak szerszego kontekstu.
+
+CI #214 (48854700772), HEAD 58bd3e429f19b8baaafa86a52527998277e3d82b. Kompilacja przeszła. W EditorSpacingIntegrationTest 1 z 24 prób zakończyła się błędem: odczyt samej etykiety, oczekiwane „www.chatgpt.”, otrzymane „www.chatgpt. ”. Poprawiono przygotowanie zapytania ExtractedTextRequest w teście JVM i dodano kontrolę faktycznego odczytu z połączenia. W aplikacji zapytanie jest tworzone leniwie i używane ponownie. Nadal wymagany wynik ponownego CI i próba na telefonie.
