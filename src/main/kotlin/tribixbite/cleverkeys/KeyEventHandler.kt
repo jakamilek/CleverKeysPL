@@ -85,6 +85,10 @@ class KeyEventHandler(
     private data class DictionaryBoundary(val connection: InputConnection, val position: Int, val word: String)
     private var dictionaryBoundary: DictionaryBoundary? = null
 
+    // Only the label typed since a verified www. dot, scoped to this editor session.
+    private data class HostLabel(val connection: InputConnection, val text: String)
+    private var hostLabel: HostLabel? = null
+
     fun expectNextWordAfterAdd(conn: InputConnection?, word: String) {
         if (Config.globalConfig().auto_space_after_suggestion) expectNextWordBoundary(conn, word)
     }
@@ -101,6 +105,7 @@ class KeyEventHandler(
 
     /** Editing just started. */
     fun started(info: EditorInfo) {
+        hostLabel = null
         dictionaryBoundary = null
         if (backspaceHold != null) traceBackspace("session reset: input started")
         backspaceHold = null
@@ -117,6 +122,7 @@ class KeyEventHandler(
         oldSelStart: Int, newSelStart: Int,
         oldSelEnd: Int = oldSelStart, newSelEnd: Int = newSelStart
     ) {
+        if (newSelStart != newSelEnd || newSelStart < oldSelStart) hostLabel = null
         dictionaryBoundary?.let {
             if (newSelStart != newSelEnd || (newSelStart != it.position &&
                     (it.position >= 0 || oldSelStart != newSelStart))) dictionaryBoundary = null
@@ -131,6 +137,7 @@ class KeyEventHandler(
     }
 
     fun invalidateWordCaseEdit() {
+        hostLabel = null
         dictionaryBoundary = null
         cursorWordCapitalization.reset()
         if (backspaceHold != null) traceBackspace("session reset: input finished")
@@ -336,6 +343,7 @@ class KeyEventHandler(
 
     /** A commit's cursor callback is not a user returning to an existing word. */
     fun noteEditorTextMutation(conn: InputConnection?) {
+        hostLabel = null
         dictionaryBoundary = null
         onEditorTextMutation?.invoke()
         val pos = try {
@@ -437,6 +445,9 @@ class KeyEventHandler(
     override fun key_up(key: KeyValue?, mods: Pointers.Modifiers, isKeyRepeat: Boolean) {
         if (key == null) return
 
+        if (key.getKind() != KeyValue.Kind.Char && key.getKind() != KeyValue.Kind.String &&
+            key.getKind() != KeyValue.Kind.Modifier)
+            hostLabel = null
         val oldMods = this.mods
         updateMetaState(mods)
 
@@ -747,6 +758,8 @@ class KeyEventHandler(
         // A formatter-added space is re-marked pending AFTER the commit below.
         var reMarkAutoSpaceAfterCommit = false
         var commaBoundary: String? = null
+        val currentLabel = hostLabel?.takeIf { it.connection === conn }
+        var beginsHostLabel = false
         val config = Config.globalConfig()
         val editor = recv.getCurrentEditorInfo()
         val automaticSpacing = editor != null
@@ -776,10 +789,18 @@ class KeyEventHandler(
 
             if (automaticSpacing && config.smart_punctuation && SmartAutoSpace.isFormattingPunctuation(char)) {
                 val before = conn.getTextBeforeCursor(500, 0)?.toString()
+                if (char == '.' && !SuggestionBar.isPasswordField(editor)) {
+                    val token = before?.trimEnd(' ')
+                    beginsHostLabel = token?.substringAfterLast(' ')?.equals("www", ignoreCase = true) == true ||
+                        SmartAutoSpace.continuesUrl(token) ||
+                        (currentLabel != null && currentLabel.text.isNotEmpty() && token == currentLabel.text)
+                }
+                val literalPeriod = beginsHostLabel || char == '.' && (attachPeriod ||
+                    periodContinuesAddress(conn, before, editor))
                 val edit = SmartAutoSpace.punctuationEdit(
                     char, before, conn.getTextAfterCursor(1, 0)?.toString(),
                     (config.edit_behavior ?: EditBehaviorOptions()).punctuationRemoveSpace,
-                    (config.edit_behavior ?: EditBehaviorOptions()).punctuationAddSpace && !(attachPeriod && char == '.')
+                    (config.edit_behavior ?: EditBehaviorOptions()).punctuationAddSpace && !literalPeriod
                 ) ?: if (char == '\'' && (config.edit_behavior ?: EditBehaviorOptions()).punctuationRemoveSpace && SmartAutoSpace.isSwallowEligible(
                         recv.wasLastSpaceAutoInserted(), recv.getAutoSpaceStampedPosition(),
                         before?.lastOrNull(), PredictionContextTracker.currentCursorPosition(conn))) {
@@ -844,6 +865,15 @@ class KeyEventHandler(
 
         val accepted = conn.commitText(if (repairOwedSpace || needsBoundary) " $textToCommit" else textToCommit, 1)
         noteEditorTextMutation(conn)
+        if (accepted && !repairOwedSpace && !needsBoundary) {
+            hostLabel = when {
+                beginsHostLabel && textToCommit == "." -> HostLabel(conn, "")
+                currentLabel != null && currentLabel.text.length < 63 && textToCommit.length == 1 &&
+                    (textToCommit[0].isLetterOrDigit() || textToCommit[0] == '-') ->
+                    HostLabel(conn, currentLabel.text + textToCommit)
+                else -> null
+            }
+        }
         if (accepted) commaBoundary?.let { expectNextWordBoundary(conn, it) }
         if (reMarkAutoSpaceAfterCommit) {
             // SAS-1: fixes the v1.2.7 clobber where the chain flag was set BEFORE the
@@ -1178,6 +1208,33 @@ class KeyEventHandler(
             android.util.Log.w("KeyEventHandler", "Invalid timestamp format: ${format.pattern}", e)
             sendText(format.pattern) // Fall back to showing the pattern itself
         }
+    }
+
+    /** Some editors expose just the current label through getTextBeforeCursor. */
+    private fun periodContinuesAddress(conn: InputConnection, before: String?, editor: EditorInfo?): Boolean {
+        val visible = before?.trimEnd(' ') ?: return false
+        if (SmartAutoSpace.continuesUrl(visible)) return true
+        // A short, isolated label could have lost its prefix. Only trust a second read if
+        // it agrees with the original suffix at a collapsed selection.
+        if (visible.length !in 1..63 || visible.any { !it.isLetterOrDigit() && it != '-' } ||
+            SuggestionBar.isPasswordField(editor)) return false
+        fun confirms(text: CharSequence?, start: Int, end: Int): Boolean {
+            if (text == null || start != end || start !in 1..text.length) return false
+            val prefix = text.subSequence((start - 256).coerceAtLeast(0), start).toString()
+            return prefix.endsWith(before) && SmartAutoSpace.continuesUrl(prefix.trimEnd(' '))
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            val matches = runCatching {
+                conn.getSurroundingText(256, 0, 0)?.let {
+                    confirms(it.text, it.selectionStart, it.selectionEnd)
+                }
+            }.getOrNull()
+            if (matches == true) return true
+        }
+        return runCatching {
+            val request = ExtractedTextRequest().apply { hintMaxChars = 256; hintMaxLines = 1 }
+            conn.getExtractedText(request, 0)?.let { confirms(it.text, it.selectionStart, it.selectionEnd) }
+        }.getOrNull() == true
     }
 
     /** Query the cursor position. The extracted text is empty. Returns [null] if

@@ -9,3 +9,8 @@ Do potwierdzenia na telefonie po CI: wpisać adres.pl w tym samym pasku przeglą
 ## Druga kropka w domenie z www
 
 Baza 69d8dac783f60718bfc464b755e304f9da325e10, CI #212 zakończony pomyślnie. Użytkownik podał przykład „www.chatgpt. com”. SmartAutoSpace rozpoznaje wpisywany host zaczynający się od www. także w zwykłym polu tekstowym. Obsługa kropki i podpowiedzi korzysta ze wspólnej reguły. Dodano test wpisania całego adresu i test maźnięcia „com” po drugiej kropce. Następny krok to sprawdzenie CI tej zmiany i próba w pasku przeglądarki na Nubii.
+
+## Spacja w chwili naciśnięcia kropki
+
+Użytkownik potwierdził objaw w pasku przeglądarki i w czacie. Baza 6b043669cc456259cbc10b0d05e5e96e104bca19, zielony CI #213. KeyEventHandler sprawdza dodatkowy kontekst kursora, gdy pierwszy odczyt zawiera wyłącznie krótką etykietę domeny. EditorSpacingIntegrationTest sprawdza stan bezpośrednio po drugiej kropce przy skróconym odczycie. Dokładna odpowiedź edytora telefonu pozostaje nieznana. Sprawdzić nowy CI i wpisać www.chatgpt.pl na Nubii.
+Dla ciągłego wpisywania po rozpoznaniu www. klawiatura śledzi również bieżący człon (maksymalnie 63 znaki) w pamięci sesji. Osobny test odtwarza brak szerszego kontekstu.

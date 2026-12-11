@@ -137,6 +137,27 @@ class EditorSpacingIntegrationTest {
         assertEquals("www.chatgpt.com Koniec. ", before)
     }
 
+    @Test fun continuousTypingKeepsTheHostWhenOnlyTheCurrentLabelIsReadable() {
+        every { conn.getTextBeforeCursor(any(), any()) } answers {
+            before.substringAfterLast('.').takeLast(firstArg<Int>())
+        }
+        for (c in "www.chatgpt.pl") type(c)
+        assertEquals("www.chatgpt.pl", before)
+    }
+
+    @Test fun secondPeriodUsesCaretContextWhenEditorReturnsOnlyTheCurrentLabel() {
+        before = "www.chatgpt"
+        every { conn.getTextBeforeCursor(any(), any()) } returns "chatgpt"
+        val snapshot = mockk<android.view.inputmethod.ExtractedText>(relaxed = true)
+        snapshot.text = "www.chatgpt dalej"
+        snapshot.selectionStart = before.length
+        snapshot.selectionEnd = before.length
+        every { conn.getExtractedText(any(), any()) } returns snapshot
+        type('.')
+        assertEquals("www.chatgpt.", before)
+        verify { conn.commitText(".", 1) }
+    }
+
     @Test fun addressAndFilterFieldsKeepThePeriodAttached() {
         for ((variation, action) in listOf(
                 InputType.TYPE_TEXT_VARIATION_URI to EditorInfo.IME_ACTION_DONE,
