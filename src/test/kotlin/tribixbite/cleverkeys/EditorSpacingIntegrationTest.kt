@@ -130,6 +130,26 @@ class EditorSpacingIntegrationTest {
         type('p'); type('l')
         assertEquals("Test.pl", before)
     }
+    @Test fun addressAndFilterFieldsKeepThePeriodAttached() {
+        for ((variation, action) in listOf(
+                InputType.TYPE_TEXT_VARIATION_URI to EditorInfo.IME_ACTION_DONE,
+                InputType.TYPE_TEXT_VARIATION_FILTER to EditorInfo.IME_ACTION_NONE,
+                InputType.TYPE_TEXT_VARIATION_NORMAL to EditorInfo.IME_ACTION_GO,
+                InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT to EditorInfo.IME_ACTION_GO)) {
+            info.inputType = InputType.TYPE_CLASS_TEXT or variation
+            info.imeOptions = action or EditorInfo.IME_FLAG_NO_FULLSCREEN
+            before = "adres "; type('.'); type('p'); type('l')
+            assertEquals("adres.pl", before)
+        }
+    }
+
+    @Test fun multilineMessageStillAddsASpaceAfterPeriod() {
+        info.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        info.imeOptions = EditorInfo.IME_ACTION_GO
+        before = "Zdanie"; type('.')
+        assertEquals("Zdanie. ", before)
+    }
+
     @Test fun disabledPreferenceAndMissingEditorRemainLiteral() {
         config.smart_punctuation = false
         before = "word "; type(',')

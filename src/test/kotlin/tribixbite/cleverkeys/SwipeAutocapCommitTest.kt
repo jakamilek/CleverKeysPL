@@ -540,6 +540,17 @@ class SwipeAutocapCommitTest {
         verify(exactly = 0) { ic.commitText(" ", 1) }
     }
 
+    @Test fun swipeContinuesAddressAfterPeriodWithoutLeadingSpace() {
+        config.auto_space_before_suggestion = true
+        val text = editorBuffer("adres.")
+        val field = noCapsField().apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            imeOptions = EditorInfo.IME_ACTION_DONE
+        }
+        swipe(field)
+        assertWithMessage("a swipe continues the domain label").that(text.toString()).isEqualTo("adres.bowie ")
+    }
+
     @Test
     fun optedInPasswordSwipeAfterTypedWordUsesConfiguredSeparators() {
         config.auto_space_before_suggestion = true

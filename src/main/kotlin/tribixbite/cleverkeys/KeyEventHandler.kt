@@ -750,7 +750,7 @@ class KeyEventHandler(
         val config = Config.globalConfig()
         val editor = recv.getCurrentEditorInfo()
         val automaticSpacing = editor != null
-        val search = EditorSpacingPolicy.isSearch(editor)
+        val attachPeriod = EditorSpacingPolicy.keepPeriodAttached(editor)
         if (automaticSpacing && config.double_space_to_period && !isKeyRepeat &&
             text.length == 1 && text[0] == ' ' && lastTypedChar == ' ' &&
             (currentTime - lastTypedTimestamp) < doubleSpaceThresholdMs) {
@@ -767,7 +767,7 @@ class KeyEventHandler(
             if (spacePrecedesCursor && charBeforeSpace != null && charBeforeSpace.isLetterOrDigit()) {
                 // Delete the previous space and insert ". "
                 conn.deleteSurroundingText(1, 0)
-                textToCommit = if (search) "." else ". "
+                textToCommit = if (attachPeriod) "." else ". "
                 // Reset tracking to prevent triple-space weirdness
                 lastTypedChar = '.'
             }
@@ -779,7 +779,7 @@ class KeyEventHandler(
                 val edit = SmartAutoSpace.punctuationEdit(
                     char, before, conn.getTextAfterCursor(1, 0)?.toString(),
                     (config.edit_behavior ?: EditBehaviorOptions()).punctuationRemoveSpace,
-                    (config.edit_behavior ?: EditBehaviorOptions()).punctuationAddSpace && !(search && char == '.')
+                    (config.edit_behavior ?: EditBehaviorOptions()).punctuationAddSpace && !(attachPeriod && char == '.')
                 ) ?: if (char == '\'' && (config.edit_behavior ?: EditBehaviorOptions()).punctuationRemoveSpace && SmartAutoSpace.isSwallowEligible(
                         recv.wasLastSpaceAutoInserted(), recv.getAutoSpaceStampedPosition(),
                         before?.lastOrNull(), PredictionContextTracker.currentCursorPosition(conn))) {
