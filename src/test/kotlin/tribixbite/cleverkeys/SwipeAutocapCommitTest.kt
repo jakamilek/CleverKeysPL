@@ -540,6 +540,15 @@ class SwipeAutocapCommitTest {
         verify(exactly = 0) { ic.commitText(" ", 1) }
     }
 
+    @Test fun swipeCompletesBareWwwHostInAnOrdinaryTextField() {
+        config.auto_space_before_suggestion = true
+        val text = editorBuffer("www.chatgpt.")
+        handler().handleSwipePredictionResults(listOf("com"), listOf(100), ic, noCapsField(),
+            resources, false, false, inputCoordinator)
+        assertWithMessage("domain completion attaches at the second dot").that(text.toString())
+            .isEqualTo("www.chatgpt.com")
+    }
+
     @Test fun swipeContinuesAddressAfterPeriodWithoutLeadingSpace() {
         config.auto_space_before_suggestion = true
         val text = editorBuffer("adres.")

@@ -9,10 +9,14 @@ object SmartAutoSpace {
 
     private val urlPrefix = Regex("""[A-Za-z][A-Za-z0-9+.-]*://\S*$""")
 
-    /** A completion after a URL scheme stays attached to the address in any editor. */
+    private val wwwHost = Regex("""(?:^|[\s(\[<"'„«])www\.(?:[\p{L}\p{M}\p{N}-]+\.)*[\p{L}\p{M}\p{N}-]*\z""",
+        RegexOption.IGNORE_CASE)
+
+    /** Match the address being entered immediately before the caret. */
     fun continuesUrl(before: CharSequence?): Boolean {
-        if (before == null || !before.contains("://")) return false
-        return urlPrefix.containsMatchIn(before)
+        if (before == null) return false
+        return (before.contains("://") && urlPrefix.containsMatchIn(before)) ||
+            (before.contains("www.", ignoreCase = true) && wwwHost.containsMatchIn(before))
     }
 
     /** Characters that ALWAYS open a group — never valid as closers. */
@@ -110,6 +114,9 @@ object SmartAutoSpace {
         // A truncated run of spaces, or indentation after a newline, isn't ours to edit.
         if (spaces > 8) return null
         val token = trimmed.takeLastWhile { !it.isWhitespace() }
+        if (char == '.' && (token.equals("www", ignoreCase = true) || continuesUrl(trimmed))) {
+            return PunctuationEdit(if (removeSpace) spaces else 0, ".", false)
+        }
         if (token.any { it in "@/\\_=\u0060" } || token.contains("://") ||
             ((char == ':' || char == '.') && token.lowercase() in setOf("http", "https", "ftp", "www"))) return null
         // Conservative numeric policy: decimal separators/time/version punctuation stay literal.

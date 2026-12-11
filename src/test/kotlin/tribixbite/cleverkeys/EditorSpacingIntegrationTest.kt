@@ -130,6 +130,13 @@ class EditorSpacingIntegrationTest {
         type('p'); type('l')
         assertEquals("Test.pl", before)
     }
+    @Test fun typingBothDotsInABareWebAddressKeepsTheWholeHostTogether() {
+        for (c in "www.chatgpt.com") type(c)
+        assertEquals("www.chatgpt.com", before)
+        for (c in " Koniec.") type(c)
+        assertEquals("www.chatgpt.com Koniec. ", before)
+    }
+
     @Test fun addressAndFilterFieldsKeepThePeriodAttached() {
         for ((variation, action) in listOf(
                 InputType.TYPE_TEXT_VARIATION_URI to EditorInfo.IME_ACTION_DONE,
