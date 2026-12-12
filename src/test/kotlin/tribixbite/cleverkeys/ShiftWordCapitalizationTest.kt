@@ -86,6 +86,61 @@ class ShiftWordCapitalizationTest {
         handler.selection_updated(old + 1, cursor)
     }
 
+    private fun onAndroid15(block: () -> Unit) {
+        // android.jar reports SDK 0 in mock tests. Exercise the Android 15 dispatch.
+        val sdk = android.os.Build.VERSION::class.java.getField("SDK_INT")
+        val unsafeClass = Class.forName("sun.misc.Unsafe")
+        val unsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
+        val fieldClass = java.lang.reflect.Field::class.java
+        val base = unsafeClass.getMethod("staticFieldBase", fieldClass).invoke(unsafe, sdk)
+        val offset = unsafeClass.getMethod("staticFieldOffset", fieldClass).invoke(unsafe, sdk)
+        val putInt = unsafeClass.getMethod("putInt", Any::class.java, Long::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType)
+        val previous = android.os.Build.VERSION.SDK_INT
+        try {
+            putInt.invoke(unsafe, base, offset, 35)
+            assertEquals(35, android.os.Build.VERSION.SDK_INT)
+            block()
+        } finally {
+            putInt.invoke(unsafe, base, offset, previous)
+        }
+    }
+
+    @Test fun deferredSelectionEditorTogglesOnlyInitialAndRestoresCaret() {
+        every { conn.getSelectedText(any()) } returns null
+        every { conn.replaceText(8, 9, any(), 1, null) } answers {
+            text = text.replaceRange(8, 9, thirdArg<CharSequence>().toString())
+            start = 9
+            end = 9
+            true
+        }
+        onAndroid15 {
+            for (caret in listOf(8, 10, 12)) {
+                park(caret)
+                for (expected in listOf("To jest Łódź.", "To jest łódź.")) {
+                    assertTrue(handler.tryWordCapitalization())
+                    assertEquals(expected, text)
+                    assertEquals(caret, start)
+                    assertEquals(caret, end)
+                }
+            }
+        }
+        verify(exactly = 6) { conn.replaceText(8, 9, any(), 1, null) }
+        verify(exactly = 0) { conn.getSelectedText(any()) }
+        verify(exactly = 0) { conn.commitText(any(), any()) }
+    }
+
+    @Test fun refusedRangeEditDoesNotCommitOrMoveSelection() {
+        park(10)
+        every { conn.replaceText(8, 9, "Ł", 1, null) } returns false
+        onAndroid15 { assertFalse(handler.tryWordCapitalization()) }
+        assertEquals("To jest łódź.", text)
+        assertEquals(10, start)
+        verify(exactly = 0) { conn.commitText(any(), any()) }
+        verify(exactly = 0) { conn.setSelection(any(), any()) }
+        verify(exactly = 1) { conn.endBatchEdit() }
+    }
+
     @Test fun wordCaseEditingCanBeDisabledWithoutChangingText() {
         mockkObject(Config.Companion)
         try {

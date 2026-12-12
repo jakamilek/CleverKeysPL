@@ -11,3 +11,7 @@ Najnowszy etap PROJECT_MILESTONE_2026-12-12_SWIPE_V13.md. Plik dictionary.bin z 
 Ostatni etap PROJECT_MILESTONE_2026-12-12_POLISH_HYBRID.md. Sprawdź najnowszy HEAD i CI PR #5, następnie test arm64-v8a w profilu 0 z zainstalowanym v13. Polish Hybrid wyłącznie po wybraniu w ustawieniach.
 
 Najnowszy etap PROJECT_MILESTONE_2026-12-12_SHIFT_SWIPE_CASE.md. Sprawdź najnowszy HEAD i wynik CI PR #5, następnie odbiór Shift i kapitalizacji kolejnych gestów.
+
+## Shift w ChatGPT
+
+Kontynuuj od [próby bezpośredniej zamiany litery](PROJECT_MILESTONE_2026-12-12_SHIFT_RANGE.md). Sprawdź CI i test telefonu w ChatGPT oraz WhatsApp.

@@ -393,21 +393,28 @@ class KeyEventHandler(
                         Character.NON_SPACING_MARK.toInt(), Character.COMBINING_SPACING_MARK.toInt()))) return false
             val edit = CursorWordCapitalization.plan(before, after, parkedPosition) ?: return false
             batching = conn.beginBatchEdit()
-            // Replace only the first code point, preserving suffix spelling and its spans.
-            positioned = true
-            if (!conn.setSelection(edit.start, edit.start + edit.original.length)) return false
-            val selected = conn.getSelectedText(0)?.toString() ?: run {
-                // Some editors only expose selection contents through extracted text.
-                val snapshot = getCursorPos(conn) ?: return false
-                val value = snapshot.text ?: return false
-                val from = snapshot.selectionStart
-                val to = snapshot.selectionEnd
-                if (from !in 0..value.length || to !in from..value.length ||
-                    snapshot.startOffset + from != edit.start || to - from != edit.original.length) return false
-                value.subSequence(from, to).toString()
+            // In a batch some editors expose the old caret until endBatchEdit.
+            // Replace the verified code point directly, without a selection round trip.
+            if (Build.VERSION.SDK_INT >= 34) {
+                val end = edit.start + edit.original.length
+                if (!conn.replaceText(edit.start, end, edit.replacement, 1, null)) return false
+                positioned = true
+            } else {
+                positioned = true
+                if (!conn.setSelection(edit.start, edit.start + edit.original.length)) return false
+                val selected = conn.getSelectedText(0)?.toString() ?: run {
+                    // Some editors only expose selection contents through extracted text.
+                    val snapshot = getCursorPos(conn) ?: return false
+                    val value = snapshot.text ?: return false
+                    val from = snapshot.selectionStart
+                    val to = snapshot.selectionEnd
+                    if (from !in 0..value.length || to !in from..value.length ||
+                        snapshot.startOffset + from != edit.start || to - from != edit.original.length) return false
+                    value.subSequence(from, to).toString()
+                }
+                if (selected != edit.original) return false
+                if (!conn.commitText(edit.replacement, 1)) return false
             }
-            if (selected != edit.original) return false
-            if (!conn.commitText(edit.replacement, 1)) return false
             committed = true
             cursorWordCapitalization.mutation(parkedPosition, retainEdit = true)
         } catch (_: Exception) {
