@@ -1,4 +1,4 @@
-Kontynuuj od PROJECT_MILESTONE_2026-12-12_POLISH_ALTERNATIVES.md. Sprawdź najnowszy HEAD i CI PR #5 oraz odbiór przytrzymania i polskich podpowiedzi na urządzeniu. Kropka potwierdzona po #215.
+Kontynuuj od PROJECT_MILESTONE_2026-12-12_POLISH_ALTERNATIVES_V2.md. Sprawdź najnowszy HEAD i CI PR #5 oraz odbiór przytrzymania i polskich podpowiedzi na urządzeniu. Kropka potwierdzona po #215.
 
 Najnowszy etap opisuje PROJECT_MILESTONE_2026-12-12_CTC_PL.md. Sprawdź CI #217 i najnowszy HEAD PR #5. Najpierw potwierdź kwalifikację całego v13 i rzeczywiste użycie CTC, potem porównaj gesty z geometric.
 
@@ -15,3 +15,7 @@ Najnowszy etap PROJECT_MILESTONE_2026-12-12_SHIFT_SWIPE_CASE.md. Sprawdź najnow
 ## Shift w ChatGPT
 
 Kontynuuj od [próby bezpośredniej zamiany litery](PROJECT_MILESTONE_2026-12-12_SHIFT_RANGE.md). Sprawdź CI i test telefonu w ChatGPT oraz WhatsApp.
+
+## Warianty polskie
+
+[Próba na CKDT v13](PROJECT_MILESTONE_2026-12-12_POLISH_ALTERNATIVES_V2.md). Sprawdź najnowsze CI i odbiór podpowiedzi na urządzeniu. Shift potwierdzony przez użytkownika.

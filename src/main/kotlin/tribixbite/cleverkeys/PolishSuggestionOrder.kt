@@ -4,6 +4,30 @@ package tribixbite.cleverkeys
 internal object PolishSuggestionOrder {
     private val families = listOf("aą", "cć", "eę", "lł", "nń", "oó", "sś", "zżź")
 
+    // Bounded fallback for spellings such as drze / drżę. Never scan the dictionary
+    // or enumerate all accents of a long word on the input thread.
+    private fun findAlternative(anchor: String, known: (String) -> Boolean): String? {
+        val letters = anchor.toCharArray()
+        var budget = 32
+        fun search(end: Int, changes: Int): String? {
+            for (i in end - 1 downTo changes - 1) {
+                val original = anchor[i]
+                val family = families.firstOrNull { original.lowercaseChar() in it } ?: continue
+                for (other in family) {
+                    if (other == original.lowercaseChar()) continue
+                    if (budget-- <= 0) return null
+                    letters[i] = if (original.isUpperCase()) other.uppercaseChar() else other
+                    val match = if (changes == 1) String(letters).takeIf(known)
+                        else search(i, changes - 1)
+                    letters[i] = original
+                    if (match != null) return match
+                }
+            }
+            return null
+        }
+        return search(anchor.length, 2) ?: search(anchor.length, 3)
+    }
+
     fun arrange(
         anchor: String, words: MutableList<String>, scores: MutableList<Int>,
         metas: MutableList<SuggestionMeta>, predictor: Predictor, committed: Boolean,
@@ -40,7 +64,8 @@ internal object PolishSuggestionOrder {
                 if (alternative == letter.lowercaseChar()) continue
                 val replacement = if (letter.isUpperCase()) alternative.uppercaseChar() else alternative
                 val candidate = anchor.replaceRange(i, i + 1, replacement.toString())
-                val existing = words.firstOrNull { it.equals(candidate, true) }
+                val existing = words.firstOrNull { it == candidate }
+                    ?: words.firstOrNull { it.equals(candidate, true) }
                 if (existing != null || known(candidate)) nearby.add(existing ?: candidate)
             }
         }
@@ -61,6 +86,7 @@ internal object PolishSuggestionOrder {
                 else -> form
             })
         }
+        if (nearby.isEmpty()) findAlternative(anchor, ::known)?.let { nearby.add(it) }
         val start = if (showAnchor) 1 else 0
         nearby.take(2).forEachIndexed { index, word -> move(word, start + index) }
     }

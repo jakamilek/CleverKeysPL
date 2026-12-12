@@ -54,6 +54,7 @@ class EditorPredictionRegressionTest {
         every { predictor.isInDictionary(any()) } returns false
         val coordinator = mockk<PredictionCoordinator>(relaxed = true)
         val dictionary = mockk<DictionaryManager>(relaxed = true)
+        every { dictionary.getCurrentLanguage() } returns "pl"
         every { dictionary.isUserWord(any()) } returns false
         every { coordinator.getWordPredictor() } returns predictor
         every { coordinator.getDictionaryManager() } returns dictionary
@@ -87,6 +88,7 @@ class EditorPredictionRegressionTest {
     private fun deliver() { posts.toList().also { posts.clear() }.forEach { it.run() } }
 
     @Test fun typedPolishWordGetsItsDictionaryNeighbourEvenOutsideThePrefixList() {
+        config.primary_language = "en" // Active dictionary was switched to Polish.
         every { predictor.isInDictionary(any(), false) } answers { firstArg<String>() in setOf("ze", "że") }
         before = "ze"
         sync()

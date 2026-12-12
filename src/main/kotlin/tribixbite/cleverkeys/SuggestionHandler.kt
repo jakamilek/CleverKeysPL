@@ -3784,7 +3784,10 @@ class SuggestionHandler(
                 }
 
                 val orderedWords = transformedWords.toMutableList()
-                if (config.primary_language == "pl" && suffixAtSubmit.isEmpty()) {
+                // Use the loaded dictionary as swipe does, including after switching languages.
+                val typingLanguage = predictionCoordinator.getDictionaryManager()?.getCurrentLanguage()
+                    ?: config.primary_language
+                if (typingLanguage == "pl" && suffixAtSubmit.isEmpty()) {
                     predictionCoordinator.getWordPredictor()?.let { predictor ->
                         PolishSuggestionOrder.arrange(partial, orderedWords, mergedScores, mergedMetas,
                             predictor, committed = false)

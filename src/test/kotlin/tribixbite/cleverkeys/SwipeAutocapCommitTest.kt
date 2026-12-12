@@ -406,6 +406,33 @@ class SwipeAutocapCommitTest {
             .that(barWords.first()).isEqualTo("Bowie")
     }
 
+    @Test fun polishStripFindsMissingDictionaryAlternativesWithoutChangingWinner() {
+        val pairs = listOf("ze" to "że", "pracą" to "praca", "pisze" to "piszę",
+            "drze" to "drżę", "złe" to "źle", "lodz" to "łódź")
+        for ((anchor, alternative) in pairs) {
+            every { predictor.isInDictionary(any(), false) } answers {
+                firstArg<String>() in listOf(anchor, alternative)
+            }
+            val words = mutableListOf(anchor, "inny", "dalej")
+            val scores = mutableListOf(100, 80, 60)
+            val metas = MutableList(3) { SuggestionMeta(SuggestionOrigin.GEOMETRIC) }
+            PolishSuggestionOrder.arrange(anchor, words, scores, metas, predictor, committed = true)
+            assertWithMessage(anchor).that(words)
+                .containsExactly(anchor, alternative, "inny", "dalej").inOrder()
+            assertWithMessage(anchor).that(scores).containsExactly(100, 0, 80, 60).inOrder()
+            assertWithMessage(anchor).that(metas[1].preserveExactCase).isTrue()
+        }
+    }
+
+    @Test fun disabledMultiAccentAlternativeStaysHidden() {
+        every { predictor.isInDictionary("drżę", false) } returns true
+        every { predictor.isWordDisabled("drżę") } returns true
+        val words = mutableListOf("drze")
+        PolishSuggestionOrder.arrange("drze", words, mutableListOf(90),
+            mutableListOf(SuggestionMeta(SuggestionOrigin.GEOMETRIC)), predictor, committed = true)
+        assertWithMessage("disabled").that(words).containsExactly("drze")
+    }
+
     @Test fun correctedPolishSwipeLeadsTheStripAndKeepsTheOriginalWithItsScore() {
         every { dictionary.getCurrentLanguage() } returns "pl"
         config.swipe_final_autocorrect_enabled = true
