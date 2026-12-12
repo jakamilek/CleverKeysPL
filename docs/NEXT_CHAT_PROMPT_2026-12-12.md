@@ -19,3 +19,5 @@ Kontynuuj od [próby bezpośredniej zamiany litery](PROJECT_MILESTONE_2026-12-12
 ## Warianty polskie
 
 [Próba na CKDT v13](PROJECT_MILESTONE_2026-12-12_POLISH_ALTERNATIVES_V2.md). Sprawdź najnowsze CI i odbiór podpowiedzi na urządzeniu. Shift potwierdzony przez użytkownika.
+
+Po błędzie CI #226 sprawdź sekcję korekty w raporcie wariantów V2 oraz wynik kolejnego CI.

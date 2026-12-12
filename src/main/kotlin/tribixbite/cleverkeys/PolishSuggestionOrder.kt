@@ -64,8 +64,8 @@ internal object PolishSuggestionOrder {
                 if (alternative == letter.lowercaseChar()) continue
                 val replacement = if (letter.isUpperCase()) alternative.uppercaseChar() else alternative
                 val candidate = anchor.replaceRange(i, i + 1, replacement.toString())
-                val existing = words.firstOrNull { it == candidate }
-                    ?: words.firstOrNull { it.equals(candidate, true) }
+                // Keep the first ranked casing so a duplicate case does not displace another word.
+                val existing = words.firstOrNull { it.equals(candidate, true) }
                 if (existing != null || known(candidate)) nearby.add(existing ?: candidate)
             }
         }
