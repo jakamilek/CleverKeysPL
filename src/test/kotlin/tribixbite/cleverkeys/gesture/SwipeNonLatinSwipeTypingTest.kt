@@ -100,6 +100,18 @@ class SwipeNonLatinSwipeTypingTest {
         return recognizer
     }
 
+    @Test fun adjacentLettersUseTheReleasePointButSeamJitterIsStillATap() {
+        val p = letterKey('p')
+        val o = letterKey('o')
+        val recognizer = ImprovedSwipeGestureRecognizer()
+        recognizer.startSwipe(100f, 50f, p)
+        assertThat(recognizer.finishShortLetterStroke(p, o, 97f, 50f, 40f)).isFalse()
+        assertThat(recognizer.finishShortLetterStroke(p, o, 60f, 50f, 40f)).isTrue()
+        val result = recognizer.endSwipe()
+        assertThat(result.keys).containsExactly(p, o).inOrder()
+        assertThat(result.path!!.map { it.x }).containsExactly(100f, 80f, 60f).inOrder()
+    }
+
     private fun assertSwipeTypingEngages(first: Char, second: Char, board: String) {
         val recognizer = driveTwoKeySwipe(letterKey(first), letterKey(second))
 

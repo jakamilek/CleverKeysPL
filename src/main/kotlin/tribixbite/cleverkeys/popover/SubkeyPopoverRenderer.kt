@@ -107,6 +107,23 @@ class SubkeyPopoverRenderer {
         return animating
     }
 
+    fun drawRow(canvas: Canvas, state: SubkeyPopoverState, theme: Theme, paints: Theme.Computed.Key) {
+        val cell = canvas.width.toFloat() / state.slots.size
+        val height = canvas.height.toFloat()
+        canvas.drawColor(panelColor(theme))
+        for (index in state.slots.indices) {
+            val slot = state.slots[index]
+            val active = slot.direction == state.active
+            val label = state.label(slot.direction)
+            rect.set(index * cell + 1f, 1f, (index + 1) * cell - 1f, height - 1f)
+            cellPaint.color = if (active) theme.colorKeyActivated else theme.colorKey
+            val radius = min(cell, height) * CORNER
+            canvas.drawRoundRect(rect, radius, radius, cellPaint)
+            drawText(canvas, paints, label.text.orEmpty(), label.useKeyFont, rect.centerX(), height / 2f,
+                cell, height * 0.5f, if (active) theme.activatedColor else theme.labelColor)
+        }
+    }
+
     private fun drawSlot(
         canvas: Canvas, state: SubkeyPopoverState, slot: PopoverSlot, scale: Float, selected: Boolean,
         open: Float, theme: Theme, keyPaints: Theme.Computed.Key,

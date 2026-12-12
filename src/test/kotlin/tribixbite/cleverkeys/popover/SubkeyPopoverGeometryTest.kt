@@ -10,6 +10,23 @@ import tribixbite.cleverkeys.customization.SwipeDirection
 /** [SubkeyPopoverGeometry]: neutral zone, sector hit-testing, clamping, arming. */
 class SubkeyPopoverGeometryTest {
 
+    @Test
+    fun edgeRowsKeepAllEightChoicesReachableAboveTheTopKey() {
+        val metrics = SubkeyPopoverMetrics(100f, 90f, 320f, 400f)
+        for (fingerX in listOf(2f, 318f)) {
+            val row = SubkeyRow.above(fingerX, 15f, metrics, 8)
+            assertTrue(row.top + row.height < 15f)
+            assertEquals(0, row.left)
+            for (index in 0 until 8) {
+                val x = index * 40f + 20f
+                assertEquals(index, row.indexAt(x, 15f, 15f))
+                assertEquals(index, row.indexAt(x, row.top + 45f, 15f))
+            }
+            assertNull(row.indexAt(320f, 15f, 15f))
+            assertNull(row.indexAt(fingerX, 120f, 15f))
+        }
+    }
+
     // Cells 100 × 150 (a key taller than wide); neutral 60 % × 60 % = ±30 × ±45 px.
     private fun slot(dx: Float, dy: Float, nw: Float = 0.6f, nh: Float = 0.6f) =
         SubkeyPopoverGeometry.slotAt(dx, dy, 100f, 150f, nw, nh)

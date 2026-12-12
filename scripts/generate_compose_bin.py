@@ -295,7 +295,7 @@ object ComposeKeyData {{
 
         try {{
             context.assets.open("compose_data.bin").use {{ inputStream ->
-                DataInputStream(inputStream).use {{ dis ->
+                DataInputStream(inputStream.buffered()).use {{ dis ->
                     val size = dis.readInt()
                     val statesArray = CharArray(size)
                     for (i in 0 until size) {{

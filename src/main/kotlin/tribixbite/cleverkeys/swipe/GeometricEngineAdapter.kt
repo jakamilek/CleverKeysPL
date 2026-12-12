@@ -201,6 +201,8 @@ class GeometricEngineAdapter(
      *    dictionary words of their own (`shed`, `lune`, `coop`).
      */
     private class DictMemo(
+        val sourceId: String,
+        val base: GeometricDictionary,
         val dictionary: GeometricDictionary,
         val ordinals: HashMap<String, Int>,
         val pairingBaseFrequencies: Map<String, Int>,
@@ -655,7 +657,7 @@ class GeometricEngineAdapter(
             if (memo.dictionary.language == lang && memo.dictionary.version == version) return memo
         }
 
-        val base = try {
+        val base = dictionaryMemos[lang]?.takeIf { it.sourceId == sourceId }?.base ?: try {
             if (langpackFile.isFile) {
                 langpackFile.inputStream().use { CkdtDictionaryReader.read(it, lang, version) }
             } else {
@@ -673,7 +675,10 @@ class GeometricEngineAdapter(
         }
 
         val userWords = userWordsOf(customJson, lang, userDictionary)
-        val merged = GeometricUserWordMerge.merge(base, userWords, disabled, lang, version)
+        val overlay = GeometricUserWordMerge.merge(base, userWords, disabled, lang, version)
+        val merged = if (overlay.version == version) overlay else object : GeometricDictionary by overlay {
+            override val version = version
+        }
         // Lowercase word → ordinal rank, for ContractionOverlay's real-word guard. First
         // occurrence wins (ties can only come from case-variant duplicates).
         val ordinals = HashMap<String, Int>(merged.size * 2)
@@ -699,7 +704,7 @@ class GeometricEngineAdapter(
         val userPreferences = UserJoinerPreference.build(
             userWords, UserJoinerPreference::joinerFree, { ordinals.containsKey(it) }
         )
-        val built = DictMemo(merged, ordinals, pairingBaseFrequencies, userPreferences)
+        val built = DictMemo(sourceId, base, merged, ordinals, pairingBaseFrequencies, userPreferences)
         dictionaryMemos[lang] = built
         return built
     }

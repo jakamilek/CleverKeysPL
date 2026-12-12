@@ -4,6 +4,14 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 class LanguagePreferenceKeysReverseLookupTest {
+    @Test
+    fun vocabularyWritesDoNotTriggerKeyboardReconfiguration() {
+        for (key in listOf("custom_words_pl", "disabled_words_pl"))
+            assertThat(LanguagePreferenceKeys.isWordListChange(key)).isTrue()
+        for (key in listOf("pref_primary_language", "layouts", "custom_words_", null))
+            assertThat(LanguagePreferenceKeys.isWordListChange(key)).isFalse()
+    }
+
 
     @Test
     fun customWordsKey_andReverse_roundTrip() {

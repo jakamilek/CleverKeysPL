@@ -142,6 +142,74 @@ class PointersSubkeyPopoverTest {
     }
 
     @Test
+    fun polishLetterOffersOnlyAssignedVariants() {
+        hold(key = keyE.copy(holdLetterVariants = true), snap = snap(popover = false))
+        val state = handler.shown!!
+        assertEquals(2, state.slots.size)
+        moveTo(400f, 450f)
+        release()
+        assertTrue(handler.ups.isEmpty())
+        assertTrue(handler.assignRequests.isEmpty())
+    }
+
+    @Test fun smallDriftKeepsPolishHoldAvailable() {
+        val key = keyE.copy(holdLetterVariants = true)
+        val ptr = Pointers.Pointer(0, key, key.keys[0], 500f, 300f, noMods(), 0, snap(swipeTyping = true))
+        ptr.lastX = 525f
+        ptr.timeoutWhat = LONG_PRESS_WHAT
+        ptrs.add(ptr)
+        pointers.handleMessage(message(LONG_PRESS_WHAT))
+        assertNotNull(handler.shown)
+    }
+
+    @Test fun releasingAStillFingerChoosesTheHighlightedVariant() {
+        hold(key = keyE.copy(holdLetterVariants = true))
+        val state = handler.shown!!
+        assertEquals(state.slots[state.slots.size / 2].direction, state.active)
+        moveTo(501f, 300f)
+        release()
+        assertTrue(typed("3"))
+        handler.favorite = SwipeDirection.N
+        hold(key = keyE.copy(holdLetterVariants = true))
+        assertEquals(SwipeDirection.N, handler.shown!!.active)
+        release()
+        assertTrue(typed("é"))
+    }
+
+    @Test fun topRowDigitWinsEvenAfterAnotherVariantBecameFavorite() {
+        handler.favorite = SwipeDirection.N
+        val alternatives = keyE.withKeyValue(SwipeDirection.E.subLabelIndex, KeyValue.makeCharKey('!'))
+            .withKeyValue(SwipeDirection.S.subLabelIndex, KeyValue.makeCharKey('?'))
+        hold(key = alternatives.copy(holdLetterVariants = true, preferDigitOnHold = true))
+        val row = handler.shown!!.slots
+        assertEquals(SwipeDirection.NE, row[row.size / 2].direction)
+        assertEquals(SwipeDirection.NE, handler.shown!!.active)
+        release()
+        assertTrue(typed("3"))
+    }
+
+    @Test fun numericKeyShowsItsTwoActionsInOneRow() {
+        val key = KeyboardData.Key.EMPTY
+            .withKeyValue(0, KeyValue.getKeyByName("switch_numeric"))
+            .withKeyValue(1, KeyValue.getKeyByName("switch_clipboard"))
+            .withKeyValue(2, KeyValue.getKeyByName("config"))
+            .copy(holdSubkeys = true)
+        hold(key)
+        assertEquals(2, handler.shown!!.row!!.count)
+    }
+
+    @Test
+    fun holdingEmojiCommitsGifOnceWithoutOpeningEmojiOnRelease() {
+        val key = KeyboardData.Key.EMPTY
+            .withKeyValue(0, KeyValue.getKeyByName("switch_emoji"))
+            .withKeyValue(2, KeyValue.getKeyByName("switch_gif"))
+            .copy(holdSubkeys = true)
+        hold(key, snap = snap(popover = false))
+        release()
+        assertEquals(listOf(KeyValue.getKeyByName("switch_gif")), handler.ups)
+    }
+
+    @Test
     fun popoverDisabled_holdStillRepeats() {
         hold(snap = snap(popover = false))
 
@@ -313,6 +381,9 @@ class PointersSubkeyPopoverTest {
         val assignRequests = mutableListOf<SubkeyAssignRequest>()
         var shown: SubkeyPopoverState? = null
         var dismissed = false
+        var favorite: SwipeDirection? = null
+        override fun subkeyUseCount(key: KeyValue, slot: PopoverSlot): Int =
+            if (slot.direction == favorite) 1 else 0
 
         override fun modifyKey(k: KeyValue?, mods: Pointers.Modifiers): KeyValue? = k
         override fun onPointerDown(k: KeyValue?, isSwipe: Boolean) {}

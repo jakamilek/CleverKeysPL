@@ -140,7 +140,16 @@ object CtcScriptProjection {
     fun projectLexicon(
         canonical: Map<String, Double>,
         project: (String) -> String?,
+    ): CtcAzProjection.Projected = projectLexicon(canonical, project, false)
+
+    fun projectLexicon(
+        canonical: Map<String, Double>,
+        project: (String) -> String?,
+        keepPolishForms: Boolean,
     ): CtcAzProjection.Projected {
+        // Only collisions need extra storage. Never assign beam scores to spellings.
+        val groups = HashMap<String, MutableList<String>>()
+        fun eligible(word: String) = word.all { it in 'a'..'z' || it in "ąćęłńóśźż" }
         val freqs = LinkedHashMap<String, Double>(canonical.size * 2)
         val display = HashMap<String, String>()
         var untypeable = 0
@@ -154,11 +163,18 @@ object CtcScriptProjection {
             val existing = freqs[surface]
             if (existing != null) {
                 collisions++
+                if (keepPolishForms) {
+                    val previous = display[surface] ?: surface
+                    if (eligible(previous) && eligible(word)) {
+                        groups.getOrPut(surface) { mutableListOf(previous) }.add(word)
+                    }
+                }
                 if (freq <= existing) continue
             }
             freqs[surface] = freq
             if (word == surface) display.remove(surface) else display[surface] = word
         }
-        return CtcAzProjection.Projected(freqs, display, canonical.size, untypeable, collisions)
+        for (forms in groups.values) forms.sortByDescending { canonical.getValue(it) }
+        return CtcAzProjection.Projected(freqs, display, canonical.size, untypeable, collisions, groups)
     }
 }

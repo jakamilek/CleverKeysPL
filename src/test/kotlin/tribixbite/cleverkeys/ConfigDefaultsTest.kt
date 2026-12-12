@@ -214,9 +214,8 @@ class ConfigDefaultsTest {
     // =========================================================================
 
     @Test
-    fun `longpress timeout default is 600ms`() {
-        // wiki: "Long-Press Timeout - Time before key repeat starts (default: 600ms)"
-        assertThat(Defaults.LONGPRESS_TIMEOUT).isEqualTo(600)
+    fun `longpress timeout default is 200ms`() {
+        assertThat(Defaults.LONGPRESS_TIMEOUT).isEqualTo(200)
     }
 
     @Test

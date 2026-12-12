@@ -12,6 +12,10 @@ import android.util.Log
  * @since v1.1.86
  */
 object LanguagePreferenceKeys {
+    /** These preference writes change vocabulary only, never the active touch layout. */
+    fun isWordListChange(key: String?): Boolean = key != null &&
+        (languageFromCustomWordsKey(key) != null || languageFromDisabledWordsKey(key) != null)
+
     private const val TAG = "LanguagePreferenceKeys"
 
     // Legacy global keys (pre-v1.1.86)

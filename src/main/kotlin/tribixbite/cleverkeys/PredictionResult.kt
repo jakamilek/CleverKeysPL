@@ -12,8 +12,9 @@ package tribixbite.cleverkeys
  *   single-language path — the whole slate is then the active dictionary language and the
  *   language-wide gate (`SuggestionHandler.shouldAugmentPossessives`) is the right rule.
  */
-data class PredictionResult(
+data class PredictionResult @JvmOverloads constructor(
     @JvmField val words: List<String>,
     @JvmField val scores: List<Int>, // Scores as integers (0-1000 range)
-    @JvmField val languages: List<String>? = null
+    @JvmField val languages: List<String>? = null,
+    val polishForms: Map<String, List<String>> = emptyMap()
 )
