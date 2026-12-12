@@ -1527,6 +1527,12 @@ class Pointers(
         val dx = ptr.lastX - ptr.downX
         val dy = ptr.lastY - ptr.downY
         val movementDist = kotlin.math.sqrt(dx * dx + dy * dy)
+        // Allow finger drift on hold-only keys, bounded well below a one-key swipe.
+        val holdRadius = if (holdOnly(ptr)) {
+            maxOf(HOLD_STILLNESS_PX, _handler.getKeyWidth(ptr.key) * 0.30f)
+        } else HOLD_STILLNESS_PX
+        val stillHolding = movementDist <= holdRadius && (!holdOnly(ptr) || !ptr.hasLeftStartingKey)
+
 
         // The repeat/TrackPoint/selection decisions belong to the press that is already in
         // flight, so they read the configuration captured when that press began.
@@ -1583,7 +1589,7 @@ class Pointers(
             }
 
             // For regular deferred keys (swipe typing), check movement threshold
-            if (movementDist > HOLD_STILLNESS_PX && !isBackspace) {
+            if (!stillHolding && !isBackspace) {
                 // User has moved - don't trigger key repeat, let swipe typing take over
                 // (Backspace is handled above - either selection mode or key repeat)
                 return
@@ -1591,7 +1597,7 @@ class Pointers(
         }
 
         // Hold-then-select subkey popover: replaces key repeat on the keys it applies to.
-        if ((snap.subkey_popover_enabled || holdOnly(ptr)) && movementDist <= HOLD_STILLNESS_PX && tryOpenSubkeyPopover(ptr, snap)) {
+        if ((snap.subkey_popover_enabled || holdOnly(ptr)) && stillHolding && tryOpenSubkeyPopover(ptr, snap)) {
             return
         }
 

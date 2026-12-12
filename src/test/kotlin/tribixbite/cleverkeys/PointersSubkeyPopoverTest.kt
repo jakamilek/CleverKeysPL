@@ -152,6 +152,16 @@ class PointersSubkeyPopoverTest {
         assertTrue(handler.assignRequests.isEmpty())
     }
 
+    @Test fun smallDriftKeepsPolishHoldAvailable() {
+        val key = keyE.copy(holdLetterVariants = true)
+        val ptr = Pointers.Pointer(0, key, key.keys[0], 500f, 300f, noMods(), 0, snap(swipeTyping = true))
+        ptr.lastX = 525f
+        ptr.timeoutWhat = LONG_PRESS_WHAT
+        ptrs.add(ptr)
+        pointers.handleMessage(message(LONG_PRESS_WHAT))
+        assertNotNull(handler.shown)
+    }
+
     @Test fun releasingAStillFingerChoosesTheHighlightedVariant() {
         hold(key = keyE.copy(holdLetterVariants = true))
         val state = handler.shown!!
