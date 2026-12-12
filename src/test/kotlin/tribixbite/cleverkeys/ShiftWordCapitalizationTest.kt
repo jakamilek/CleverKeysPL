@@ -193,6 +193,15 @@ class ShiftWordCapitalizationTest {
         assertEquals("To jest łódź.", text)
         verify(exactly = 0) { conn.commitText(any(), any()) }
     }
+    @Test fun extractedSelectionCanConfirmTheExactInitialWithoutSelectedText() {
+        park(10)
+        every { conn.getSelectedText(any()) } returns null
+        extracted.text = text
+        assertTrue(handler.tryWordCapitalization())
+        assertEquals("To jest Łódź.", text)
+        assertEquals(10, start)
+    }
+
     @Test fun selectedTextMismatchDoesNotCommit() {
         park(10); selectedTextOverride = "x"
         assertFalse(handler.tryWordCapitalization())

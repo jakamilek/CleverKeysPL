@@ -49,6 +49,16 @@ class PointersWordCapitalizationTest {
         ptrs.add(ptr)
         pointers.onTouchUp(1)
     }
+    @Test fun onlyManualLatchIsAnExplicitSwipeShift() {
+        val latch = Pointers.FLAG_P_LATCHED or Pointers.FLAG_P_LATCHABLE
+        ptrs.add(Pointers.Pointer(-1, shiftKey, shift, 0f, 0f,
+            Pointers.Modifiers.EMPTY, latch or Pointers.FLAG_P_FAKE, snap))
+        assertFalse(pointers.manualSwipeShift())
+        ptrs.clear()
+        ptrs.add(Pointers.Pointer(-1, shiftKey, shift, 0f, 0f, Pointers.Modifiers.EMPTY, latch, snap))
+        assertTrue(pointers.manualSwipeShift())
+    }
+
     @Test fun handledTapDoesNotLatchShift() {
         release()
         verify(exactly = 1) { handler.tryWordCapitalization() }

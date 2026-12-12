@@ -113,12 +113,13 @@ class Pointers(
     }
 
     /** When [skip_latched] is true, don't take flags of latched keys into account. */
-    private fun getModifiers(skip_latched: Boolean): Modifiers {
+    private fun getModifiers(skip_latched: Boolean, manualOnly: Boolean = false): Modifiers {
         val n_ptrs = _ptrs.size
         val mods = Array<KeyValue?>(n_ptrs) { null }
         var n_mods = 0
         for (i in 0 until n_ptrs) {
             val p = _ptrs[i]
+            if (manualOnly && p.hasFlagsAny(FLAG_P_FAKE)) continue
             if (p.value != null &&
                 !(skip_latched && p.hasFlagsAny(FLAG_P_LATCHED) &&
                     (p.flags and FLAG_P_LOCKED) == 0)) {
@@ -748,6 +749,10 @@ class Pointers(
         return count
     }
 
+    // Autocap is re-evaluated against the live cursor when the prediction arrives.
+    internal fun manualSwipeShift(): Boolean =
+        getModifiers(isOtherPointerDown(), manualOnly = true).has(KeyValue.Modifier.SHIFT)
+
     fun onTouchDown(x: Float, y: Float, pointerId: Int, key: KeyboardData.Key) {
         // Ignore new presses while a sliding key is active. On some devices, ghost
         // touch events can happen while the pointer travels on top of other keys.
@@ -768,10 +773,7 @@ class Pointers(
         // Use countActivePointers() == 0 instead of _ptrs.isEmpty() to handle latched Shift
         if ((snap.swipe_typing_enabled || snap.short_gestures_enabled) &&
             countActivePointers() == 0 && key != null) {
-            // v1.2.8: Capture shift state at swipe START for proper autocap after period
-            // This must happen BEFORE the swipe, when autocap shift is still active
-            val currentMods = getModifiers(isOtherPointerDown())
-            val shiftActive = currentMods.has(KeyValue.Modifier.SHIFT)
+            val shiftActive = manualSwipeShift()
             val shiftLocked = _handler.isShiftLocked()
             _swipeRecognizer.startSwipe(x, y, key, shiftActive, shiftLocked)
         }

@@ -515,6 +515,18 @@ class SwipeAutocapCommitTest {
         return text
     }
 
+    @Test fun newSwipeDoesNotInheritCapitalFromPreviousTrackedWord() {
+        config.auto_space_before_suggestion = true
+        val text = editorBuffer("Praca do ")
+        every { contextTracker.getCurrentWord() } returns "Praca"
+        every { contextTracker.getCurrentWordLength() } returns 5
+        every { dictionary.getCurrentLanguage() } returns "pl"
+        handler().handleSwipePredictionResults(listOf("praca", "pracą"), listOf(100, 90),
+            ic, noCapsField(), resources, false, false, inputCoordinator)
+        assertWithMessage("new word has its own case").that(text.toString()).isEqualTo("Praca do praca ")
+        assertWithMessage("bar agrees").that(barWords.first()).isEqualTo("praca")
+    }
+
     @Test
     fun swipeAfterTypedWordAddsItsSeparatorInTheSameCommit() {
         config.auto_space_before_suggestion = true

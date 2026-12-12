@@ -1,0 +1,9 @@
+# Shift i wielkość liter przy kolejnym geście, 12 grudnia 2026
+
+CleverKeysPL, trial/polish-keyboard-controls, PR #5. Użytkownik ocenił Polish Hybrid pozytywnie po rozgrzaniu na telefonie, zgłosił nieoczekiwane „Praca” i brak zmiany inicjału przez Shift. Przyczyna w konkretnym edytorze nadal wymaga potwierdzenia.
+
+- HEAD integracji 917e9026603591edd33389dc3e6759e95d14b990. CI #222 zbudowało APK, następnie lint wykazał jeden błąd MissingTranslation. Uzupełniono 18 tłumaczeń bez zmiany konfiguracji lint. Baza poprawki gestów 386cb20ed391256ff42161323e028f0a5835a5a5, CI #223 w toku przy kontroli.
+- Pointers rozróżnia przy geście automatyczny wskaźnik Shift i ręczny modyfikator. Autocapitalisation ocenia kontekst podczas zatwierdzenia. SuggestionHandler pomija ponowną kapitalizację automatycznego wyniku swipe na podstawie poprzedniego fragmentu. Zachowano Shift Lock i warianty źródłowe.
+- CursorWordCapitalization rozpoznaje ruch wstecz przy braku oddzielnego potwierdzenia wstawienia. KeyEventHandler rozróżnia usunięcia i pozwala potwierdzić zaznaczoną literę przez ExtractedText tylko po porównaniu treści oraz obu granic. Bez potwierdzenia nie ma podmiany. Nadal obowiązują opcje edycji Shift i wyłączenia dla pól technicznych.
+- Lokalnie Kotlin 2.1.20 i JUnit 4.13.2, CursorWordCapitalizationTest 25/25, XML tłumaczeń poprawny, git diff --check bez błędów. Rozszerzone PointersWordCapitalizationTest, ShiftWordCapitalizationTest i SwipeAutocapCommitTest wymagają CI. APK i SHA-256 nowej kompilacji do weryfikacji po publikacji. Bez zmian wag, modeli, słownika ani main.
+- Na telefonie sprawdzić szybkie „Praca do praca”, „To praca. Praca”, ręczny Shift i Caps Lock. Po przesunięciu kursora na początek, do środka lub na koniec słowa przed spacją nacisnąć Shift dwukrotnie osobnymi stuknięciami. Sprawdzić niezmienną pozycję i zwykły Shift po spacji.

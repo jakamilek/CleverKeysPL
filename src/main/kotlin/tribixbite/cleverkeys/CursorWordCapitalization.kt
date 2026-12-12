@@ -9,6 +9,7 @@ internal class CursorWordCapitalization {
     private var awaitingMutationAcknowledgement = false
     private var repeatEdit = false
     private var knownCaseMutation = false
+    private var mayMoveBackward = false
 
     fun disarm() {
         eligiblePosition = null
@@ -24,7 +25,8 @@ internal class CursorWordCapitalization {
         knownCaseMutation = false
     }
 
-    fun mutation(position: Int, retainEdit: Boolean = false) {
+    fun mutation(position: Int, retainEdit: Boolean = false, mayDelete: Boolean = false) {
+        mayMoveBackward = mayDelete
         eligiblePosition = if (retainEdit && position >= 0) position else null
         expectedPosition = position.takeIf { it >= 0 }
         awaitingUnknownMutation = position < 0
@@ -54,7 +56,10 @@ internal class CursorWordCapitalization {
         // A case edit restores a known caret in a batch. Editors can omit its unchanged
         // final-selection callback; the next USER move must not be swallowed as an ack.
         if (awaitingMutationAcknowledgement && !knownCaseMutation &&
-            oldStart == expectedPosition && oldStart == oldEnd) {
+            oldStart == expectedPosition && oldStart == oldEnd &&
+            // When the commit callback was coalesced, the first move BACK into
+            // the word cannot be the forward acknowledgement of an insertion.
+            (mayMoveBackward || newStart > oldStart)) {
             awaitingMutationAcknowledgement = false
             expectedPosition = null
             eligiblePosition = null

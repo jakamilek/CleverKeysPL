@@ -4,6 +4,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CursorWordCapitalizationTest {
+    @Test fun coalescedInsertionDoesNotEatFirstMoveBackToWordEndOrInterior() {
+        for (cursor in 0..5) {
+            val state = CursorWordCapitalization()
+            state.mutation(6)
+            state.selection(6, 6, cursor, cursor)
+            assertEquals(cursor, state.eligiblePosition)
+        }
+    }
+
+    @Test fun delayedDeletionStillKeepsOrdinaryShift() {
+        val state = CursorWordCapitalization()
+        state.mutation(6, mayDelete = true)
+        state.selection(6, 6, 5, 5)
+        assertNull(state.eligiblePosition)
+    }
     @Test fun polishWordAtEnd() {
         assertEquals("Ł", CursorWordCapitalization.plan("To jest łódź", "", 12)?.replacement)
     }

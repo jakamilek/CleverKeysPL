@@ -321,7 +321,7 @@ class KeyEventHandler(
             traceBackspace("release commitText accepted=$accepted length=${deleted.length}")
             if (!accepted) { backspaceHold = null; return false }
             confirmBackspace(HapticEvent.BACKSPACE_WORD_DELETE)
-            noteEditorTextMutation(s.connection)
+            noteMutation(s.connection, mayDelete = true)
             recv.setLastSpaceAutoInserted(false)
             recv.clearSwipeUndoState()
             recv.clearAutocorrectUndoState()
@@ -343,7 +343,9 @@ class KeyEventHandler(
     var onEditorTextMutation: (() -> Unit)? = null
 
     /** A commit's cursor callback is not a user returning to an existing word. */
-    fun noteEditorTextMutation(conn: InputConnection?) {
+    fun noteEditorTextMutation(conn: InputConnection?) = noteMutation(conn, mayDelete = false)
+
+    private fun noteMutation(conn: InputConnection?, mayDelete: Boolean) {
         hostLabel = null
         dictionaryBoundary = null
         onEditorTextMutation?.invoke()
@@ -353,7 +355,7 @@ class KeyEventHandler(
                 et.startOffset + et.selectionStart
             } else -1
         } catch (_: Exception) { -1 }
-        cursorWordCapitalization.mutation(pos)
+        cursorWordCapitalization.mutation(pos, mayDelete = mayDelete)
     }
 
     override fun tryWordCapitalization(): Boolean {
@@ -394,7 +396,17 @@ class KeyEventHandler(
             // Replace only the first code point, preserving suffix spelling and its spans.
             positioned = true
             if (!conn.setSelection(edit.start, edit.start + edit.original.length)) return false
-            if (conn.getSelectedText(0)?.toString() != edit.original) return false
+            val selected = conn.getSelectedText(0)?.toString() ?: run {
+                // Some editors only expose selection contents through extracted text.
+                val snapshot = getCursorPos(conn) ?: return false
+                val value = snapshot.text ?: return false
+                val from = snapshot.selectionStart
+                val to = snapshot.selectionEnd
+                if (from !in 0..value.length || to !in from..value.length ||
+                    snapshot.startOffset + from != edit.start || to - from != edit.original.length) return false
+                value.subSequence(from, to).toString()
+            }
+            if (selected != edit.original) return false
             if (!conn.commitText(edit.replacement, 1)) return false
             committed = true
             cursorWordCapitalization.mutation(parkedPosition, retainEdit = true)
@@ -699,7 +711,7 @@ class KeyEventHandler(
         if (eventAction == KeyEvent.ACTION_UP) {
             autocap.event_sent(eventCode, metaState)
             if (eventCode == KeyEvent.KEYCODE_DEL || eventCode == KeyEvent.KEYCODE_FORWARD_DEL ||
-                eventCode == KeyEvent.KEYCODE_ENTER) noteEditorTextMutation(conn)
+                eventCode == KeyEvent.KEYCODE_ENTER) noteMutation(conn, mayDelete = true)
         }
     }
 
@@ -908,7 +920,7 @@ class KeyEventHandler(
     private fun sendContextMenuAction(id: Int) {
         val conn = recv.getCurrentInputConnection() ?: return
         conn.performContextMenuAction(id)
-        if (id != android.R.id.copy && id != android.R.id.selectAll) noteEditorTextMutation(conn)
+        if (id != android.R.id.copy && id != android.R.id.selectAll) noteMutation(conn, mayDelete = true)
     }
 
     /**
@@ -955,7 +967,7 @@ class KeyEventHandler(
         }
 
         if (!conn.deleteSurroundingText(charsToDelete, 0)) return false
-        noteEditorTextMutation(conn)
+        noteMutation(conn, mayDelete = true)
 
         // Clear swipe tracking and reset prediction state
         // SAS-1: the undone commit's auto-space is gone — invalidate the swallow
@@ -1038,7 +1050,7 @@ class KeyEventHandler(
                 conn.endBatchEdit()
             }
         }
-        noteEditorTextMutation(conn)
+        noteMutation(conn, mayDelete = true)
 
         // Clear all undo state to prevent double-undo
         // SAS-1: text was rewritten by the undo — invalidate the pending auto-space

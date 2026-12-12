@@ -2121,7 +2121,9 @@ class SuggestionHandler(
 
                 // Apply capitalization if user was typing with shift (first letter uppercase)
                 val currentWord = contextTracker.getCurrentWord()
-                val shouldCapitalize = currentWord.isNotEmpty() && currentWord[0].isUpperCase()
+                // Swipe casing already accounts for explicit Shift and the live sentence boundary.
+                // A tracked partial belongs to the preceding word on this path.
+                val shouldCapitalize = !isSwipeAutoInsert && currentWord.firstOrNull()?.isUpperCase() == true
                 val capitalizedWord = if (!preserveExactCase && shouldCapitalize && processedWord.isNotEmpty()) {
                     processedWord.replaceFirstChar {
                         if (it.isLowerCase()) it.titlecase(java.util.Locale.getDefault()) else it.toString()
