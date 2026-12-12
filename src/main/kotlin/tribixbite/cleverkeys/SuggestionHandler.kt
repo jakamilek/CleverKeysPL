@@ -1254,7 +1254,8 @@ class SuggestionHandler(
         shiftLocked: Boolean,
         inputCoordinator: InputCoordinator,
         origin: SuggestionOrigin? = null,
-        languages: List<String>? = null
+        languages: List<String>? = null,
+        polishForms: Map<String, List<String>> = emptyMap()
     ) {
         // Swipe results replace whatever the bar shows — any next-word display state ends here,
         structuredCompletionOffer = null
@@ -1532,7 +1533,7 @@ class SuggestionHandler(
                     if (topLanguage == "pl" && !passwordField && barLanguages?.all { it == "pl" } != false) {
                         predictionCoordinator.getWordPredictor()?.let { predictor ->
                             PolishSuggestionOrder.arrange(committedWord ?: topPrediction, barWords,
-                                barScores, barMetas, predictor, committed = true)
+                                barScores, barMetas, predictor, committed = true, polishForms = polishForms)
                         }
                     }
 

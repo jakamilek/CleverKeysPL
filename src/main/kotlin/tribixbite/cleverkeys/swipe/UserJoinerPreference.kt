@@ -182,6 +182,6 @@ object UserJoinerPreference {
             if (existing != null) collisions++
             if (existing == null || freq > existing) projected.freqs[surface] = freq
         }
-        return CtcAzProjection.Projected(projected.freqs, projected.display, merged.size, untypeable, collisions)
+        return CtcAzProjection.Projected(projected.freqs, projected.display, merged.size, untypeable, collisions, projected.polishForms)
     }
 }

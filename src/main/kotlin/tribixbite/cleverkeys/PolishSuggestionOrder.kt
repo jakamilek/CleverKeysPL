@@ -6,7 +6,8 @@ internal object PolishSuggestionOrder {
 
     fun arrange(
         anchor: String, words: MutableList<String>, scores: MutableList<Int>,
-        metas: MutableList<SuggestionMeta>, predictor: Predictor, committed: Boolean
+        metas: MutableList<SuggestionMeta>, predictor: Predictor, committed: Boolean,
+        polishForms: Map<String, List<String>> = emptyMap()
     ) {
         if (words.size != scores.size || words.size != metas.size ||
             anchor.length !in 2..48 || !anchor.all { it.isLetter() }) return
@@ -48,6 +49,17 @@ internal object PolishSuggestionOrder {
         for (word in words) {
             if (word.length == anchor.length && !word.equals(anchor, true) &&
                 SwipeSurfaceVariants.foldPolish(word) == folded && seen.add(word.lowercase())) nearby.add(word)
+        }
+        // CTC may collapse several accented letters in a single path. Preserve
+        // existing decoder candidates and check disabled words again at display time.
+        for (form in polishForms[folded].orEmpty()) {
+            if (nearby.size >= 2) break
+            if (form == anchor.lowercase() || !seen.add(form) || !known(form)) continue
+            nearby.add(when {
+                anchor.all { it.isUpperCase() } -> form.uppercase()
+                anchor.first().isUpperCase() -> form.replaceFirstChar { it.uppercaseChar() }
+                else -> form
+            })
         }
         val start = if (showAnchor) 1 else 0
         nearby.take(2).forEachIndexed { index, word -> move(word, start + index) }

@@ -474,7 +474,8 @@ class InputCoordinator(
         shiftActive: Boolean = wasShiftActiveAtSwipeStart,
         shiftLocked: Boolean = wasShiftLockedAtSwipeStart,
         origin: SuggestionOrigin? = null,
-        languages: List<String>? = null
+        languages: List<String>? = null,
+        polishForms: Map<String, List<String>> = emptyMap()
     ) {
         if (closed) return
         // Keep the fields in sync with the request-carried state (single source of truth for the
@@ -490,7 +491,7 @@ class InputCoordinator(
         }
         delegate.handleSwipePredictionResults(
             predictions, scores, ic, editorInfo, resources, shiftActive, shiftLocked, this, origin,
-            languages
+            languages, polishForms
         )
     }
 
@@ -880,7 +881,7 @@ class InputCoordinator(
                     // ARC-097: same single-implementation rule as the geometric callback.
                     SuggestionOrigin.forRoutedEngine(SwipeEngineRouter.Engine.CTC),
                     // CK-150-024: non-null only for a dual-language merged slate.
-                    result.languages
+                    result.languages, result.polishForms
                 )
             } else if (BuildConfig.ENABLE_VERBOSE_LOGGING) {
                 android.util.Log.d(TAG, "Dropping CTC decode: input field changed since swipe")

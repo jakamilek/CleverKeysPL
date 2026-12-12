@@ -68,7 +68,7 @@ package tribixbite.cleverkeys.swipe.ctc
  * and a sixth of the thousand most frequent words (`nasıl`, `artık`, `mı`, `aynı`) — has no a–z
  * spelling at all. Those words are typeable on the geometric engine, which decodes over the
  * board's real keys, so routing Turkish to CTC would be a REGRESSION on the most common words in
- * the language. The same is true of Polish `ł`, Vietnamese `đ` and Icelandic `þ`/`ð`; none of
+ * the language. The same is true of Vietnamese `đ` and Icelandic `þ`/`ð`; none of
  * those packs exists in this repo, and the check does not need to know their names to reject them.
  *
  * ## Thresholds, and why they are where they are
@@ -274,7 +274,7 @@ object CtcImportedPackSupport {
      * which invalidates BOTH the eligibility verdict and the built trie, as it must.
      */
     fun packFingerprint(lengthBytes: Long, lastModifiedMs: Long): String =
-        "$lengthBytes:$lastModifiedMs"
+        "az2:$lengthBytes:$lastModifiedMs" // Recheck packs evaluated before ł → l.
 
     /**
      * Measures [wordsMostFrequentFirst] — a pack's canonical section in RANK ORDER, which is what
