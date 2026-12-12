@@ -32,3 +32,9 @@ Lokalny CaseReplay.kt, JDK 21, Kotlin 2.1.20. Użyto rzeczywistych wyników deko
 | Inne części mowy test | 11333 | 3 | 1 | 1 |
 
 W ostatniej próbie jeden pusty wynik pominięto. Zestaw top 3 na tym etapie pozostaje ten sam. Są to próby rozwojowe, bez końcowej autokorekty i bez oceny na telefonie. git diff --check poprawne. Dodano test integracyjny SwipeAutocapCommitTest. Wynik nowego CI, APK arm64-v8a i jego suma do sprawdzenia. Na telefonie porównać włączone i wyłączone po rozgrzaniu, po przyimkach, przy szybkiej zmianie pola i słownika, w trybie prywatnym oraz sprawdzić opóźnienie. Nie włączać domyślnie.
+
+## Kontrola #231, 12 grudnia 2026
+
+CleverKeysPL, trial/polish-keyboard-controls, 27ccff35d88da1a2aac10f1bf581fe07b6f82aa2. [CI #231](https://github.com/jakamilek/CleverKeysPL/actions/runs/49024386460) przeszło testy JVM i integracyjne. Lint zgłosił dwa błędy. Log wskazuje MissingTranslation w res/values/polish_cases.xml. SHA-256 archiwum apk-debug 401028a5b513b264486e7eddc35c1f6af7515f6c4dab736467deb00ce4bcc307. Użytkownik testuje, pierwsza ocena pozytywna. Uzupełniono tytuł i opis w pozostałych 20 lokalizacjach. Sprawdzono składnię XML i obecność obu kluczy w 22 zestawach z domyślnym, git diff --check. Bez zmian mechanizmu. Sprawdzić nowy CI.
+
+W indeksie potwierdzono pary praca/pracą, szkoła/szkołą, mama/mamą oraz maski przyimków przed, pod, z. Na rozgrzanym Polish Hybrid porównać te same gesty po tych samych prefiksach przy opcji wyłączonej i włączonej, bez HerBERT i bez zmiany kolejności przez pary słów. Sprawdzić także neutralny prefiks, zgodność pierwszej podpowiedzi i zmianę na alternatywę. Brak różnicy przy poprawnym pierwszym wyniku bazowym nie rozstrzyga o aktywności funkcji.

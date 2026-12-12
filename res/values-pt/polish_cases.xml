@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">Declinação após preposições (experimental)</string>
+    <string name="polish_case_ranking_desc">Com o dicionário polonês v13, escolhe a forma do substantivo entre os três primeiros resultados do gesto. Funciona localmente com o HerBERT desativado.</string>
+</resources>

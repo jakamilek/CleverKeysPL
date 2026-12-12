@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">Déclinaison après les prépositions (expérimental)</string>
+    <string name="polish_case_ranking_desc">Avec le dictionnaire polonais v13, choisit la forme du nom parmi les trois premiers résultats du geste. Fonctionne en local lorsque HerBERT est désactivé.</string>
+</resources>

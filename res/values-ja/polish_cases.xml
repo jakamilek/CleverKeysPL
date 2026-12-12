@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">前置詞の後の格変化（試験機能）</string>
+    <string name="polish_case_ranking_desc">ポーランド語辞書 v13 で、スワイプの上位 3 候補から名詞の語形を選びます。HerBERT がオフのときに端末上で動作します。</string>
+</resources>

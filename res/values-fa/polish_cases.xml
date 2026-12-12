@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">صرف اسم پس از حرف اضافه (آزمایشی)</string>
+    <string name="polish_case_ranking_desc">با واژه‌نامهٔ لهستانی نسخهٔ ۱۳، صورت اسم را از میان سه نتیجهٔ اول کشیدن انگشت انتخاب می‌کند. با غیرفعال بودن HerBERT روی دستگاه کار می‌کند.</string>
+</resources>

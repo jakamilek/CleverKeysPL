@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">Kasus nach Präpositionen (experimentell)</string>
+    <string name="polish_case_ranking_desc">Mit dem polnischen Wörterbuch v13 wird die Substantivform aus den ersten drei Wischvorschlägen ausgewählt. Funktioniert lokal bei deaktiviertem HerBERT.</string>
+</resources>

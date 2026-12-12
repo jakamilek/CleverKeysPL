@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">Verbuiging na voorzetsels (experimenteel)</string>
+    <string name="polish_case_ranking_desc">Kiest met het Poolse woordenboek v13 de vorm van het zelfstandig naamwoord uit de eerste drie veegresultaten. Werkt lokaal als HerBERT is uitgeschakeld.</string>
+</resources>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">Edatlardan sonra isim çekimi (deneysel)</string>
+    <string name="polish_case_ranking_desc">Lehçe sözlük v13 ile kaydırma hareketinin ilk üç sonucu arasından isim biçimini seçer. HerBERT kapalıyken cihazda çalışır.</string>
+</resources>

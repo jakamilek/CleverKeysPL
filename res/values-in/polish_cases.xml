@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">Bentuk kata benda setelah kata depan (eksperimental)</string>
+    <string name="polish_case_ranking_desc">Dengan kamus bahasa Polandia v13, memilih bentuk kata benda dari tiga hasil geser teratas. Berfungsi secara lokal saat HerBERT dinonaktifkan.</string>
+</resources>

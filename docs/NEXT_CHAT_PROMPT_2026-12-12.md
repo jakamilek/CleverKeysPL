@@ -29,3 +29,5 @@ CI #227 zielone, ogólny odbiór podpowiedzi potwierdzony. Zobacz końcową sekc
 [Przypadki v13 i próba indeksu](PROJECT_MILESTONE_2026-12-12_V13_CASES.md). JSON już otrzymany. Bez zmian runtime.
 
 [Próba odmiany po przyimkach](PROJECT_MILESTONE_2026-12-12_POLISH_CASE_TRIAL.md). Sprawdź najnowszy CI i odbiór telefonu. Opcja wyłączona domyślnie. Zachować selektywną odmianę, bez rozbudowy CKDT.
+
+CI #231 zakończone błędem lint. Dodano tłumaczenia bez zmian działania. Sprawdź najnowszy CI oraz wynik porównania na telefonie w raporcie POLISH_CASE_TRIAL.

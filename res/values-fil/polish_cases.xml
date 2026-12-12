@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">Anyo ng pangngalan pagkatapos ng pang-ukol (eksperimental)</string>
+    <string name="polish_case_ranking_desc">Gamit ang diksyunaryong Polish v13, pinipili ang anyo ng pangngalan sa unang tatlong resulta ng pag-swipe. Gumagana sa device kapag naka-off ang HerBERT.</string>
+</resources>

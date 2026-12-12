@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">Locīšana pēc prievārdiem (eksperimentāli)</string>
+    <string name="polish_case_ranking_desc">Ar poļu vārdnīcu v13 izvēlas lietvārda formu no pirmajiem trim vilkšanas žesta rezultātiem. Darbojas ierīcē, kad HerBERT ir izslēgts.</string>
+</resources>
