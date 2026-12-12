@@ -1528,6 +1528,14 @@ class SuggestionHandler(
                         rescoredPredictions, storedTraceId, ic, editorInfo
                     )
 
+                    // Final correction can change the word after the first rendering.
+                    if (topLanguage == "pl" && !passwordField && barLanguages?.all { it == "pl" } != false) {
+                        predictionCoordinator.getWordPredictor()?.let { predictor ->
+                            PolishSuggestionOrder.arrange(committedWord ?: topPrediction, barWords,
+                                barScores, barMetas, predictor, committed = true)
+                        }
+                    }
+
                     // Re-display the augmented+transformed correction list (D1: possessives persist in
                     // the final swipe bar).
                     bar.setSuggestionsWithScores(barWords, barScores, barMetas)
@@ -1818,7 +1826,7 @@ class SuggestionHandler(
             return null
         }
 
-        var processedWord = word
+        var processedWord: String = word
 
         // Check if this is a raw prediction (user explicitly selected raw decoder output)
         // Raw predictions should skip autocorrect
@@ -2170,6 +2178,7 @@ class SuggestionHandler(
 
                 vlog { "Committing text: len=${textToInsert.length}" }
                 val accepted = inputConnection.commitText(textToInsert, 1)
+                if (accepted && isSwipeAutoInsert) processedWord = capitalizedWord
                 keyeventhandler.noteEditorTextMutation(inputConnection)
 
                 if (isSwipeAutoInsert && accepted && automaticSpacing && config.auto_space_after_suggestion) {
@@ -3771,6 +3780,14 @@ class SuggestionHandler(
                     mergedWords
                 }
 
+                val orderedWords = transformedWords.toMutableList()
+                if (config.primary_language == "pl" && suffixAtSubmit.isEmpty()) {
+                    predictionCoordinator.getWordPredictor()?.let { predictor ->
+                        PolishSuggestionOrder.arrange(partial, orderedWords, mergedScores, mergedMetas,
+                            predictor, committed = false)
+                    }
+                }
+
                 // #42: Add exact typed word option if enabled and word is not in predictions
                 // This allows users to tap the exact typed word to add it to dictionary
                 val finalWords: List<String>
@@ -3787,7 +3804,7 @@ class SuggestionHandler(
                         fullTyped
                     }
                     val exactLower = exactTyped.lowercase()
-                    val alreadyInPredictions = transformedWords.any { it.lowercase() == exactLower }
+                    val alreadyInPredictions = orderedWords.any { it.lowercase() == exactLower }
                     /**
                      * ARC-101: ExactAdd remains exact-case by design. Adding a second casing is
                      * additive and reversible; case-folding here would silently change when this
@@ -3800,17 +3817,17 @@ class SuggestionHandler(
                         val first = (config.edit_behavior ?: EditBehaviorOptions()).exactAddFirst
                         val chip = listOf(Suggestion.ExactAdd(exactTyped).wire)
                         val chipMeta = listOf(SuggestionMeta(SuggestionOrigin.EXACT_ADD))
-                        finalWords = if (first) chip + transformedWords else transformedWords + chip
+                        finalWords = if (first) chip + orderedWords else orderedWords + chip
                         finalScores = if (first) listOf(0) + mergedScores else mergedScores + listOf(0)
                         finalMetas = if (first) chipMeta + mergedMetas else mergedMetas + chipMeta
                         vlog { "EXACT ADD: Added '$exactTyped' as tap-to-add option" }
                     } else {
-                        finalWords = transformedWords
+                        finalWords = orderedWords
                         finalScores = mergedScores
                         finalMetas = mergedMetas
                     }
                 } else {
-                    finalWords = transformedWords
+                    finalWords = orderedWords
                     finalScores = mergedScores
                     finalMetas = mergedMetas
                 }

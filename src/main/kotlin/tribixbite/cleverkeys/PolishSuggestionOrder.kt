@@ -1,0 +1,55 @@
+package tribixbite.cleverkeys
+
+/** Reorder the visible strip after decoding. Keep scores and provenance with each spelling. */
+internal object PolishSuggestionOrder {
+    private val families = listOf("aą", "cć", "eę", "lł", "nń", "oó", "sś", "zżź")
+
+    fun arrange(
+        anchor: String, words: MutableList<String>, scores: MutableList<Int>,
+        metas: MutableList<SuggestionMeta>, predictor: Predictor, committed: Boolean
+    ) {
+        if (words.size != scores.size || words.size != metas.size ||
+            anchor.length !in 2..48 || !anchor.all { it.isLetter() }) return
+
+        fun known(word: String) = predictor.isInDictionary(word, false) && !predictor.isWordDisabled(word)
+        val anchorIndex = words.indexOf(anchor)
+        val showAnchor = committed || known(anchor)
+
+        fun move(word: String, target: Int) {
+            val index = words.indexOf(word)
+            if (index == target) return
+            val score = if (index >= 0) scores.removeAt(index) else 0
+            val meta = if (index >= 0) metas.removeAt(index)
+                else SuggestionMeta(SuggestionOrigin.DICTIONARY_PREFIX, preserveExactCase = true)
+            if (index >= 0) words.removeAt(index)
+            words.add(target, word)
+            scores.add(target, score)
+            metas.add(target, meta)
+        }
+
+        if (showAnchor && anchorIndex != 0) move(anchor, 0)
+        val folded = SwipeSurfaceVariants.foldPolish(anchor)
+        val nearby = linkedSetOf<String>()
+        // Prefer a change in the ending. Probe only single-letter substitutions
+        // and require exact dictionary membership, even for very short words.
+        for (i in anchor.indices.reversed()) {
+            val letter = anchor[i]
+            val family = families.firstOrNull { letter.lowercaseChar() in it } ?: continue
+            for (alternative in family) {
+                if (alternative == letter.lowercaseChar()) continue
+                val replacement = if (letter.isUpperCase()) alternative.uppercaseChar() else alternative
+                val candidate = anchor.replaceRange(i, i + 1, replacement.toString())
+                val existing = words.firstOrNull { it.equals(candidate, true) }
+                if (existing != null || known(candidate)) nearby.add(existing ?: candidate)
+            }
+        }
+        // Multi-accent candidates already supplied by the decoder are also valid.
+        val seen = nearby.mapTo(mutableSetOf()) { it.lowercase() }
+        for (word in words) {
+            if (word.length == anchor.length && !word.equals(anchor, true) &&
+                SwipeSurfaceVariants.foldPolish(word) == folded && seen.add(word.lowercase())) nearby.add(word)
+        }
+        val start = if (showAnchor) 1 else 0
+        nearby.take(2).forEachIndexed { index, word -> move(word, start + index) }
+    }
+}

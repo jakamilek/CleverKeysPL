@@ -86,6 +86,14 @@ class EditorPredictionRegressionTest {
     }
     private fun deliver() { posts.toList().also { posts.clear() }.forEach { it.run() } }
 
+    @Test fun typedPolishWordGetsItsDictionaryNeighbourEvenOutsideThePrefixList() {
+        every { predictor.isInDictionary(any(), false) } answers { firstArg<String>() in setOf("ze", "że") }
+        before = "ze"
+        sync()
+        deliver()
+        assertThat(displayed).containsExactly("ze", "że", "zex").inOrder()
+    }
+
     @Test fun aPendingOwnEditAcknowledgementDoesNotSwallowCutAndPasteSync() {
         tracker.appendToCurrentWord("old")
         tracker.expectingSelectionUpdate = true

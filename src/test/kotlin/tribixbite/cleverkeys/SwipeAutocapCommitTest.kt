@@ -406,6 +406,19 @@ class SwipeAutocapCommitTest {
             .that(barWords.first()).isEqualTo("Bowie")
     }
 
+    @Test fun correctedPolishSwipeLeadsTheStripAndKeepsTheOriginalWithItsScore() {
+        every { dictionary.getCurrentLanguage() } returns "pl"
+        config.swipe_final_autocorrect_enabled = true
+        every { predictor.autoCorrect("praca") } returns "pracą"
+        handler().handleSwipePredictionResults(listOf("praca", "pralka", "prawda", "pracą"),
+            listOf(100, 90, 80, 70), ic, noCapsField(), resources, false, false, inputCoordinator)
+        verify { ic.commitText("pracą ", 1) }
+        assertWithMessage("committed spelling first").that(barWords)
+            .containsExactly("pracą", "praca", "pralka", "prawda").inOrder()
+        assertWithMessage("scores follow the displayed words").that(barScores)
+            .containsExactly(70, 100, 90, 80).inOrder()
+    }
+
     @Test fun swipeCommitsWhileFeedbackOccupiesTheSuggestionStrip() {
         every { bar.setSuggestionsWithScores(any(), any(), any()) } just Runs
         every { bar.getTopSuggestion() } returns null
