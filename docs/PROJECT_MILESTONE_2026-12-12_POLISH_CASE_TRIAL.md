@@ -38,3 +38,9 @@ W ostatniej próbie jeden pusty wynik pominięto. Zestaw top 3 na tym etapie poz
 CleverKeysPL, trial/polish-keyboard-controls, 27ccff35d88da1a2aac10f1bf581fe07b6f82aa2. [CI #231](https://github.com/jakamilek/CleverKeysPL/actions/runs/49024386460) przeszło testy JVM i integracyjne. Lint zgłosił dwa błędy. Log wskazuje MissingTranslation w res/values/polish_cases.xml. SHA-256 archiwum apk-debug 401028a5b513b264486e7eddc35c1f6af7515f6c4dab736467deb00ce4bcc307. Użytkownik testuje, pierwsza ocena pozytywna. Uzupełniono tytuł i opis w pozostałych 20 lokalizacjach. Sprawdzono składnię XML i obecność obu kluczy w 22 zestawach z domyślnym, git diff --check. Bez zmian mechanizmu. Sprawdzić nowy CI.
 
 W indeksie potwierdzono pary praca/pracą, szkoła/szkołą, mama/mamą oraz maski przyimków przed, pod, z. Na rozgrzanym Polish Hybrid porównać te same gesty po tych samych prefiksach przy opcji wyłączonej i włączonej, bez HerBERT i bez zmiany kolejności przez pary słów. Sprawdzić także neutralny prefiks, zgodność pierwszej podpowiedzi i zmianę na alternatywę. Brak różnicy przy poprawnym pierwszym wyniku bazowym nie rozstrzyga o aktywności funkcji.
+
+## Odbiór na telefonie, 12 grudnia 2026
+
+CleverKeysPL, trial/polish-keyboard-controls, HEAD e6304753cf25a7f9dd42e26fa68eb7747ed87999. Po przekazaniu scenariuszy użytkownik potwierdził poprawne działanie testowanej wersji („Wszystko jest dobrze”). Odbiór funkcjonalny pozytywny. Nie zebrano osobnych pomiarów opóźnienia ani liczby interwencji reguły. Pozostawiono opcję domyślnie wyłączoną i v13 bez zmian.
+
+[CI #232](https://github.com/jakamilek/CleverKeysPL/actions/runs/49027153030) po poprawce tłumaczeń w toku podczas zapisu. Kontrola jakości i skan bezpieczeństwa zakończone sukcesem. Sprawdzić wynik lint i artefakt po zakończeniu. Następny proponowany pomiar dotyczy czasu pierwszego gestu Polish Hybrid.
