@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">Odmiana po przyimkach (eksperymentalna)</string>
+    <string name="polish_case_ranking_desc">Przy polskim słowniku v13 wybiera formę rzeczownika spośród trzech pierwszych wyników gestu. Działa lokalnie przy wyłączonym HerBERT.</string>
+</resources>

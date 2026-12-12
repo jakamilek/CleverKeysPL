@@ -1,5 +1,7 @@
 package tribixbite.cleverkeys
 
+typealias PolishCasePicker = (String, List<String>, List<Int>) -> Int
+
 /**
  * Result container for word predictions with scores
  * Used by both the tap and swipe prediction paths
@@ -16,5 +18,6 @@ data class PredictionResult @JvmOverloads constructor(
     @JvmField val words: List<String>,
     @JvmField val scores: List<Int>, // Scores as integers (0-1000 range)
     @JvmField val languages: List<String>? = null,
-    val polishForms: Map<String, List<String>> = emptyMap()
+    val polishForms: Map<String, List<String>> = emptyMap(),
+    val polishCasePicker: PolishCasePicker? = null
 )

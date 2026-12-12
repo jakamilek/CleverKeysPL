@@ -215,6 +215,7 @@ internal fun SettingsActivity.loadCurrentSettings() {
             Config.safeGetInt(prefs, "swipe_smoothing_window", Defaults.SWIPE_SMOOTHING_WINDOW)
         fingerOcclusionOffset =
             Config.safeGetInt(prefs, "finger_occlusion_offset", Defaults.FINGER_OCCLUSION_OFFSET)
+        polishCaseRanking = prefs.getSafeBoolean("polish_case_ranking", false)
         swipeContextRescoring =
             prefs.getBoolean("swipe_context_rescoring", Defaults.SWIPE_CONTEXT_RESCORING)
 
@@ -481,6 +482,7 @@ internal fun SettingsActivity.updateConfigFromSettings() {
         // KeyboardHeightOrientationDriftTest.
         config.apply {
             swipe_engine_mode = swipeEngineMode
+            polish_case_ranking = polishCaseRanking
             swipe_context_rescoring = swipeContextRescoring
             // Swipe corrections settings (these update the Config object)
             swipe_final_autocorrect_enabled = swipeFinalAutocorrectEnabled

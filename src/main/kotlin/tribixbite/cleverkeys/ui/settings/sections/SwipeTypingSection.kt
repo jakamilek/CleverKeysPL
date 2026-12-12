@@ -274,6 +274,19 @@ internal fun SettingsActivity.SwipeTypingSection() {
                         highlightId = "swipe_context_rescoring"
                     )
 
+                    if (swipeEngineMode == "polish_hybrid") {
+                        SettingsSwitch(
+                            title = stringResource(R.string.polish_case_ranking_title),
+                            description = stringResource(R.string.polish_case_ranking_desc),
+                            checked = polishCaseRanking,
+                            onCheckedChange = {
+                                polishCaseRanking = it
+                                saveSetting("polish_case_ranking", it)
+                            },
+                            highlightId = "polish_case_ranking"
+                        )
+                    }
+
                     // CTC engine tuning (G5) — only under the ctc mode.
                     if (swipeEngineMode != "geometric" && swipeEngineMode != "polish_hybrid") {
                         Button(

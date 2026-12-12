@@ -263,6 +263,7 @@ class SettingsActivity : ComponentActivity(), SharedPreferences.OnSharedPreferen
      * it is an input-path setting, never a decoder one.
      */
     internal var swipeSmoothingWindow by mutableIntStateOf(Defaults.SWIPE_SMOOTHING_WINDOW)
+    internal var polishCaseRanking by mutableStateOf(false)
     internal var swipeContextRescoring by mutableStateOf(Defaults.SWIPE_CONTEXT_RESCORING)
 
     /** Signed percent of one key row; see Defaults.FINGER_OCCLUSION_OFFSET. */

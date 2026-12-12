@@ -1255,7 +1255,8 @@ class SuggestionHandler(
         inputCoordinator: InputCoordinator,
         origin: SuggestionOrigin? = null,
         languages: List<String>? = null,
-        polishForms: Map<String, List<String>> = emptyMap()
+        polishForms: Map<String, List<String>> = emptyMap(),
+        polishCasePicker: PolishCasePicker? = null
     ) {
         // Swipe results replace whatever the bar shows — any next-word display state ends here,
         structuredCompletionOffer = null
@@ -1320,11 +1321,29 @@ class SuggestionHandler(
         val engineLanguages = languages?.takeIf { it.size == predictions.size }
         // W8: a password field reaches here only with swipe_on_password_fields opted in. Its
         // candidates must not be reordered by learned typing history either.
-        val rescored = if (passwordField) {
+        val learnedSlate = if (passwordField) {
             RescoredSlate(transformedPredictions, scores ?: emptyList(), engineLanguages, null)
         } else {
             rescoreWithContext(transformedPredictions, scores, engineLanguages)
         }
+        val rescored = if (polishCasePicker != null && !passwordField && !shiftActive &&
+            !shiftLocked && !autocapAtCursor && config.polish_case_ranking &&
+            config.swipe_engine_mode == "polish_hybrid" && !config.herbert_live_enabled &&
+            learnedSlate.promotedIndex == null && learnedSlate.languages == null &&
+            ic != null && editorInfo != null && completionFieldAllowed(editorInfo) &&
+            (editorInfo.inputType and InputType.TYPE_MASK_VARIATION) in setOf(
+                InputType.TYPE_TEXT_VARIATION_NORMAL, InputType.TYPE_TEXT_VARIATION_LONG_MESSAGE,
+                InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE, InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
+            ) && activeLanguageCode() == "pl") {
+            val before = try { ic.getTextBeforeCursor(48, 0)?.toString() } catch (_: Exception) { null }
+            val index = before?.let { polishCasePicker(it, learnedSlate.words, learnedSlate.scores) } ?: 0
+            if (index in 1..2 && index < learnedSlate.words.size &&
+                learnedSlate.words.size == learnedSlate.scores.size) {
+                val order = listOf(index) + learnedSlate.words.indices.filter { it != index }
+                learnedSlate.copy(words = order.map { learnedSlate.words[it] },
+                    scores = order.map { learnedSlate.scores[it] })
+            } else learnedSlate
+        } else learnedSlate
         val rescoredPredictions = rescored.words
         val rescoredScores = rescored.scores
         val promotedIndex = rescored.promotedIndex

@@ -37,11 +37,14 @@ def tokens(root, split):
 
 
 def sample(root, pool, dst, rng, split):
+    non_nouns = split == 'non-nouns'
+    if non_nouns:
+        split = 'test'
     rng.seed({'test': 20261214, 'dev': 20261215}[split])
     items = []
     with (dst/'previous').open('w') as out:
         for prev, word, _, pos, _ in tokens(root, split):
-            if prev and pos == 'NOUN' and word in pool:
+            if prev and (pos != 'NOUN') == non_nouns and word in pool:
                 print(prev, file=out)
                 items.append((word, rng.choice((12, 21))))
     return items

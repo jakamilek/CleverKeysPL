@@ -433,6 +433,31 @@ class SwipeAutocapCommitTest {
         assertWithMessage("disabled").that(words).containsExactly("drze")
     }
 
+    @Test fun optionalCasePickerMovesScoresWithWordsOnlyInAllowedFields() {
+        every { dictionary.getCurrentLanguage() } returns "pl"
+        config.swipe_engine_mode = "polish_hybrid"
+        config.word_prediction_enabled = true
+        config.polish_case_ranking = true
+        config.herbert_live_enabled = false
+        every { ic.getTextBeforeCursor(48, 0) } returns "Idę do "
+        var picks = 0
+        fun swipeInField(allowed: Boolean) {
+            val h = handler()
+            h.setFieldPersonalizedLearningAllowed(allowed)
+            h.handleSwipePredictionResults(listOf("praca", "pracy", "prawda"),
+                listOf(100, 80, 60), ic, noCapsField(), resources, false, false, inputCoordinator,
+                polishCasePicker = { _, _, _ -> picks++; 1 })
+        }
+        swipeInField(true)
+        assertWithMessage("approved slot").that(barWords).containsExactly("pracy", "praca", "prawda").inOrder()
+        assertWithMessage("aligned scores").that(barScores).containsExactly(80, 100, 60).inOrder()
+        swipeInField(false)
+        config.polish_case_ranking = false
+        swipeInField(true)
+        assertWithMessage("blocked in private field and when off").that(picks).isEqualTo(1)
+        assertWithMessage("unaltered order").that(barWords.first()).isEqualTo("praca")
+    }
+
     @Test fun correctedPolishSwipeLeadsTheStripAndKeepsTheOriginalWithItsScore() {
         every { dictionary.getCurrentLanguage() } returns "pl"
         config.swipe_final_autocorrect_enabled = true

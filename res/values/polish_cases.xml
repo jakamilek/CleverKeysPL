@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">Polish noun cases (experimental)</string>
+    <string name="polish_case_ranking_desc">With Polish v13, use the preceding preposition to choose between the first three swipe results. Runs locally with HerBERT disabled.</string>
+</resources>

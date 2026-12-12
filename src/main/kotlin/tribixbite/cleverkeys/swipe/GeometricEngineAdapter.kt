@@ -1,6 +1,7 @@
 package tribixbite.cleverkeys.swipe
 
 import android.content.Context
+import tribixbite.cleverkeys.swipe.geometric.PolishCaseIndex
 import android.graphics.PointF
 import android.os.Handler
 import android.os.Looper
@@ -227,6 +228,7 @@ class GeometricEngineAdapter(
      */
     private class DictMemo(
         val sourceId: String,
+        val cases: PolishCaseIndex?,
         val base: GeometricDictionary,
         val dictionary: GeometricDictionary,
         val ordinals: HashMap<String, Int>,
@@ -412,13 +414,18 @@ class GeometricEngineAdapter(
                     } catch (_: ExecutionException) {
                         base
                     }
-                    applyContractionDisplay(
+                    val displayed = applyContractionDisplay(
                         ranked,
                         language,
                         memo.ordinals,
                         memo.pairingBaseFrequencies,
                         memo.userPreferences,
                     )
+                    // A timeout or an empty native response returns base by identity.
+                    val cases = memo.cases
+                    if (ranked !== base && cases != null) displayed.copy(
+                        polishCasePicker = cases::pickAtCursor
+                    ) else displayed
                 }
                 postIfNewest(generation, result, onResult)
             } catch (e: InterruptedException) {
@@ -681,8 +688,12 @@ class GeometricEngineAdapter(
         val userDictionary = userDictionarySource(lang)
 
         val langpackFile = File(context.filesDir, "langpacks/$lang/dictionary.bin")
+        val wantCases = lang == "pl" && Config.globalConfigOrNull()?.let {
+            it.swipe_engine_mode == "polish_hybrid" && it.polish_case_ranking
+        } == true
         val sourceId = if (langpackFile.isFile) {
-            "langpack:${langpackFile.path}:${langpackFile.length()}:${langpackFile.lastModified()}"
+            "langpack:${langpackFile.path}:${langpackFile.length()}:${langpackFile.lastModified()}" +
+                if (wantCases) ":cases" else ""
         } else {
             "asset:dictionaries/${lang}_enhanced.bin"
         }
@@ -697,9 +708,20 @@ class GeometricEngineAdapter(
             if (memo.dictionary.language == lang && memo.dictionary.version == version) return memo
         }
 
-        val base = dictionaryMemos[lang]?.takeIf { it.sourceId == sourceId }?.base ?: try {
+        val cached = dictionaryMemos[lang]?.takeIf { it.sourceId == sourceId }
+        var cases = cached?.cases
+        val base = cached?.base ?: try {
             if (langpackFile.isFile) {
-                langpackFile.inputStream().use { CkdtDictionaryReader.read(it, lang, version) }
+                val bytes = langpackFile.readBytes()
+                val original = CkdtDictionaryReader.read(bytes, lang, version)
+                if (wantCases && PolishCaseIndex.supports(bytes)) {
+                    cases = try {
+                        context.assets.open("pl_cases/cases.bin").use {
+                            PolishCaseIndex.load(original, it.readBytes())
+                        }
+                    } catch (_: java.io.IOException) { null }
+                }
+                original
             } else {
                 context.assets.open("dictionaries/${lang}_enhanced.bin")
                     .use { CkdtDictionaryReader.read(it, lang, version) }
@@ -744,7 +766,7 @@ class GeometricEngineAdapter(
         val userPreferences = UserJoinerPreference.build(
             userWords, UserJoinerPreference::joinerFree, { ordinals.containsKey(it) }
         )
-        val built = DictMemo(sourceId, base, merged, ordinals, pairingBaseFrequencies, userPreferences)
+        val built = DictMemo(sourceId, cases, base, merged, ordinals, pairingBaseFrequencies, userPreferences)
         dictionaryMemos[lang] = built
         return built
     }
