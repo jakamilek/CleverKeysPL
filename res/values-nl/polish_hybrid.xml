@@ -1,0 +1,3 @@
+<resources>
+    <string name="polish_hybrid_desc">Experimentele modus voor Pools met Geometric en OpenSwipe. Tijdens het laden, voor andere talen of als OpenSwipe niet beschikbaar is, wordt alleen Geometric gebruikt.</string>
+</resources>
