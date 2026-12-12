@@ -94,7 +94,7 @@ object SwipeEngineRouter {
              */
             @JvmStatic
             fun fromPref(value: String?): Mode = when (value?.lowercase()) {
-                "geometric" -> GEOMETRIC
+                "geometric", "polish_hybrid" -> GEOMETRIC
                 else -> CTC
             }
         }

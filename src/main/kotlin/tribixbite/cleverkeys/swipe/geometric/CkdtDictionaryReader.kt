@@ -58,7 +58,10 @@ object CkdtDictionaryReader {
     /** Read a CKDT dictionary from an in-memory byte array. */
     fun read(bytes: ByteArray, language: String, version: Long = 1L): GeometricDictionary {
         val ordered = readEntries(bytes)
-        return ArrayBackedDictionary(language, version, Array(ordered.size) { ordered[it].word })
+        val frequencies = if (language == "pl") ByteArray(ordered.size) {
+            (255 - ordered[it].rank).coerceAtLeast(1).toByte()
+        } else null
+        return ArrayBackedDictionary(language, version, Array(ordered.size) { ordered[it].word }, frequencies)
     }
 
     /**

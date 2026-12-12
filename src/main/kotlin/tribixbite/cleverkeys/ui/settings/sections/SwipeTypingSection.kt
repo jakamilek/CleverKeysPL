@@ -78,17 +78,21 @@ internal fun SettingsActivity.SwipeTypingSection() {
                     // selector shows CTC for it.
                     SettingsDropdown(
                         title = stringResource(R.string.swipe_engine_mode_title),
-                        description = stringResource(R.string.swipe_engine_mode_desc),
-                        // Display labels only; the stored pref value stays "ctc"/"geometric".
+                        description = stringResource(if (swipeEngineMode == "polish_hybrid")
+                            R.string.polish_hybrid_desc else R.string.swipe_engine_mode_desc),
+                        // Legacy "hybrid" still maps to CTC. This is a separate opt-in mode.
                         // "CTC" is the technical engine name and stays untranslated.
-                        options = listOf("CTC", stringResource(R.string.swipe_engine_mode_geometric)),
+                        options = listOf("CTC", stringResource(R.string.swipe_engine_mode_geometric),
+                            stringResource(R.string.polish_hybrid_name)),
                         selectedIndex = when (swipeEngineMode) {
                             "geometric" -> 1
+                            "polish_hybrid" -> 2
                             else -> 0 // "ctc" (default) + any legacy value
                         },
                         onSelectionChange = { index ->
                             swipeEngineMode = when (index) {
                                 1 -> "geometric"
+                                2 -> "polish_hybrid"
                                 else -> "ctc"
                             }
                             saveSetting("swipe_engine_mode", swipeEngineMode)
@@ -271,7 +275,7 @@ internal fun SettingsActivity.SwipeTypingSection() {
                     )
 
                     // CTC engine tuning (G5) — only under the ctc mode.
-                    if (swipeEngineMode != "geometric") {
+                    if (swipeEngineMode != "geometric" && swipeEngineMode != "polish_hybrid") {
                         Button(
                             onClick = { openCtcSettings() },
                             modifier = Modifier

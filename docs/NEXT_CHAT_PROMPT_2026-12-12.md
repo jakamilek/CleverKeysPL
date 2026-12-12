@@ -7,3 +7,5 @@ Ostatnia próba poza aplikacją jest w PROJECT_MILESTONE_2026-12-12_OPENSWIPE_PL
 Najnowszy etap PROJECT_MILESTONE_2026-12-12_SWIPE_BENCH.md. Porównanie na wordfreq, nadal brakuje ZIP v13. Sprawdź najnowszy HEAD i CI PR #5. Nie instaluj wyników z próby zastępczej.
 
 Najnowszy etap PROJECT_MILESTONE_2026-12-12_SWIPE_V13.md. Plik dictionary.bin z profilu 0 zweryfikowany, pomiar pełnego CKDT zakończony. Nie ponawiaj prośby o ZIP do testu rdzeni. Sprawdź HEAD i CI PR #5. Pozostają rzeczywiste gesty i koszt na telefonie.
+
+Ostatni etap PROJECT_MILESTONE_2026-12-12_POLISH_HYBRID.md. Sprawdź najnowszy HEAD i CI PR #5, następnie test arm64-v8a w profilu 0 z zainstalowanym v13. Polish Hybrid wyłącznie po wybraniu w ustawieniach.

@@ -32,6 +32,10 @@ import java.io.File
 import java.lang.ref.WeakReference
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.ExecutionException
+import tribixbite.cleverkeys.swipe.geometric.ArrayBackedDictionary
 
 /**
  * WP9 R-1 step 8 — the impurity boundary between the Android IME and the pure-JVM
@@ -114,6 +118,27 @@ class GeometricEngineAdapter(
     }
 
     private val tasks = PredictionTaskRunner()
+    private var hybrid: PolishHybrid? = null
+    private var stopped = false
+
+    @Synchronized
+    private fun hybridFor(memo: DictMemo): PolishHybrid? {
+        if (stopped) return null
+        if (Config.globalConfig().swipe_engine_mode != "polish_hybrid" ||
+            memo.dictionary.language != "pl") {
+            hybrid?.close()
+            hybrid = null
+            return null
+        }
+        // An unchanged base with a refreshed version may be wrapped by delegation.
+        val entries = (memo.dictionary as? ArrayBackedDictionary)
+            ?: (memo.base as? ArrayBackedDictionary) ?: return null
+        val backend = hybrid ?: PolishHybrid {
+            context.assets.open("openswipe/swipe-model.bin").use { it.readBytes() }
+        }.also { hybrid = it }
+        backend.warm(entries, memo.dictionary.version)
+        return backend
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
 
     /**
@@ -374,12 +399,21 @@ class GeometricEngineAdapter(
                             for (p in points) shifted.add(TracePoint(p.x, p.y + yShift, p.tMillis))
                         }
                     }
+                    val request = GeometricSwipeRequest(
+                        trace, frameWidthPx, frameHeightPx, mapped.geometry, memo.dictionary
+                    )
+                    val parallel = hybridFor(memo)?.start(request)
+                    val base = engineFor().decode(request)
+                    val ranked = if (parallel == null) base else try {
+                        // Only the decode worker waits. Late native results have no callback.
+                        PolishHybridRank.combine(base, parallel.get(20, TimeUnit.MILLISECONDS))
+                    } catch (_: TimeoutException) {
+                        base
+                    } catch (_: ExecutionException) {
+                        base
+                    }
                     applyContractionDisplay(
-                        engineFor().decode(
-                            GeometricSwipeRequest(
-                                trace, frameWidthPx, frameHeightPx, mapped.geometry, memo.dictionary
-                            )
-                        ),
+                        ranked,
                         language,
                         memo.ordinals,
                         memo.pairingBaseFrequencies,
@@ -432,6 +466,7 @@ class GeometricEngineAdapter(
                 val mapped = geometryFor(keyboard, params, frameWidthPx, frameHeightPx)
                     ?: return@submitBackground
                 val memo = dictionaryFor(language) ?: return@submitBackground
+                hybridFor(memo)
                 val warm = engineFor().warmUp(mapped.geometry, memo.dictionary)
                 if (BuildConfig.ENABLE_VERBOSE_LOGGING) {
                     Log.d(
@@ -451,6 +486,11 @@ class GeometricEngineAdapter(
 
     /** Cancels in-flight work and shuts the background thread down (IME teardown). */
     fun shutdown() {
+        synchronized(this) {
+            stopped = true
+            hybrid?.close()
+            hybrid = null
+        }
         tasks.shutdown()
     }
 

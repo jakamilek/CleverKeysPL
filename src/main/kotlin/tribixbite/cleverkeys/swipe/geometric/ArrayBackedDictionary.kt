@@ -19,6 +19,7 @@ class ArrayBackedDictionary(
     override val language: String,
     override val version: Long,
     private val words: Array<String>,
+    internal val frequencies: ByteArray? = null,
 ) : GeometricDictionary {
 
     override val size: Int get() = words.size

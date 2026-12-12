@@ -119,6 +119,8 @@
     <!-- Swipe Typing Section -->
     <string name="settings_section_swipe_typing">👆 Swipe Typing</string>
     <string name="swipe_engine_mode_title">Prediction Engine</string>
+    <string name="polish_hybrid_name" translatable="false">Polish Hybrid</string>
+    <string name="polish_hybrid_desc">Experimental Polish swipe with Geometric and OpenSwipe. Uses Geometric alone while loading, on other languages, or if OpenSwipe is unavailable.</string>
     <string name="swipe_engine_mode_desc">CTC: uses on-device CTC when the selected language and layout are supported; check the status below for this configuration. Geometric: available for every layout.</string>
     <!-- Swipe copy added 2026-08-19. Every name in this group now has a real translation in
          all 21 res/values-*/ locales and is pinned by TranslationCoverageDriftTest, so dropping

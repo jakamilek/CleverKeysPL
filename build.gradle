@@ -209,6 +209,7 @@ configurations.all {
 }
 
 android {
+  externalNativeBuild { cmake { path file("src/main/cpp/CMakeLists.txt") } }
   namespace 'tribixbite.cleverkeys'
   compileSdk 34
   // REPRODUCIBILITY: Let AGP use its default build-tools (pinned per AGP version)
