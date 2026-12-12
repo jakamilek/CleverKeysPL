@@ -58,7 +58,8 @@ if len(pred) >= 2:
         return [s.split("\t")[2].split() for s in (root/(engine+".tsv")).read_text().splitlines()]
     for a,b in combinations(pred,2):
         top1 = top3 = 0
-        for (_,w,_),left,right in zip(truth, slates(a), slates(b)):
+        breakdown = {}
+        for (_,w,level),left,right in zip(truth, slates(a), slates(b)):
             points = Counter()
             for row in (left,right):
                 for i,word in enumerate(row):
@@ -66,4 +67,18 @@ if len(pred) >= 2:
             ranked = [word for word,_ in points.most_common(3)]
             top1 += ranked[:1] == [w]
             top3 += w in ranked
+            if (a,b) == ("geo","open"):
+                for name, test in groups.items():
+                    if test(w,level):
+                        block = breakdown.setdefault(name,Counter())
+                        block["n"] += 1
+                        block["first"] += ranked[:1] == [w]
+                        block["three"] += w in ranked
+                        block["gain"] += w in ranked and w not in left
+                        block["loss"] += w in left and w not in ranked
         print("experimental 3/2/1", a,b,top1,top3)
+        if breakdown:
+            assert top3 == sum(v[1] for v in pred[a]) + breakdown["all"]["gain"] - breakdown["all"]["loss"]
+            print("combined vs geo: group N top1 top3 gains losses")
+            for name in sorted(breakdown):
+                print(name, *(breakdown[name][k] for k in ("n","first","three","gain","loss")))

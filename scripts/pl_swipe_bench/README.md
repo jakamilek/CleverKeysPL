@@ -34,3 +34,20 @@ python "$B/report.py" "$V" geo open
 ```
 
 W próbie kontrolnej wystarczą wyniki geo i open. Raport przyznaje pierwszej propozycji 3 punkty, drugiej 2 i trzeciej 1, sumuje punkty identycznych zapisów i zachowuje kolejność pierwszego wystąpienia przy remisie (najpierw lista pierwszego silnika). Wynik liczy wyłącznie na trzech wybranych słowach. Żadna prawidłowa etykieta nie uczestniczy w wyborze.
+
+## Oryginalny plik z zainstalowanego v13
+
+Zamiast ZIP można podać sam dictionary.bin. Skrypt akceptuje tylko plik o sumie zgodnej z [zatwierdzonym raportem](https://github.com/jakamilek/CleverKeys-langpack-pl/blob/a954a18a0ce8456a55ecc3d2caeaf6e909630909/docs/practical-v13/reviewed-build-report.json). Odczytuje wpisy i rangi bez instalacji i bez metadanych. Do obu prób użyj nowych katalogów.
+
+```bash
+D=/tmp/v13-A
+V=/tmp/v13-B
+python "$B/generate.py" "$D" /path/to/dictionary.bin "$K"
+python "$B/generate.py" "$V" /path/to/dictionary.bin "$K" --holdout "$D"
+for dataset in "$D" "$V"; do
+  bash "$B/replay.sh" "$K" "$dataset" /tmp/osw-hf.bin
+  python "$B/report.py" "$dataset"
+done
+```
+
+W raporcie gains i losses porównują obecność dokładnej pisowni w pierwszej trójce po połączeniu list z wynikiem geometric. Testowane słowa są małymi literami, mają od 2 do 20 liter i co najmniej dwa różne klawisze bazowe. Pozostałe wpisy nadal konkurują w słowniku. Porównanie uwzględnia wielkość liter.

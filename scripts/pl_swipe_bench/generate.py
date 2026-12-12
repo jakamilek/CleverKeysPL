@@ -6,6 +6,8 @@ import random
 import re
 import subprocess
 import sys
+import tempfile
+import zipfile
 
 dst = Path(sys.argv[1])
 dst.mkdir(exist_ok=True)
@@ -34,10 +36,18 @@ if sys.argv[2] == "proxy":
                     break
 else:
     pack = Path(sys.argv[2])
-    if hashlib.sha256(pack.read_bytes()).hexdigest() != "30a1a296e0478d6ac89af59bbb28410c18d462e39815611e692db85c6238634a":
-        raise ValueError("Unexpected v13 SHA-256")
-    with lex.open("w") as out:
-        subprocess.run(["java", "-cp", sys.argv[3]+"/*", "ReplayKt", "extract", pack], stdout=out, check=True)
+    digest = hashlib.sha256(pack.read_bytes()).hexdigest()
+    with tempfile.TemporaryDirectory() as tmp:
+        if digest == "9880ecf722ce4b28466999fb3808e912dc0b228a38c579539b9782977d3525e1":
+            # Use the same CKDT reader as for a complete archive. No metadata is required.
+            wrapper = Path(tmp) / "input.zip"
+            with zipfile.ZipFile(wrapper, "w") as archive:
+                archive.write(pack, "dictionary.bin")
+            pack = wrapper
+        elif digest != "30a1a296e0478d6ac89af59bbb28410c18d462e39815611e692db85c6238634a":
+            raise ValueError("Unexpected v13 SHA-256")
+        with lex.open("w") as out:
+            subprocess.run(["java", "-cp", sys.argv[3]+"/*", "ReplayKt", "extract", pack], stdout=out, check=True)
 words = [row.split("\t")[0] for row in lex.read_text().splitlines()]
 assert len(set(words)) == len(words) == 205550
 pool = [w for w in words if re.fullmatch("[a-z]{2,20}", w.translate(fold)) and len(set(w.translate(fold))) > 1]
