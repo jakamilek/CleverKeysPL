@@ -7,6 +7,6 @@
     <string name="pl_ctx_extended">Esteso</string>
     <string name="pl_ctx_caps">Nomi propri polacchi</string>
     <string name="pl_ctx_comma">Virgole automatiche</string>
-    <string name="pl_ctx_comma_desc">„Wiem, że”. Richiede spazi automatici. Backspace annulla la virgola.</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Backspace annulla la virgola.</string>
     <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
 </resources>

@@ -7,6 +7,6 @@
     <string name="pl_ctx_extended">Расширенный</string>
     <string name="pl_ctx_caps">Польские имена собственные</string>
     <string name="pl_ctx_comma">Автоматические запятые</string>
-    <string name="pl_ctx_comma_desc">„Wiem, że”. Требуются автоматические пробелы. Backspace отменяет запятую.</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Backspace отменяет запятую.</string>
     <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
 </resources>

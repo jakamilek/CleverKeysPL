@@ -125,7 +125,8 @@ class KeyEventHandler(
         oldSelEnd: Int = oldSelStart, newSelEnd: Int = newSelStart
     ) {
         pendingPolishComma?.let {
-            if (newSelStart != newSelEnd || newSelStart != it.position) pendingPolishComma = null
+            if (newSelStart != newSelEnd || (it.position >= 0 && newSelStart != it.position) ||
+                (it.position < 0 && newSelStart < oldSelStart)) pendingPolishComma = null
         }
         if (newSelStart != newSelEnd || newSelStart < oldSelStart) hostLabel = null
         dictionaryBoundary?.let {
@@ -365,7 +366,7 @@ class KeyEventHandler(
         noteEditorTextMutation(conn)
         recv.clearSwipeUndoState()
         recv.clearAutocorrectUndoState()
-        recv.setLastSpaceAutoInserted(true)
+        recv.setLastSpaceAutoInserted(mark.suffix.endsWith(" "))
         return true
     }
 

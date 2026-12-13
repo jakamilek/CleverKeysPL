@@ -33,7 +33,7 @@ internal object PolishContextEngine {
 
     fun relevant(word: String, level: Int, caps: Boolean, commas: Boolean): Boolean {
         if (word.length !in 2..16) return false
-        if (word == "ze" || word == "że" || (commas && word in commaWords)) return true
+        if (word == "ze" || word == "że" || (commas && (word in commaWords || word == "zęby"))) return true
         if (caps && (word == "łódź" || word == "Łódź")) return true
         if (level == 0) return false
         val key = SwipeSurfaceVariants.foldPolish(word)

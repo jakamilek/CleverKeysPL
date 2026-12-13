@@ -7,6 +7,6 @@
     <string name="pl_ctx_extended">Bővített</string>
     <string name="pl_ctx_caps">Lengyel tulajdonnevek</string>
     <string name="pl_ctx_comma">Automatikus vesszők</string>
-    <string name="pl_ctx_comma_desc">„Wiem, że”. Automatikus szóköz kell hozzá. A Backspace visszavonja a vesszőt.</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. A Backspace visszavonja a vesszőt.</string>
     <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
 </resources>

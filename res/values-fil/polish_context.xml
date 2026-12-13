@@ -7,6 +7,6 @@
     <string name="pl_ctx_extended">Pinalawak</string>
     <string name="pl_ctx_caps">Mga pangalang pantangi sa Polish</string>
     <string name="pl_ctx_comma">Awtomatikong kuwit</string>
-    <string name="pl_ctx_comma_desc">„Wiem, że”. Kailangan ang awtomatikong espasyo. Inaalis ng Backspace ang kuwit.</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Inaalis ng Backspace ang kuwit.</string>
     <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
 </resources>

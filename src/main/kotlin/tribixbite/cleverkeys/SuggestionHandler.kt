@@ -1411,7 +1411,7 @@ class SuggestionHandler(
             // explicit Shift, protected editors and live HerBERT independent.
             val leader = barWords.firstOrNull().orEmpty()
             val level = config.polish_context_level
-            val canUsePolish = topLanguage == "pl" && barLanguages == null && promotedIndex == null &&
+            val polishField = topLanguage == "pl" && barLanguages?.all { it == "pl" } != false &&
                 config.swipe_engine_mode == "polish_hybrid" && !config.herbert_live_enabled &&
                 !passwordField && !shiftActive && !shiftLocked && !autocapAtCursor &&
                 ic != null && editorInfo != null && completionFieldAllowed(editorInfo) &&
@@ -1422,11 +1422,20 @@ class SuggestionHandler(
                     InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE, InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
                 ) &&
                 barWords.size == barScores.size && barWords.size == barMetas.size
-            val contextualWord = if (canUsePolish && ic != null &&
+            val allowComma = polishField && config.polish_auto_comma
+            val contextualWord = if (polishField && ic != null &&
                 PolishContextEngine.relevant(leader, level, config.polish_context_caps, config.polish_auto_comma)) {
                 val prefix = try { ic.getTextBeforeCursor(64, 0)?.toString() } catch (_: Exception) { null }
                 val wanted = prefix?.takeUnless { SmartAutoSpace.continuesUrl(it) }?.let {
-                    PolishContextEngine.choose(it, leader, level, config.polish_context_caps)
+                    // Resolve the conjunction BEFORE deciding whether to insert punctuation.
+                    when {
+                        allowComma && (leader == "ze" || leader == "że") &&
+                            PolishContextEngine.comma(it, "że", level) -> "że"
+                        allowComma && (leader == "zęby" || leader == "żeby") &&
+                            PolishContextEngine.comma(it, "żeby", level) -> "żeby"
+                        promotedIndex != null -> null
+                        else -> PolishContextEngine.choose(it, leader, level, config.polish_context_caps)
+                    }
                 }
                 val predictor = predictionCoordinator.getWordPredictor()
                 if (wanted != null && predictor != null && !predictor.isWordDisabled(wanted) &&
@@ -1493,7 +1502,7 @@ class SuggestionHandler(
 
                     val committedWord = onSuggestionSelected(
                         topPrediction, ic, editorInfo, resources, isManualSelection = false,
-                        allowPolishComma = canUsePolish && config.polish_auto_comma
+                        allowPolishComma = allowComma
                     )
 
                     // D5 LANDED (step 6): swipe ML capture through MLDataCollector — the single
@@ -2240,10 +2249,10 @@ class SuggestionHandler(
                 }
 
                 vlog { "Committing text: len=${textToInsert.length}" }
-                val comma = if (allowPolishComma && isSwipeAutoInsert && automaticSpacing &&
-                    config.auto_space_before_suggestion && addedTrailingSpace && !hasSpaceAfter &&
-                    preCommitCursorPos >= 0 && PolishContextEngine.canPunctuate(capitalizedWord)) {
-                    PolishComma.insert(inputConnection, capitalizedWord, textToInsert, config.polish_context_level)
+                val comma = if (allowPolishComma && !isManualSelection && automaticSpacing &&
+                    !hasSpaceAfter && PolishContextEngine.canPunctuate(capitalizedWord)) {
+                    PolishComma.insert(inputConnection, capitalizedWord, textToInsert,
+                        config.polish_context_level, preCommitCursorPos)
                 } else null
                 val accepted = comma?.accepted ?: inputConnection.commitText(textToInsert, 1)
                 if (comma != null && !accepted) return null

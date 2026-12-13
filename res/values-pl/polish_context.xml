@@ -7,6 +7,6 @@
     <string name="pl_ctx_extended">Rozszerzony</string>
     <string name="pl_ctx_caps">Nazwy własne · próba</string>
     <string name="pl_ctx_comma">Automatyczne przecinki</string>
-    <string name="pl_ctx_comma_desc">„Wiem, że”. Wymagają automatycznych spacji. Backspace cofa przecinek.</string>
+    <string name="pl_ctx_comma_desc">Po geście na końcu tekstu, np. „Wiem, że”. Backspace cofa przecinek.</string>
     <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
 </resources>

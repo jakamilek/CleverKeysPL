@@ -7,6 +7,6 @@
     <string name="pl_ctx_extended">Extended</string>
     <string name="pl_ctx_caps">Polish proper names · trial</string>
     <string name="pl_ctx_comma">Automatic commas</string>
-    <string name="pl_ctx_comma_desc">„Wiem, że”. Requires automatic spaces. Backspace undoes the comma.</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Backspace undoes the comma.</string>
     <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
 </resources>

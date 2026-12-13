@@ -7,6 +7,6 @@
     <string name="pl_ctx_extended">Étendu</string>
     <string name="pl_ctx_caps">Noms propres polonais</string>
     <string name="pl_ctx_comma">Virgules automatiques</string>
-    <string name="pl_ctx_comma_desc">„Wiem, że”. Nécessite les espaces automatiques. Retour arrière retire la virgule.</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Retour arrière retire la virgule.</string>
     <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
 </resources>

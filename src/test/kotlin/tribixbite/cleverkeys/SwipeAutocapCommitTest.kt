@@ -547,7 +547,6 @@ class SwipeAutocapCommitTest {
     }
 
     @Test fun polishCommaReplacesOnlySpaceAndUndoChecksCursor() {
-        val req = objenesis.newInstance(ExtractedTextRequest::class.java)
         val snapshot = objenesis.newInstance(ExtractedText::class.java)
         var text = "Wiem "
         var start = text.length
@@ -557,7 +556,13 @@ class SwipeAutocapCommitTest {
         }
         every { ic.getTextBeforeCursor(any(), any()) } answers { text.take(start).takeLast(firstArg<Int>()) }
         every { ic.getTextAfterCursor(any(), any()) } answers { text.drop(end) }
-        every { ic.setSelection(any(), any()) } answers { start = firstArg(); end = secondArg(); true }
+        every { ic.deleteSurroundingText(any(), 0) } answers {
+            val count = firstArg<Int>()
+            text = text.removeRange(start - count, start)
+            start -= count
+            end = start
+            true
+        }
         every { ic.getSelectedText(any()) } answers { text.substring(start, end) }
         every { ic.commitText(any(), any()) } answers {
             val value = firstArg<CharSequence>().toString()
@@ -566,16 +571,57 @@ class SwipeAutocapCommitTest {
             end = start
             true
         }
-        val mark = PolishComma.insert(ic, "że", "że ", 2, req)!!.undo!!
+        val mark = PolishComma.insert(ic, "że", "że ", 2, start)!!.undo!!
         assertWithMessage("insert once").that(text).isEqualTo("Wiem, że ")
         start--
         end--
-        assertWithMessage("cursor moved").that(PolishComma.undo(ic, mark, req)).isFalse()
+        assertWithMessage("cursor moved").that(PolishComma.undo(ic, mark)).isFalse()
         start++
         end++
-        assertWithMessage("undo").that(PolishComma.undo(ic, mark, req)).isTrue()
+        assertWithMessage("undo").that(PolishComma.undo(ic, mark)).isTrue()
         assertWithMessage("word retained").that(text).isEqualTo("Wiem że ")
-        assertWithMessage("stale mark").that(PolishComma.undo(ic, mark, req)).isFalse()
+        assertWithMessage("stale mark").that(PolishComma.undo(ic, mark)).isFalse()
+    }
+
+    @Test fun swipeCommaFromRealSequenceWithoutAbsoluteCursorOrSelectionEcho() {
+        config.polish_auto_comma = true
+        config.polish_context_level = 2
+        config.auto_space_before_suggestion = false
+        config.auto_space_after_suggestion = true
+        every { ic.getExtractedText(any(), any()) } returns null
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.getTextAfterCursor(any(), any()) } returns ""
+        every { ic.deleteSurroundingText(1, 0) } returns true
+        every { ic.commitText(any(), 1) } returns true
+        for ((prefix, raw, target) in listOf(
+            Triple("Myślę ", "ze", "że"),
+            Triple("Myślę, że wiem ", "ze", "że"),
+            Triple("mam nadzieję ", "że", "że"),
+            Triple("okazuje się ", "że", "że"),
+            Triple("chciałbym ", "żeby", "żeby"),
+            Triple("nie wiem ", "czy", "czy")
+        )) {
+            zeSwipe(prefix, listOf(raw, target, "we").distinct())
+            verify { ic.commitText(", $target ", 1) }
+        }
+        verify(exactly = 4) { ic.commitText(", że ", 1) }
+        verify(exactly = 6) { ic.deleteSurroundingText(1, 0) }
+        verify(exactly = 0) { ic.setSelection(any(), any()) }
+    }
+
+    @Test fun noCommaOnExistingCommaPrivateFieldOrWithSwitchDisabled() {
+        config.polish_auto_comma = true
+        every { ic.deleteSurroundingText(1, 0) } returns true
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.commitText(any(), 1) } returns true
+        zeSwipe("Wiem, ", listOf("ze", "że"))
+        zeSwipe("Wiem ", listOf("że", "ze"), allowed = false)
+        zeSwipe("Mimo ", listOf("że", "ze"))
+        config.polish_auto_comma = false
+        zeSwipe("Myślę ", listOf("ze", "że"))
+        verify(exactly = 0) { ic.deleteSurroundingText(1, 0) }
+        verify(exactly = 0) { ic.commitText(", że ", 1) }
+        verify(exactly = 1) { ic.commitText("ze ", 1) }
     }
 
     @Test fun commaPromotesZeBeforeCommitAndKeepsScores() {

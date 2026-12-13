@@ -7,6 +7,6 @@
     <string name="pl_ctx_extended">Ampliado</string>
     <string name="pl_ctx_caps">Nombres propios polacos</string>
     <string name="pl_ctx_comma">Comas automáticas</string>
-    <string name="pl_ctx_comma_desc">„Wiem, że”. Requiere espacios automáticos. Retroceso deshace la coma.</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Retroceso deshace la coma.</string>
     <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
 </resources>
