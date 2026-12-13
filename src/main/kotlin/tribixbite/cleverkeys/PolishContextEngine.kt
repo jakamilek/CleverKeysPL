@@ -10,7 +10,7 @@ internal object PolishContextEngine {
         "sa" to "oni one wszyscy ludzie dzieci gdzie jakie".toSetOfWords(),
         "ma" to "on ona ono kto każdy nikt".toSetOfWords(),
         "chce" to "on ona ono kto każdy nikt ja".toSetOfWords(),
-        "zeby" to "chcę chciałbym chciałabym proszę wolę myję myjesz umyj bolą szczotkuję".toSetOfWords(),
+        "zeby" to "myję myjesz umyj bolą szczotkuję".toSetOfWords(),
         "sad" to "wysoki najwyższy rejonowy okręgowy owocowy".toSetOfWords(),
         "swiat" to "wesołych spokojnych zdrowych cały nasz".toSetOfWords(),
         "paczki" to "smaczne świeżutkie nadane wysłane doręczone".toSetOfWords(),
@@ -18,15 +18,11 @@ internal object PolishContextEngine {
         "droga" to "tą którą każdą nową starą naszą ta każda nowa stara nasza".toSetOfWords()
     )
     private fun String.toSetOfWords() = split(' ').toSet()
-    private val that = "wiem myślę sądzę czuję uważam widzę wierzę mówi powiedział powiedziała powiedziałem powiedziałam twierdzi przyznaję słyszałem słyszałam przypuszczam pamiętam rozumiem".toSetOfWords()
-    private val wish = "chcę chciałbym chciałabym proszę wolę".toSetOfWords()
-    private val ask = "sprawdź sprawdzę powiedz zapytaj pytam zapytał zapytała".toSetOfWords()
     private val town = "miasto miejscowość kierunek".toSetOfWords()
     private val boat = "drewniana motorowa mała rybacka".toSetOfWords()
     private val modifiers = "moja twoja nasza wasza swoja cała dobra nowa stara piękna duża mała druga ważna pierwsza ostatnia kolejna następna wielka jedyna inna każda".toSetOfWords().associateBy { SwipeSurfaceVariants.foldPolish(it) }
     private val instrumental = "z ze przed pod nad za między pomiędzy".toSetOfWords()
     private val commaWords = setOf("że", "żeby", "czy", "kiedy", "gdzie", "jak", "dlaczego", "aby")
-    private val question = setOf("czy", "kiedy", "gdzie", "jak", "dlaczego")
     private val restricted = setOf("ja","ta","sa","ma","chce","zeby","swiat","droga")
 
     fun canPunctuate(word: String) = word in commaWords
@@ -56,7 +52,7 @@ internal object PolishContextEngine {
         }
         if (level == 0 || (word != "SA" && word.any { it.isUpperCase() })) return null
         val key = SwipeSurfaceVariants.foldPolish(word)
-        if (key == "zeby" && prev in wish) return "żeby"
+        if (key == "zeby" && PolishClause.supports(text.removeSuffix(","), "żeby", level)) return "żeby"
         if (comma) return null
         if (level >= 2 && prev in instrumental) {
             modifiers[key]?.let { return it.dropLast(1) + "ą" }
@@ -82,20 +78,6 @@ internal object PolishContextEngine {
         }
     }
 
-    // Only positive phrase matches. Never infer a comma from a conjunction alone.
-    fun comma(before: String, word: String, level: Int): Boolean {
-        if (word !in commaWords || before.endsWith("  ")) return false
-        val text = before.removeSuffix(" ").lowercase()
-        val last = lastWord(text)
-        if (last.isEmpty() || (text.length > last.length && !text[text.length-last.length-1].isWhitespace())) return false
-        fun phrase(s: String) = text == s || text.endsWith(" " + s) || text.endsWith("\n" + s)
-        return when (word) {
-            "że" -> last in that || phrase("mam nadzieję") || phrase("okazuje się") ||
-                phrase("wydaje mi się") || phrase("cieszę się")
-            "żeby", "aby" -> last in wish
-            in question -> (word == "czy" || level >= 2) &&
-                (phrase("nie wiem") || last in ask || phrase("zastanawiam się"))
-            else -> false
-        }
-    }
+    fun comma(before: String, word: String, level: Int): Boolean =
+        canPunctuate(word) && PolishClause.supports(before, word, level)
 }

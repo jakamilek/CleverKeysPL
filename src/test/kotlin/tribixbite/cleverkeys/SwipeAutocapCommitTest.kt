@@ -609,6 +609,40 @@ class SwipeAutocapCommitTest {
         verify(exactly = 0) { ic.setSelection(any(), any()) }
     }
 
+    @Test fun reportedClauseSequenceInsertsThreeCommasFromUnaccentedGestures() {
+        config.polish_auto_comma = true
+        config.polish_context_level = 2
+        config.auto_space_after_suggestion = true
+        every { ic.getExtractedText(any(), any()) } returns null
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.getTextAfterCursor(any(), any()) } returns ""
+        every { ic.deleteSurroundingText(1, 0) } returns true
+        every { ic.commitText(any(), 1) } returns true
+        for (prefix in listOf("Powiedział mi ", "Powiedział mi, że gdyby wiedział ",
+            "Powiedział mi, że gdyby wiedział, że miałaś nadzieję ")) {
+            zeSwipe(prefix, listOf("ze", "że"))
+            assertWithMessage(prefix).that(barWords.take(2)).containsExactly("że", "ze").inOrder()
+        }
+        verify(exactly = 3) { ic.commitText(", że ", 1) }
+        verify(exactly = 3) { ic.deleteSurroundingText(1, 0) }
+    }
+
+    @Test fun inflectedHeadsMayBridgePronounsButNotPunctuationOrArbitraryWords() {
+        for (prefix in listOf("Powiedzial mi ", "gdyby wiedzial ", "mialas nadzieje ", "Powiedzielibyśmy im ", "Wiedziałyście już ", "Gdybyś wiedział ",
+            "Powiedziała mi wczoraj ", "Mieliście nadzieję ", "Miałabyś jeszcze nadzieję ",
+            "Wydało mi się ", "Okazało się ", "Napisał mi ", "Zrozumiałem, że powiedział ",
+            "Dowiedzieliśmy się ", "Myślałam ", "Wiedzielibyśmy ")) {
+            assertWithMessage(prefix).that(PolishContextEngine.comma(prefix, "że", 2)).isTrue()
+        }
+        for (prefix in listOf("Wracam ", "Rozmawiam ", "Razem ", "Nie zgadzam się ", "W związku ",
+            "Powiedziała, mi ", "Powiedziała\nmi ", "Nie wiem nic ", "Powiedziała mi, ",
+            "Miałaś ", "Miałaś ochotę ", "Mam ochotę ", "Zrobił to ", "Wiem: ", "Mimo ")) {
+            assertWithMessage(prefix).that(PolishContextEngine.comma(prefix, "że", 2)).isFalse()
+        }
+        assertWithMessage("wish").that(PolishContextEngine.comma("Chciałybyśmy ", "żeby", 2)).isTrue()
+        assertWithMessage("question").that(PolishContextEngine.comma("Zapytała mnie ", "czy", 2)).isTrue()
+    }
+
     @Test fun noCommaOnExistingCommaPrivateFieldOrWithSwitchDisabled() {
         config.polish_auto_comma = true
         every { ic.deleteSurroundingText(1, 0) } returns true
