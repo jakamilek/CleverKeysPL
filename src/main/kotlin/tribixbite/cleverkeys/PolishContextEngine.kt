@@ -22,14 +22,13 @@ internal object PolishContextEngine {
     private val boat = "drewniana motorowa mała rybacka".toSetOfWords()
     private val modifiers = "moja twoja nasza wasza swoja cała dobra nowa stara piękna duża mała druga ważna pierwsza ostatnia kolejna następna wielka jedyna inna każda".toSetOfWords().associateBy { SwipeSurfaceVariants.foldPolish(it) }
     private val instrumental = "z ze przed pod nad za między pomiędzy".toSetOfWords()
-    private val commaWords = setOf("że", "żeby", "czy", "kiedy", "gdzie", "jak", "dlaczego", "aby")
     private val restricted = setOf("ja","ta","sa","ma","chce","zeby","swiat","droga")
 
-    fun canPunctuate(word: String) = word in commaWords
+    fun canPunctuate(word: String) = PolishClause.canPunctuate(word)
 
     fun relevant(word: String, level: Int, caps: Boolean, commas: Boolean): Boolean {
         if (word.length !in 2..16) return false
-        if (word == "ze" || word == "że" || (commas && (word in commaWords || word == "zęby"))) return true
+        if (word == "ze" || word == "że" || (commas && (canPunctuate(word) || word == "zęby"))) return true
         if (caps && (word == "łódź" || word == "Łódź")) return true
         if (level == 0) return false
         val key = SwipeSurfaceVariants.foldPolish(word)

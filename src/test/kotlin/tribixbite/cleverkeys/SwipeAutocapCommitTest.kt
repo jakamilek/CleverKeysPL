@@ -609,6 +609,43 @@ class SwipeAutocapCommitTest {
         verify(exactly = 0) { ic.setSelection(any(), any()) }
     }
 
+    @Test fun indirectQuestionsUseInflectionAndGoverningContext() {
+        for (prefix in listOf("Nie wiem ", "Zapytała mnie ", "Zastanawiam się ", "Sprawdzę ",
+            "Oni nie byli pewni ", "Były zupełnie pewne ", "Nie jestem pewien ", "Będziemy przekonani ")) {
+            for (word in "co kogo komu kim czym czego czemu który którą której których którzy jakiego jacy jakimi czyj czyi czyją czyich ile ilu iloma skąd dokąd którędy".split(' ')) {
+                assertWithMessage(prefix + word).that(PolishContextEngine.comma(prefix, word, 2)).isTrue()
+                assertWithMessage(prefix + word).that(PolishContextEngine.comma(prefix, word, 1)).isFalse()
+            }
+        }
+        for (prefix in listOf("Nie wiesz ", "Czy wiecie ")) {
+            assertWithMessage(prefix).that(PolishContextEngine.comma(prefix, "co", 2)).isTrue()
+        }
+        for (prefix in listOf("Wiesz ", "Ale wiecie ", "To ", "Byli ", "Pewna ", "Przychodzę ",
+            "Nie ma za ", "Nie wiem, ", "Nie wiem\n", "Oni byli. Pewni ", "Z tym ")) {
+            assertWithMessage(prefix).that(PolishContextEngine.comma(prefix, "co", 2)).isFalse()
+        }
+        for (word in listOf("któryś", "jakikolwiek", "jakość", "ktoś", "coś", "czyjaś", "ileś")) {
+            assertWithMessage(word).that(PolishContextEngine.comma("Nie wiem ", word, 3)).isFalse()
+        }
+        assertWithMessage("correlate").that(PolishContextEngine.comma("Pamiętasz o tym ", "żeby", 2)).isTrue()
+        assertWithMessage("boundary").that(PolishContextEngine.comma("O, tym ", "żeby", 2)).isFalse()
+    }
+
+    @Test fun indirectQuestionsReachAutomaticSwipeCommit() {
+        config.polish_auto_comma = true
+        config.polish_context_level = 2
+        config.auto_space_after_suggestion = true
+        every { ic.getExtractedText(any(), any()) } returns null
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.getTextAfterCursor(any(), any()) } returns ""
+        every { ic.deleteSurroundingText(1, 0) } returns true
+        every { ic.commitText(any(), 1) } returns true
+        zeSwipe("Nie wiem ", listOf("który", "które"))
+        zeSwipe("Oni nie byli pewni ", listOf("co", "do"))
+        verify(exactly = 1) { ic.commitText(", który ", 1) }
+        verify(exactly = 1) { ic.commitText(", co ", 1) }
+    }
+
     @Test fun reportedClauseSequenceInsertsThreeCommasFromUnaccentedGestures() {
         config.polish_auto_comma = true
         config.polish_context_level = 2
