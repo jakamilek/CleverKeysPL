@@ -216,6 +216,9 @@ internal fun SettingsActivity.loadCurrentSettings() {
         fingerOcclusionOffset =
             Config.safeGetInt(prefs, "finger_occlusion_offset", Defaults.FINGER_OCCLUSION_OFFSET)
         polishCaseRanking = prefs.getSafeBoolean("polish_case_ranking", false)
+        polishContextLevel = prefs.getSafeInt("polish_context_level", 2).coerceIn(0, 3)
+        polishContextCaps = prefs.getSafeBoolean("polish_context_caps", true)
+        polishAutoComma = prefs.getSafeBoolean("polish_auto_comma", false)
         swipeContextRescoring =
             prefs.getBoolean("swipe_context_rescoring", Defaults.SWIPE_CONTEXT_RESCORING)
 
@@ -483,6 +486,9 @@ internal fun SettingsActivity.updateConfigFromSettings() {
         config.apply {
             swipe_engine_mode = swipeEngineMode
             polish_case_ranking = polishCaseRanking
+            polish_context_level = polishContextLevel
+            polish_context_caps = polishContextCaps
+            polish_auto_comma = polishAutoComma
             swipe_context_rescoring = swipeContextRescoring
             // Swipe corrections settings (these update the Config object)
             swipe_final_autocorrect_enabled = swipeFinalAutocorrectEnabled

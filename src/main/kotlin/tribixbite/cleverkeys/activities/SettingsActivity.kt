@@ -264,6 +264,9 @@ class SettingsActivity : ComponentActivity(), SharedPreferences.OnSharedPreferen
      */
     internal var swipeSmoothingWindow by mutableIntStateOf(Defaults.SWIPE_SMOOTHING_WINDOW)
     internal var polishCaseRanking by mutableStateOf(false)
+    internal var polishContextLevel by mutableStateOf(2)
+    internal var polishContextCaps by mutableStateOf(true)
+    internal var polishAutoComma by mutableStateOf(false)
     internal var swipeContextRescoring by mutableStateOf(Defaults.SWIPE_CONTEXT_RESCORING)
 
     /** Signed percent of one key row; see Defaults.FINGER_OCCLUSION_OFFSET. */

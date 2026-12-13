@@ -1407,18 +1407,27 @@ class SuggestionHandler(
                 barMetas[0] = barMetas[0].copy(note = ProvenanceNote.PromotedByLearnedContext)
             }
 
-            // Resolve ze/że before the single auto-commit. The ordinary spelling
-            // strip also finds dictionary-only alternatives, but only AFTER commit.
-            val leader = barWords.firstOrNull()
-            val contextualZe = if ((leader == "ze" || leader == "że") &&
-                topLanguage == "pl" && barLanguages == null && promotedIndex == null &&
+            // Resolve variants before insertion. Keep learned promotions, case ranking,
+            // explicit Shift, protected editors and live HerBERT independent.
+            val leader = barWords.firstOrNull().orEmpty()
+            val level = config.polish_context_level
+            val canUsePolish = topLanguage == "pl" && barLanguages == null && promotedIndex == null &&
                 config.swipe_engine_mode == "polish_hybrid" && !config.herbert_live_enabled &&
                 !passwordField && !shiftActive && !shiftLocked && !autocapAtCursor &&
                 ic != null && editorInfo != null && completionFieldAllowed(editorInfo) &&
                 EditorSpacingPolicy.allowsAutomaticSpacing(editorInfo, false) &&
-                barWords.size == barScores.size && barWords.size == barMetas.size) {
-                val prefix = try { ic.getTextBeforeCursor(48, 0)?.toString() } catch (_: Exception) { null }
-                val wanted = prefix?.let { PolishSuggestionOrder.zeAfter(it) }
+                !EditorSpacingPolicy.keepPeriodAttached(editorInfo) &&
+                (editorInfo.inputType and InputType.TYPE_MASK_VARIATION) in setOf(
+                    InputType.TYPE_TEXT_VARIATION_NORMAL, InputType.TYPE_TEXT_VARIATION_LONG_MESSAGE,
+                    InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE, InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
+                ) &&
+                barWords.size == barScores.size && barWords.size == barMetas.size
+            val contextualWord = if (canUsePolish && ic != null &&
+                PolishContextEngine.relevant(leader, level, config.polish_context_caps, config.polish_auto_comma)) {
+                val prefix = try { ic.getTextBeforeCursor(64, 0)?.toString() } catch (_: Exception) { null }
+                val wanted = prefix?.takeUnless { SmartAutoSpace.continuesUrl(it) }?.let {
+                    PolishContextEngine.choose(it, leader, level, config.polish_context_caps)
+                }
                 val predictor = predictionCoordinator.getWordPredictor()
                 if (wanted != null && predictor != null && !predictor.isWordDisabled(wanted) &&
                     (wanted in barWords || predictor.isInDictionary(wanted, false))) {
@@ -1482,8 +1491,9 @@ class SuggestionHandler(
                         it.setDecodeLatencyMs(System.currentTimeMillis() - it.timestampUtc)
                     }
 
-                    val committedWord = onSuggestionSelected(
-                        topPrediction, ic, editorInfo, resources, isManualSelection = false
+                    val committedWord = commitSelection(
+                        topPrediction, ic, editorInfo, resources, isManualSelection = false,
+                        allowPolishComma = canUsePolish && config.polish_auto_comma
                     )
 
                     // D5 LANDED (step 6): swipe ML capture through MLDataCollector — the single
@@ -1573,9 +1583,13 @@ class SuggestionHandler(
                         predictionCoordinator.getWordPredictor()?.let { predictor ->
                             PolishSuggestionOrder.arrange(committedWord ?: topPrediction, barWords,
                                 barScores, barMetas, predictor, committed = true, polishForms = polishForms)
-                            if (contextualZe != null && barWords.firstOrNull() == contextualZe) {
-                                val other = if (contextualZe == "że") "ze" else "że"
-                                if (other in barWords && !predictor.isWordDisabled(other)) {
+                            if (contextualWord != null && barWords.firstOrNull() == contextualWord) {
+                                val other = when (contextualWord) {
+                                    "że" -> "ze"
+                                    "ze" -> "że"
+                                    else -> if (leader != contextualWord) leader else ""
+                                }
+                                if (other.isNotEmpty() && other in barWords && !predictor.isWordDisabled(other)) {
                                     PolishSuggestionOrder.move(other, 1, barWords, barScores, barMetas)
                                 }
                             }
@@ -1806,6 +1820,11 @@ class SuggestionHandler(
         editorInfo: EditorInfo?,
         resources: Resources,
         isManualSelection: Boolean = false
+    ): String? = commitSelection(word, ic, editorInfo, resources, isManualSelection, false)
+
+    private fun commitSelection(
+        word: String?, ic: InputConnection?, editorInfo: EditorInfo?, resources: Resources,
+        isManualSelection: Boolean, allowPolishComma: Boolean
     ): String? {
         // Null/empty check
         if (word.isNullOrBlank()) return null
@@ -2225,16 +2244,23 @@ class SuggestionHandler(
                 }
 
                 vlog { "Committing text: len=${textToInsert.length}" }
-                val accepted = inputConnection.commitText(textToInsert, 1)
+                val comma = if (allowPolishComma && isSwipeAutoInsert && automaticSpacing &&
+                    config.auto_space_before_suggestion && addedTrailingSpace && !hasSpaceAfter &&
+                    preCommitCursorPos >= 0 && PolishContextEngine.canPunctuate(capitalizedWord)) {
+                    PolishComma.insert(inputConnection, capitalizedWord, textToInsert, config.polish_context_level)
+                } else null
+                val accepted = comma?.accepted ?: inputConnection.commitText(textToInsert, 1)
+                if (comma != null && !accepted) return null
                 if (accepted && isSwipeAutoInsert) processedWord = capitalizedWord
                 keyeventhandler.noteEditorTextMutation(inputConnection)
+                comma?.undo?.let { keyeventhandler.rememberPolishComma(it) }
 
                 if (isSwipeAutoInsert && accepted && automaticSpacing && config.auto_space_after_suggestion) {
                     keyeventhandler.expectNextWordBoundary(inputConnection, capitalizedWord)
                 }
                 if (addedTrailingSpace) {
                     contextTracker.markAutoSpacePending(
-                        if (preCommitCursorPos >= 0) preCommitCursorPos + textToInsert.length else -1
+                        if (preCommitCursorPos >= 0) preCommitCursorPos + textToInsert.length + (comma?.delta ?: 0) else -1
                     )
                     // #151 TSR: some composing-less editors (URL bars, GPTAssist-class
                     // fields) drop the trailing space of this commit app-side. Arm the
@@ -2242,7 +2268,7 @@ class SuggestionHandler(
                     // is the dropped-space signature, and the next alphanumeric
                     // keystroke then owes a leading space (KeyEventHandler.sendText).
                     contextTracker.markTrailingSpaceWatch(
-                        if (preCommitCursorPos >= 0) preCommitCursorPos + textToInsert.length else -1,
+                        if (preCommitCursorPos >= 0) preCommitCursorPos + textToInsert.length + (comma?.delta ?: 0) else -1,
                         textToInsert.dropLast(1)
                     )
                 } else {

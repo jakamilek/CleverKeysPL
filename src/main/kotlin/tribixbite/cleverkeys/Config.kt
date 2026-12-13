@@ -773,6 +773,9 @@ class Config private constructor(
     // CTC engine knob (read by CtcEngineAdapter per decode).
     @JvmField var ctc_beam_width = Defaults.CTC_BEAM_WIDTH
     @JvmField var polish_case_ranking = false
+    @JvmField var polish_context_level = 2
+    @JvmField var polish_context_caps = true
+    @JvmField var polish_auto_comma = false
     @JvmField var swipe_context_rescoring = Defaults.SWIPE_CONTEXT_RESCORING
     @JvmField var termux_mode_enabled = false
     @JvmField var auto_space_after_suggestion = true  // Add trailing space after selecting suggestion
@@ -1104,6 +1107,9 @@ class Config private constructor(
         ctc_beam_width = safeGetInt(_prefs, "ctc_beam_width", Defaults.CTC_BEAM_WIDTH)
             .coerceIn(10, 300)  // clamp mirrors onnx_xnnpack_threads' defensive pattern
         polish_case_ranking = safeGetBoolean(_prefs, "polish_case_ranking", false)
+        polish_context_level = safeGetInt(_prefs, "polish_context_level", 2).coerceIn(0, 3)
+        polish_context_caps = safeGetBoolean(_prefs, "polish_context_caps", true)
+        polish_auto_comma = safeGetBoolean(_prefs, "polish_auto_comma", false)
         swipe_context_rescoring = _prefs.getBoolean(
             "swipe_context_rescoring", Defaults.SWIPE_CONTEXT_RESCORING
         )

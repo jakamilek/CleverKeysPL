@@ -275,6 +275,40 @@ internal fun SettingsActivity.SwipeTypingSection() {
                     )
 
                     if (swipeEngineMode == "polish_hybrid") {
+                        val pl = activity.resources.configuration.locales[0].language == "pl"
+                        SettingsDropdown(
+                            title = if (pl) "Polski · kontekst gestu" else "Polish swipe context",
+                            description = if (pl) "Wybór pisowni po poprzednich słowach. Działa lokalnie bez HerBERT."
+                                else "Choose spellings from preceding words. Runs locally with HerBERT off.",
+                            options = if (pl) listOf("Tylko ze/że", "Ostrożny", "Zrównoważony", "Rozszerzony")
+                                else listOf("Only ze/że", "Cautious", "Balanced", "Extended"),
+                            selectedIndex = polishContextLevel,
+                            onSelectionChange = {
+                                polishContextLevel = it
+                                saveSetting("polish_context_level", it)
+                            }
+                        )
+                        SettingsSwitch(
+                            title = if (pl) "Nazwy własne · próba" else "Polish proper names · trial",
+                            description = if (pl) "Miasto Łódź, drewniana łódź" else "City Łódź vs boat łódź",
+                            checked = polishContextCaps,
+                            onCheckedChange = {
+                                polishContextCaps = it
+                                saveSetting("polish_context_caps", it)
+                            },
+                            highlightId = "polish_context_caps"
+                        )
+                        SettingsSwitch(
+                            title = if (pl) "Automatyczne przecinki" else "Polish automatic commas",
+                            description = if (pl) "Np. „Wiem, że”. Backspace cofa przecinek. Wymaga automatycznych spacji."
+                                else "E.g. „Wiem, że”. Backspace undoes the comma. Requires automatic spaces.",
+                            checked = polishAutoComma,
+                            onCheckedChange = {
+                                polishAutoComma = it
+                                saveSetting("polish_auto_comma", it)
+                            },
+                            highlightId = "polish_auto_comma"
+                        )
                         SettingsSwitch(
                             title = stringResource(R.string.polish_case_ranking_title),
                             description = stringResource(R.string.polish_case_ranking_desc),

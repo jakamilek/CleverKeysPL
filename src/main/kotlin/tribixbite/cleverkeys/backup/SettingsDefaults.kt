@@ -272,6 +272,9 @@ internal val SETTINGS_DEFAULTS: Map<String, PrefValue> = mapOf(
     // Full CTC Settings (CtcSettingsActivity) — G5 ctc engine knob.
     "ctc_beam_width" to PrefValue.IntV(Defaults.CTC_BEAM_WIDTH),
     "polish_case_ranking" to PrefValue.Bool(false),
+    "polish_context_level" to PrefValue.IntV(2),
+    "polish_context_caps" to PrefValue.Bool(true),
+    "polish_auto_comma" to PrefValue.Bool(false),
     "swipe_context_rescoring" to PrefValue.Bool(Defaults.SWIPE_CONTEXT_RESCORING),
     "swipe_debug_detailed_logging" to PrefValue.Bool(Defaults.SWIPE_DEBUG_DETAILED_LOGGING),
     "swipe_show_debug_scores" to PrefValue.Bool(Defaults.SWIPE_SHOW_DEBUG_SCORES),

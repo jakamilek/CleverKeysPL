@@ -106,6 +106,7 @@ class KeyEventHandler(
 
     /** Editing just started. */
     fun started(info: EditorInfo) {
+        pendingPolishComma = null
         hostLabel = null
         dictionaryBoundary = null
         if (backspaceHold != null) traceBackspace("session reset: input started")
@@ -123,6 +124,9 @@ class KeyEventHandler(
         oldSelStart: Int, newSelStart: Int,
         oldSelEnd: Int = oldSelStart, newSelEnd: Int = newSelStart
     ) {
+        pendingPolishComma?.let {
+            if (newSelStart != newSelEnd || newSelStart != it.position) pendingPolishComma = null
+        }
         if (newSelStart != newSelEnd || newSelStart < oldSelStart) hostLabel = null
         dictionaryBoundary?.let {
             if (newSelStart != newSelEnd || (newSelStart != it.position &&
@@ -138,6 +142,7 @@ class KeyEventHandler(
     }
 
     fun invalidateWordCaseEdit() {
+        pendingPolishComma = null
         hostLabel = null
         dictionaryBoundary = null
         cursorWordCapitalization.reset()
@@ -345,7 +350,27 @@ class KeyEventHandler(
     /** A commit's cursor callback is not a user returning to an existing word. */
     fun noteEditorTextMutation(conn: InputConnection?) = noteMutation(conn, mayDelete = false)
 
+    private var pendingPolishComma: PolishComma.Undo? = null
+
+    internal fun rememberPolishComma(mark: PolishComma.Undo) {
+        pendingPolishComma = mark
+    }
+
+    private fun undoPolishComma(): Boolean {
+        val mark = pendingPolishComma ?: return false
+        pendingPolishComma = null
+        val conn = recv.getCurrentInputConnection() ?: return false
+        if (!EditorSpacingPolicy.allowsAutomaticSpacing(recv.getCurrentEditorInfo())) return false
+        if (!runCatching { PolishComma.undo(conn, mark) }.getOrDefault(false)) return false
+        noteEditorTextMutation(conn)
+        recv.clearSwipeUndoState()
+        recv.clearAutocorrectUndoState()
+        recv.setLastSpaceAutoInserted(true)
+        return true
+    }
+
     private fun noteMutation(conn: InputConnection?, mayDelete: Boolean) {
+        pendingPolishComma = null
         hostLabel = null
         dictionaryBoundary = null
         onEditorTextMutation?.invoke()
@@ -514,7 +539,8 @@ class KeyEventHandler(
                         learningHooks?.onEditorWordBoundary(recv.getCurrentInputConnection())
                     }
                     val undo = key.getKeyevent() == KeyEvent.KEYCODE_DEL && !isKeyRepeat &&
-                        (if (learningHooks?.canUndoTypedAutocorrect(
+                        (if (undoPolishComma()) true
+                        else if (learningHooks?.canUndoTypedAutocorrect(
                             recv.getCurrentInputConnection(), recv.getCurrentEditorInfo()
                         ) == true) handleBackspaceUndoAutocorrect(requireExplicitMode = false)
                         else if (EditorSpacingPolicy.allowsAutomaticSpacing(recv.getCurrentEditorInfo(), allowSearch = true))

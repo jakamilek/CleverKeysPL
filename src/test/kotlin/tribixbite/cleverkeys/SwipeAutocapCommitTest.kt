@@ -447,6 +447,87 @@ class SwipeAutocapCommitTest {
         return h
     }
 
+    @Test fun polishCuePairsAndControls() {
+        val examples = listOf(
+            Triple("Wiem, ", "ze", "że"), Triple("Wracam ", "że", "ze"),
+            Triple("Widzę ", "ja", "ją"), Triple("To jestem ", "ją", "ja"),
+            Triple("Oni ", "SA", "są"), Triple("On ", "mą", "ma"),
+            Triple("Ja ", "chce", "chcę"), Triple("Ona ", "chcę", "chce"),
+            Triple("Chciałbym ", "zęby", "żeby"), Triple("Myję ", "żeby", "zęby"),
+            Triple("Wesołych ", "świat", "świąt"), Triple("Cały ", "świąt", "świat"),
+            Triple("Smaczne ", "paczki", "pączki"), Triple("Wysłane ", "pączki", "paczki"),
+            Triple("Tą ", "droga", "drogą"), Triple("Ta ", "drogą", "droga"),
+            Triple("Z ", "nowa", "nową"), Triple("Przed ", "nasza", "naszą"),
+            Triple("Miasto ", "łódź", "Łódź"), Triple("Mała ", "Łódź", "łódź"),
+            Triple("Prosty ", "kat", "kąt"), Triple("Wysoki ", "sad", "sąd")
+        )
+        for ((prefix, raw, expected) in examples) {
+            assertWithMessage(prefix + raw).that(PolishContextEngine.relevant(raw, 2, true, false)).isTrue()
+            assertWithMessage(prefix + raw).that(PolishContextEngine.choose(prefix, raw, 2, true)).isEqualTo(expected)
+            assertWithMessage("same gesture").that(SwipeSurfaceVariants.foldPolish(raw))
+                .isEqualTo(SwipeSurfaceVariants.foldPolish(expected))
+        }
+        for (prefix in listOf("Widzę\n", "Widzę. ", "Widzę, ", "Widzę", "W telewizji ")) {
+            assertWithMessage(prefix).that(PolishContextEngine.choose(prefix, "ja", 2, true)).isNull()
+        }
+        assertWithMessage("caps off").that(PolishContextEngine.choose("Miasto ", "łódź", 2, false)).isNull()
+        assertWithMessage("level zero").that(PolishContextEngine.choose("Widzę ", "ja", 0, true)).isNull()
+        assertWithMessage("extended only").that(PolishContextEngine.choose("Idę ", "ta", 2, true)).isNull()
+        assertWithMessage("extended").that(PolishContextEngine.choose("Idę ", "ta", 3, true)).isEqualTo("tą")
+    }
+
+    @Test fun polishContextCommitsOnceAndSkipsPrivateFields() {
+        config.polish_context_level = 2
+        zeSwipe("Widzę ", listOf("ja", "ją"))
+        verify(exactly = 1) { ic.commitText("ją ", 1) }
+        assertWithMessage("manual fallback").that(barWords.take(2)).containsExactly("ją", "ja").inOrder()
+        zeSwipe("Widzę ", listOf("ja", "ją"), allowed = false)
+        verify(exactly = 1) { ic.commitText("ja ", 1) }
+    }
+
+    @Test fun polishCommaPositiveAndNegativeBoundaries() {
+        val cases = listOf("Myślę " to "że", "Mam nadzieję " to "że", "Okazuje się " to "że",
+            "Nie wiem " to "czy", "Chciałbym " to "żeby", "Powiedz " to "kiedy")
+        for ((prefix, word) in cases) {
+            assertWithMessage(prefix + word).that(PolishContextEngine.comma(prefix, word, 2)).isTrue()
+        }
+        for (prefix in listOf("Mimo ", "Chyba ", "Pomimo ", "Dlatego ", "Wiem, ", "Wiem  ", "Wiem\n", "abc@wiem ")) {
+            assertWithMessage(prefix).that(PolishContextEngine.comma(prefix, "że", 2)).isFalse()
+        }
+    }
+
+    @Test fun polishCommaReplacesOnlySpaceAndUndoChecksCursor() {
+        val req = objenesis.newInstance(ExtractedTextRequest::class.java)
+        val snapshot = objenesis.newInstance(ExtractedText::class.java)
+        var text = "Wiem "
+        var start = text.length
+        var end = start
+        every { ic.getExtractedText(any(), any()) } answers {
+            snapshot.apply { selectionStart = start; selectionEnd = end; startOffset = 0 }
+        }
+        every { ic.getTextBeforeCursor(any(), any()) } answers { text.take(start).takeLast(firstArg<Int>()) }
+        every { ic.getTextAfterCursor(any(), any()) } answers { text.drop(end) }
+        every { ic.setSelection(any(), any()) } answers { start = firstArg(); end = secondArg(); true }
+        every { ic.getSelectedText(any()) } answers { text.substring(start, end) }
+        every { ic.commitText(any(), any()) } answers {
+            val value = firstArg<CharSequence>().toString()
+            text = text.replaceRange(start, end, value)
+            start += value.length
+            end = start
+            true
+        }
+        val mark = PolishComma.insert(ic, "że", "że ", 2, req)!!.undo!!
+        assertWithMessage("insert once").that(text).isEqualTo("Wiem, że ")
+        start--
+        end--
+        assertWithMessage("cursor moved").that(PolishComma.undo(ic, mark, req)).isFalse()
+        start++
+        end++
+        assertWithMessage("undo").that(PolishComma.undo(ic, mark, req)).isTrue()
+        assertWithMessage("word retained").that(text).isEqualTo("Wiem że ")
+        assertWithMessage("stale mark").that(PolishComma.undo(ic, mark, req)).isFalse()
+    }
+
     @Test fun commaPromotesZeBeforeCommitAndKeepsScores() {
         config.swipe_final_autocorrect_enabled = true
         every { predictor.autoCorrect("że") } returns "ze"
