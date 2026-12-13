@@ -1491,7 +1491,7 @@ class SuggestionHandler(
                         it.setDecodeLatencyMs(System.currentTimeMillis() - it.timestampUtc)
                     }
 
-                    val committedWord = commitSelection(
+                    val committedWord = onSuggestionSelected(
                         topPrediction, ic, editorInfo, resources, isManualSelection = false,
                         allowPolishComma = canUsePolish && config.polish_auto_comma
                     )
@@ -1819,12 +1819,8 @@ class SuggestionHandler(
         ic: InputConnection?,
         editorInfo: EditorInfo?,
         resources: Resources,
-        isManualSelection: Boolean = false
-    ): String? = commitSelection(word, ic, editorInfo, resources, isManualSelection, false)
-
-    private fun commitSelection(
-        word: String?, ic: InputConnection?, editorInfo: EditorInfo?, resources: Resources,
-        isManualSelection: Boolean, allowPolishComma: Boolean
+        isManualSelection: Boolean = false,
+        allowPolishComma: Boolean = false
     ): String? {
         // Null/empty check
         if (word.isNullOrBlank()) return null
