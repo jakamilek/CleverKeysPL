@@ -1,0 +1,12 @@
+<resources>
+    <string name="pl_ctx_title">Contextul glisării în polonă</string>
+    <string name="pl_ctx_desc">Ortografie după cuvintele anterioare fără HerBERT</string>
+    <string name="pl_ctx_base">Doar ze/że</string>
+    <string name="pl_ctx_cautious">Prudent</string>
+    <string name="pl_ctx_balanced">Echilibrat</string>
+    <string name="pl_ctx_extended">Extins</string>
+    <string name="pl_ctx_caps">Nume proprii poloneze</string>
+    <string name="pl_ctx_comma">Virgule automate</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Necesită spații automate. Backspace anulează virgula.</string>
+    <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
+</resources>

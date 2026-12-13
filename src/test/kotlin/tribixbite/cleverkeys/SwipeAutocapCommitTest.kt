@@ -447,6 +447,56 @@ class SwipeAutocapCommitTest {
         return h
     }
 
+    @Test fun polishModifierNarrowsVerifiedNounGroups() {
+        val data = java.io.File("src/main/assets/pl_cases/cases.bin").readBytes()
+        // Construct a small equivalent ordinal store for deterministic protocol tests.
+        val entries = listOf("dom" to 257, "domu" to 290, "do" to 2, "praca" to 513,
+            "pracą" to 528, "przed" to 24, "szkoła" to 769, "szkołą" to 784, "z" to 18)
+            .sortedBy { it.first }
+        val base = object : tribixbite.cleverkeys.swipe.geometric.GeometricDictionary {
+            override val language = "pl"
+            override val version = 1L
+            override val size = 205550
+            override fun word(i: Int) = entries[i].first
+        }
+        val cls = tribixbite.cleverkeys.swipe.geometric.PolishCaseIndex::class.java
+        assertWithMessage("verified asset").that(tribixbite.cleverkeys.swipe.geometric.PolishCaseIndex.load(base, data)).isNotNull()
+        val rows = ByteArray(entries.size * 6)
+        entries.forEachIndexed { i, e ->
+            rows[6*i] = i.toByte()
+            rows[6*i+3] = (e.second ushr 8).toByte()
+            rows[6*i+5] = e.second.toByte()
+        }
+        val fixture = cls.getDeclaredConstructor(tribixbite.cleverkeys.swipe.geometric.GeometricDictionary::class.java,
+            ByteArray::class.java).apply { isAccessible = true }.newInstance(base, rows)
+        for ((prefix, raw, target) in listOf(Triple("z dobrą ", "praca", "pracą"),
+            Triple("przed nową ", "szkoła", "szkołą"), Triple("do nowego ", "dom", "domu"))) {
+            assertWithMessage(prefix).that(fixture.pickAtCursor(prefix, listOf(raw, target), listOf(100, 80))).isEqualTo(1)
+            assertWithMessage("low score").that(fixture.pickAtCursor(prefix, listOf(raw, target), listOf(100, 20))).isEqualTo(0)
+        }
+        assertWithMessage("no bridge across punctuation").that(fixture.pickAtCursor(
+            "przed, nową ", listOf("szkoła", "szkołą"), listOf(100, 80))).isEqualTo(0)
+    }
+
+    @Test fun polishRuleLatencySample() {
+        val probes = listOf("Wiem, " to "ze", "Wesołych " to "świat", "Myję " to "żeby",
+            "Nie wiem " to "czy", "Z " to "dobra", "Widzę " to "ja", "Na " to "drodze")
+        var hits = 0
+        val samples = LongArray(10000)
+        repeat(12000) { i ->
+            val (prefix, word) = probes[i % probes.size]
+            val t = System.nanoTime()
+            if (PolishContextEngine.relevant(word, 2, true, true)) {
+                val picked = PolishContextEngine.choose(prefix, word, 2, true) ?: word
+                if (picked != word || PolishContextEngine.comma(prefix, picked, 2)) hits++
+            }
+            if (i >= 2000) samples[i-2000] = System.nanoTime() - t
+        }
+        samples.sort()
+        println("PL_RULES_WARM_NS median=" + samples[5000] + " p95=" + samples[9500])
+        assertWithMessage("exercise decisions").that(hits).isGreaterThan(0)
+    }
+
     @Test fun polishCuePairsAndControls() {
         val examples = listOf(
             Triple("Wiem, ", "ze", "że"), Triple("Wracam ", "że", "ze"),

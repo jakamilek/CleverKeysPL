@@ -1,0 +1,12 @@
+<resources>
+    <string name="pl_ctx_title">Contexto al deslizar en polaco</string>
+    <string name="pl_ctx_desc">Ortografía según las palabras anteriores sin HerBERT</string>
+    <string name="pl_ctx_base">Solo ze/że</string>
+    <string name="pl_ctx_cautious">Prudente</string>
+    <string name="pl_ctx_balanced">Equilibrado</string>
+    <string name="pl_ctx_extended">Ampliado</string>
+    <string name="pl_ctx_caps">Nombres propios polacos</string>
+    <string name="pl_ctx_comma">Comas automáticas</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Requiere espacios automáticos. Retroceso deshace la coma.</string>
+    <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
+</resources>

@@ -1,0 +1,12 @@
+<resources>
+    <string name="pl_ctx_title">Poolse veegcontext</string>
+    <string name="pl_ctx_desc">Spelling op basis van eerdere woorden zonder HerBERT</string>
+    <string name="pl_ctx_base">Alleen ze/że</string>
+    <string name="pl_ctx_cautious">Voorzichtig</string>
+    <string name="pl_ctx_balanced">Evenwichtig</string>
+    <string name="pl_ctx_extended">Uitgebreid</string>
+    <string name="pl_ctx_caps">Poolse eigennamen</string>
+    <string name="pl_ctx_comma">Automatische komma’s</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Vereist automatische spaties. Backspace verwijdert de komma.</string>
+    <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
+</resources>

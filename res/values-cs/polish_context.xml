@@ -1,0 +1,12 @@
+<resources>
+    <string name="pl_ctx_title">Polský kontext gest</string>
+    <string name="pl_ctx_desc">Pravopis podle předchozích slov bez HerBERT</string>
+    <string name="pl_ctx_base">Pouze ze/że</string>
+    <string name="pl_ctx_cautious">Opatrný</string>
+    <string name="pl_ctx_balanced">Vyvážený</string>
+    <string name="pl_ctx_extended">Rozšířený</string>
+    <string name="pl_ctx_caps">Polská vlastní jména</string>
+    <string name="pl_ctx_comma">Automatické čárky</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Vyžaduje automatické mezery. Backspace vrátí čárku zpět.</string>
+    <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
+</resources>

@@ -1,0 +1,12 @@
+<resources>
+    <string name="pl_ctx_title">Lengyel gesztusbevitel</string>
+    <string name="pl_ctx_desc">Helyesírás az előző szavak alapján HerBERT nélkül</string>
+    <string name="pl_ctx_base">Csak ze/że</string>
+    <string name="pl_ctx_cautious">Óvatos</string>
+    <string name="pl_ctx_balanced">Kiegyensúlyozott</string>
+    <string name="pl_ctx_extended">Bővített</string>
+    <string name="pl_ctx_caps">Lengyel tulajdonnevek</string>
+    <string name="pl_ctx_comma">Automatikus vesszők</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Automatikus szóköz kell hozzá. A Backspace visszavonja a vesszőt.</string>
+    <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
+</resources>

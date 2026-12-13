@@ -1,0 +1,12 @@
+<resources>
+    <string name="pl_ctx_title">Контекст жестов для польского языка</string>
+    <string name="pl_ctx_desc">Выбор написания по предыдущим словам без HerBERT</string>
+    <string name="pl_ctx_base">Только ze/że</string>
+    <string name="pl_ctx_cautious">Осторожный</string>
+    <string name="pl_ctx_balanced">Сбалансированный</string>
+    <string name="pl_ctx_extended">Расширенный</string>
+    <string name="pl_ctx_caps">Польские имена собственные</string>
+    <string name="pl_ctx_comma">Автоматические запятые</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Требуются автоматические пробелы. Backspace отменяет запятую.</string>
+    <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
+</resources>

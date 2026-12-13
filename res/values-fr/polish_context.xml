@@ -1,0 +1,12 @@
+<resources>
+    <string name="pl_ctx_title">Contexte du balayage en polonais</string>
+    <string name="pl_ctx_desc">Orthographe selon les mots précédents sans HerBERT</string>
+    <string name="pl_ctx_base">ze/że seulement</string>
+    <string name="pl_ctx_cautious">Prudent</string>
+    <string name="pl_ctx_balanced">Équilibré</string>
+    <string name="pl_ctx_extended">Étendu</string>
+    <string name="pl_ctx_caps">Noms propres polonais</string>
+    <string name="pl_ctx_comma">Virgules automatiques</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Nécessite les espaces automatiques. Retour arrière retire la virgule.</string>
+    <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
+</resources>

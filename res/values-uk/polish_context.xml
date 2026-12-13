@@ -1,0 +1,12 @@
+<resources>
+    <string name="pl_ctx_title">Контекст жестів польською</string>
+    <string name="pl_ctx_desc">Вибір написання за попередніми словами без HerBERT</string>
+    <string name="pl_ctx_base">Лише ze/że</string>
+    <string name="pl_ctx_cautious">Обережний</string>
+    <string name="pl_ctx_balanced">Збалансований</string>
+    <string name="pl_ctx_extended">Розширений</string>
+    <string name="pl_ctx_caps">Польські власні назви</string>
+    <string name="pl_ctx_comma">Автоматичні коми</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Потрібні автоматичні пробіли. Backspace скасовує кому.</string>
+    <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
+</resources>

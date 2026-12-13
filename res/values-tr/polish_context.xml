@@ -1,0 +1,12 @@
+<resources>
+    <string name="pl_ctx_title">Lehçe kaydırma bağlamı</string>
+    <string name="pl_ctx_desc">HerBERT olmadan önceki sözcüklere göre yazım</string>
+    <string name="pl_ctx_base">Yalnızca ze/że</string>
+    <string name="pl_ctx_cautious">Temkinli</string>
+    <string name="pl_ctx_balanced">Dengeli</string>
+    <string name="pl_ctx_extended">Genişletilmiş</string>
+    <string name="pl_ctx_caps">Lehçe özel adlar</string>
+    <string name="pl_ctx_comma">Otomatik virgüller</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Otomatik boşluk gerektirir. Geri silme tuşu virgülü geri alır.</string>
+    <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
+</resources>

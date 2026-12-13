@@ -275,13 +275,12 @@ internal fun SettingsActivity.SwipeTypingSection() {
                     )
 
                     if (swipeEngineMode == "polish_hybrid") {
-                        val pl = activity.resources.configuration.locales[0].language == "pl"
                         SettingsDropdown(
-                            title = if (pl) "Polski · kontekst gestu" else "Polish swipe context",
-                            description = if (pl) "Wybór pisowni po poprzednich słowach. Działa lokalnie bez HerBERT."
-                                else "Choose spellings from preceding words. Runs locally with HerBERT off.",
-                            options = if (pl) listOf("Tylko ze/że", "Ostrożny", "Zrównoważony", "Rozszerzony")
-                                else listOf("Only ze/że", "Cautious", "Balanced", "Extended"),
+                            title = stringResource(R.string.pl_ctx_title),
+                            description = stringResource(R.string.pl_ctx_desc),
+                            options = listOf(stringResource(R.string.pl_ctx_base),
+                                stringResource(R.string.pl_ctx_cautious), stringResource(R.string.pl_ctx_balanced),
+                                stringResource(R.string.pl_ctx_extended)),
                             selectedIndex = polishContextLevel,
                             onSelectionChange = {
                                 polishContextLevel = it
@@ -289,8 +288,8 @@ internal fun SettingsActivity.SwipeTypingSection() {
                             }
                         )
                         SettingsSwitch(
-                            title = if (pl) "Nazwy własne · próba" else "Polish proper names · trial",
-                            description = if (pl) "Miasto Łódź, drewniana łódź" else "City Łódź vs boat łódź",
+                            title = stringResource(R.string.pl_ctx_caps),
+                            description = stringResource(R.string.pl_ctx_caps_desc),
                             checked = polishContextCaps,
                             onCheckedChange = {
                                 polishContextCaps = it
@@ -299,9 +298,8 @@ internal fun SettingsActivity.SwipeTypingSection() {
                             highlightId = "polish_context_caps"
                         )
                         SettingsSwitch(
-                            title = if (pl) "Automatyczne przecinki" else "Polish automatic commas",
-                            description = if (pl) "Np. „Wiem, że”. Backspace cofa przecinek. Wymaga automatycznych spacji."
-                                else "E.g. „Wiem, że”. Backspace undoes the comma. Requires automatic spaces.",
+                            title = stringResource(R.string.pl_ctx_comma),
+                            description = stringResource(R.string.pl_ctx_comma_desc),
                             checked = polishAutoComma,
                             onCheckedChange = {
                                 polishAutoComma = it
