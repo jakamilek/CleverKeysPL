@@ -566,7 +566,14 @@ class Keyboard2View @JvmOverloads constructor(
         return KeyModifier.modify(k, mods)
     }
 
+    internal fun digitStripFeedback() = vibrate()
+
+    override fun onTopRowDigit() {
+        _keyboard2?.showDigitStrip()
+    }
+
     override fun onPointerDown(k: KeyValue?, isSwipe: Boolean) {
+        _keyboard2?.hideDigitStrip()
         updateFlags()
         _config.handler?.key_down(k, isSwipe)
         invalidate()
@@ -1343,6 +1350,7 @@ class Keyboard2View @JvmOverloads constructor(
                 _pointers.onTouchUp(event.getPointerId(i), x, y, endKey)
             }
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                _keyboard2?.hideDigitStrip()
                 _keyboard2?.flushPendingHerbertSwipe()
                 val p = event.actionIndex
                 val tx = event.getX(p)

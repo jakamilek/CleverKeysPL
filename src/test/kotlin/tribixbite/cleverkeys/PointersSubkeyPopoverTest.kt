@@ -169,6 +169,7 @@ class PointersSubkeyPopoverTest {
         moveTo(501f, 300f)
         release()
         assertTrue(typed("3"))
+        assertEquals(0, handler.digitRequests)
         handler.favorite = SwipeDirection.N
         hold(key = keyE.copy(holdLetterVariants = true))
         assertEquals(SwipeDirection.N, handler.shown!!.active)
@@ -186,6 +187,24 @@ class PointersSubkeyPopoverTest {
         assertEquals(SwipeDirection.NE, handler.shown!!.active)
         release()
         assertTrue(typed("3"))
+        assertEquals(1, handler.digitRequests)
+        assertEquals(1, handler.ups.size)
+    }
+
+    @Test fun topRowCancelledHoldDoesNotShowDigits() {
+        hold(key = keyE.copy(holdLetterVariants = true, preferDigitOnHold = true))
+        moveTo(400f, 450f)
+        release()
+        assertTrue(handler.ups.isEmpty())
+        assertEquals(0, handler.digitRequests)
+    }
+
+    @Test fun topRowLetterWithoutDigitsKeepsSuggestions() {
+        val letters = keyE.withKeyValue(SwipeDirection.NE.subLabelIndex, KeyValue.makeCharKey('ę'))
+        hold(key = letters.copy(holdLetterVariants = true, preferDigitOnHold = true))
+        release()
+        assertEquals(1, handler.ups.size)
+        assertEquals(0, handler.digitRequests)
     }
 
     @Test fun numericKeyShowsItsTwoActionsInOneRow() {
@@ -382,6 +401,8 @@ class PointersSubkeyPopoverTest {
         var shown: SubkeyPopoverState? = null
         var dismissed = false
         var favorite: SwipeDirection? = null
+        var digitRequests = 0
+        override fun onTopRowDigit() { digitRequests++ }
         override fun subkeyUseCount(key: KeyValue, slot: PopoverSlot): Int =
             if (slot.direction == favorite) 1 else 0
 

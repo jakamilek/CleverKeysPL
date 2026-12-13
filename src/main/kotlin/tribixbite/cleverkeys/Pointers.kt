@@ -1775,6 +1775,10 @@ class Pointers(
                 _handler.onSubkeyAssignRequested(assignRequest(keyCode, slot, SubkeyAssignRequest.Mode.ASSIGN))
             }
         }
+        // Only a committed top-row hold, never a tap, cancellation or numeric layout.
+        if (ptr.key.preferDigitOnHold && slot != null && SubkeyPopoverSlots.emitsDigit(slot)) {
+            _handler.onTopRowDigit()
+        }
         _handler.onPointerFlagsChanged(null)
     }
 
@@ -2290,6 +2294,7 @@ class Pointers(
         /** A popover opened; draw [state] until [onSubkeyPopoverDismiss]. */
         fun onSubkeyPopoverShow(state: SubkeyPopoverState) {}
         fun subkeyUseCount(key: KeyValue, slot: PopoverSlot): Int = 0
+        fun onTopRowDigit() {}
         fun recordSubkeyUse(key: KeyValue, slot: PopoverSlot) {}
 
         /** The popover's selection changed; redraw. */

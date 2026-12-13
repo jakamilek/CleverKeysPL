@@ -493,6 +493,7 @@ class CleverKeysService : InputMethodService(),
     }
 
     override fun onDestroy() {
+        hideDigitStrip()
         _clipboardSuggestions?.stop()
         _clipboardSuggestions = null
         super.onDestroy()
@@ -646,6 +647,7 @@ class CleverKeysService : InputMethodService(),
     }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        hideDigitStrip()
         _clipboardSuggestions?.stop()
         if (::_suggestionHandler.isInitialized) {
             _suggestionHandler.dismissStartupWords()
@@ -778,6 +780,7 @@ class CleverKeysService : InputMethodService(),
     }
 
     override fun setInputView(v: View) {
+        hideDigitStrip()
         // While minimized the requested view is remembered as the one to expand back to, and
         // the minimized view stays (gh #175).
         val shown = _minimizer.resolve(v)
@@ -852,6 +855,74 @@ class CleverKeysService : InputMethodService(),
         refresh_config()
     }
 
+    // Keep the live suggestion view measured and updating underneath the strip.
+    private var digitStrip: LinearLayout? = null
+
+    internal fun hideDigitStrip() {
+        val strip = digitStrip ?: return
+        digitStrip = null
+        (strip.parent as? ViewGroup)?.removeView(strip)
+        _scrollView?.visibility = View.VISIBLE
+    }
+
+    internal fun showDigitStrip() {
+        val top = _topPane ?: return
+        val scroll = _scrollView ?: return
+        val editor = currentInputEditorInfo ?: return
+        if (digitStrip != null || scroll.parent !== top || !scroll.isShown || top.height <= 0 ||
+            currentInputConnection == null || SuggestionBar.isPasswordField(editor)) return
+
+        val theme = _keyboardView.getTheme()
+        val strip = LinearLayout(scroll.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            isClickable = true
+        }
+        for (digit in "1234567890") {
+            val button = android.widget.TextView(strip.context).apply {
+                text = digit.toString()
+                gravity = android.view.Gravity.CENTER
+                setTextColor(theme.suggestionTextColor.takeIf { it != 0 } ?: theme.labelColor)
+                textSize = 19f
+                includeFontPadding = false
+                setSingleLine(true)
+                setBackgroundResource(android.R.drawable.list_selector_background)
+                setPadding(0, 0, 0, 0)
+                setOnClickListener {
+                    if (digitStrip === strip && strip.isShown && scroll.parent === top) {
+                        val key = KeyValue.makeCharKey(digit)
+                        _keyeventhandler.key_down(key, false)
+                        _keyeventhandler.key_up(key, Pointers.Modifiers.EMPTY, false)
+                        _keyboardView.digitStripFeedback()
+                    }
+                }
+            }
+            strip.addView(button, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        }
+        digitStrip = strip
+        scroll.visibility = View.INVISIBLE
+        top.addView(strip, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+    }
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onViewClicked(focusChanged: Boolean) {
+        hideDigitStrip()
+        super.onViewClicked(focusChanged)
+    }
+
+    @android.annotation.TargetApi(34)
+    override fun onUpdateEditorToolType(toolType: Int) {
+        hideDigitStrip()
+        super.onUpdateEditorToolType(toolType)
+    }
+
+    override fun onWindowHidden() {
+        hideDigitStrip()
+        super.onWindowHidden()
+    }
+
     override fun onUpdateSelection(
         oldSelStart: Int,
         oldSelEnd: Int,
@@ -860,6 +931,7 @@ class CleverKeysService : InputMethodService(),
         candidatesStart: Int,
         candidatesEnd: Int
     ) {
+        if (newSelStart != newSelEnd) hideDigitStrip()
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (oldSelStart >= 0 && oldSelEnd >= 0 &&
             (oldSelStart != newSelStart || oldSelEnd != newSelEnd)) {
@@ -892,6 +964,7 @@ class CleverKeysService : InputMethodService(),
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        hideDigitStrip()
         if (::_suggestionHandler.isInitialized) _suggestionHandler.dismissStartupWords()
         _clipboardSuggestions?.stop()
         _clipboardSuggestions = null
