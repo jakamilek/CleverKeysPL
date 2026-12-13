@@ -47,6 +47,7 @@ def infer():
     text=''.join(line[9:]+'\n' for line in Path('train.conllu').read_text().splitlines()
                  if line.startswith('# text = '))
     rows=queries(text)
+    assert hashlib.sha256(repr(rows).encode()).hexdigest()=='0f44960c27f61e59d1bbe80b5f0baf1d9db359faa2634f0bedd8d5fbbffe9146'
     tok=AutoTokenizer.from_pretrained(MODEL,revision=REV,trust_remote_code=False)
     model=AutoModelForMaskedLM.from_pretrained(MODEL,revision=REV,trust_remote_code=False).eval()
     assert model.config._commit_hash==REV
