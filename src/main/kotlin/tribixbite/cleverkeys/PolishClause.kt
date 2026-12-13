@@ -17,12 +17,17 @@ internal object PolishClause {
     private val questions = buildSet<String> {
         addAll("czy kiedy gdzie jak dlaczego skąd dokąd którędy odkąd".split(' '))
         addAll("kto kogo komu kim co czego czemu czym ile ilu iloma".split(' '))
-        for (ending in "a e ą ego emu ej ym ych ymi".split(' ')) {
+        for (ending in "a e ą ego emu ej".split(' ')) {
             add("któr" + ending)
             add("czyj" + ending)
         }
-        for (ending in "i a ie ą iego iemu iej im ich imi".split(' ')) add("jak" + ending)
-        addAll(listOf("który", "którzy", "czyj", "czyi", "jacy"))
+        for (ending in "ym ych ymi".split(' ')) add("któr" + ending)
+        for (ending in "a ie ą iego iemu iej".split(' ')) add("jak" + ending)
+        for (ending in "i im ich imi".split(' ')) {
+            add("jak" + ending)
+            add("czy" + ending)
+        }
+        addAll(listOf("który", "którzy", "czyj", "jacy"))
     }
     private val certainty = setOf("pewien", "pewny", "pewna", "pewne", "pewni",
         "przekonany", "przekonana", "przekonane", "przekonani")

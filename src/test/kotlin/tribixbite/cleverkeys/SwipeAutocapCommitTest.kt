@@ -612,7 +612,7 @@ class SwipeAutocapCommitTest {
     @Test fun indirectQuestionsUseInflectionAndGoverningContext() {
         for (prefix in listOf("Nie wiem ", "Zapytała mnie ", "Zastanawiam się ", "Sprawdzę ",
             "Oni nie byli pewni ", "Były zupełnie pewne ", "Nie jestem pewien ", "Będziemy przekonani ")) {
-            for (word in "co kogo komu kim czym czego czemu który którą której których którzy jakiego jacy jakimi czyj czyi czyją czyich ile ilu iloma skąd dokąd którędy".split(' ')) {
+            for (word in "co kogo komu kim czym czego czemu który którą której których którzy jakiego jacy jakimi czyj czyi czyją czyjego czyjej czyim czyich czyimi ile ilu iloma skąd dokąd którędy".split(' ')) {
                 assertWithMessage(prefix + word).that(PolishContextEngine.comma(prefix, word, 2)).isTrue()
                 assertWithMessage(prefix + word).that(PolishContextEngine.comma(prefix, word, 1)).isFalse()
             }
@@ -624,7 +624,7 @@ class SwipeAutocapCommitTest {
             "Nie ma za ", "Nie wiem, ", "Nie wiem\n", "Oni byli. Pewni ", "Z tym ")) {
             assertWithMessage(prefix).that(PolishContextEngine.comma(prefix, "co", 2)).isFalse()
         }
-        for (word in listOf("któryś", "jakikolwiek", "jakość", "ktoś", "coś", "czyjaś", "ileś")) {
+        for (word in listOf("któryś", "jakikolwiek", "jakość", "ktoś", "coś", "czyjaś", "ileś", "czyjym", "czyjych", "czyjymi")) {
             assertWithMessage(word).that(PolishContextEngine.comma("Nie wiem ", word, 3)).isFalse()
         }
         assertWithMessage("correlate").that(PolishContextEngine.comma("Pamiętasz o tym ", "żeby", 2)).isTrue()
