@@ -18,3 +18,7 @@ Mediany po 10 świeżych JVM na wariant, kolejność ABBA × 5, sterta 64–192 
 | Od czytnika przez rozgrzanie geometric do pierwszego wyniku | 881,41 ms | 605,60 ms |
 
 To suma alokacji, bez pomiaru szczytu pamięci telefonu. Poza zakresem są Android, widok klawiatury, sprawdzanie SHA, JNI i OpenSwipe. Brak dowodu usunięcia wszystkich przycięć. Sprawdzić nowy CI i artefakt arm64-v8a po kompilacji. Na Nubii porównać pierwszy gest po zimnym uruchomieniu, szybkie przełączanie edytorów, ponowne otwarcie i odmianę po przyimkach. Pakiet v13 pozostaje zainstalowany.
+
+## Rejestracja testów po CI #234, 13 grudnia 2026
+
+CleverKeysPL, trial/polish-keyboard-controls, HEAD cfad54b28b863105f46ce2c685122143be193ff3. [Pierwsza próba](https://github.com/jakamilek/CleverKeysPL/actions/runs/49084163384/attempts/1) nie pobrała czterech AAR. [Druga próba](https://github.com/jakamilek/CleverKeysPL/actions/runs/49084163384/attempts/2) skompilowała aplikację. Wśród 2941 testów JVM jeden błąd w TestRunnerListDriftTest. Dodano ColdDictionaryTest do pureTestClasses w build.gradle. Lokalna kontrola według wzorców z TestRunnerListDriftTest wykryła 357 klas, w tym 255 pure i 102 mock. Brak pominiętych i nieaktualnych klas oraz części wspólnej list. git diff --check bez błędów. Bez zmian runtime. Sprawdzić nowy CI i artefakt po zakończeniu.

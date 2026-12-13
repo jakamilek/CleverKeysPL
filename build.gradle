@@ -852,6 +852,7 @@ tasks.register('runPureTests', JavaExec) {
     'tribixbite.cleverkeys.ContractionInjectionPolicyTest',
     'tribixbite.cleverkeys.swipe.geometric.GeoPurityDriftTest',
     'tribixbite.cleverkeys.swipe.geometric.CkdtReaderTest',
+    'tribixbite.cleverkeys.swipe.geometric.ColdDictionaryTest',
     'tribixbite.cleverkeys.swipe.geometric.GeoProjectionTest',
     'tribixbite.cleverkeys.swipe.geometric.TemplateGeneratorTest',
     'tribixbite.cleverkeys.swipe.geometric.CandidatePrunerTest',
