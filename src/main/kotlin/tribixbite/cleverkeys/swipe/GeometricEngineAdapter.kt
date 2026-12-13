@@ -29,6 +29,7 @@ import tribixbite.cleverkeys.swipe.geometric.GeometricUserWordMerge
 import tribixbite.cleverkeys.swipe.geometric.LayoutGeometry
 import tribixbite.cleverkeys.swipe.geometric.SwipeKey
 import tribixbite.cleverkeys.swipe.geometric.TracePoint
+import tribixbite.cleverkeys.swipe.geometric.displayOrdinals
 import java.io.File
 import java.lang.ref.WeakReference
 import java.util.Locale
@@ -231,7 +232,7 @@ class GeometricEngineAdapter(
         val cases: PolishCaseIndex?,
         val base: GeometricDictionary,
         val dictionary: GeometricDictionary,
-        val ordinals: HashMap<String, Int>,
+        val ordinals: Lazy<Map<String, Int>>,
         val pairingBaseFrequencies: Map<String, Int>,
         val userPreferences: Map<String, UserJoinerPreference.Preference>,
     )
@@ -318,7 +319,7 @@ class GeometricEngineAdapter(
     private fun applyContractionDisplay(
         result: PredictionResult,
         language: String,
-        ordinals: HashMap<String, Int>,
+        ordinals: Lazy<Map<String, Int>>,
         pairingBaseFrequencies: Map<String, Int>,
         userPreferences: Map<String, UserJoinerPreference.Preference>,
     ): PredictionResult {
@@ -329,7 +330,7 @@ class GeometricEngineAdapter(
             scores = result.scores,
             pairedVariants = { cm.getPairedContractions(it) },
             nonPairedMapping = { cm.getNonPairedMapping(it) },
-            wordOrdinal = { ordinals[it] },
+            wordOrdinal = { ordinals.value[it] },
             pairedVariantFrequency = { base, variant -> cm.getPairedVariantFrequency(base, variant) },
             baseFrequency = { pairingBaseFrequencies[it] },
             userPreferredForm = { userPreferences[it] },
@@ -741,17 +742,7 @@ class GeometricEngineAdapter(
         val merged = if (overlay.version == version) overlay else object : GeometricDictionary by overlay {
             override val version = version
         }
-        // Lowercase word → ordinal rank, for ContractionOverlay's real-word guard. First
-        // occurrence wins (ties can only come from case-variant duplicates).
-        val ordinals = HashMap<String, Int>(merged.size * 2)
-        for (i in 0 until merged.size) {
-            // `containsKey` + set is a first-wins insert (single-threaded build, so no
-            // atomicity is lost). The *default* `Map#putIfAbsent` (API 24) was avoided
-            // while `minSdk` was 21; legal since ARC-113 raised the floor to 24 —
-            // this spelling is retained as-is, behavior-identical.
-            val key = merged.word(i).lowercase(Locale.ROOT)
-            if (!ordinals.containsKey(key)) ordinals[key] = i
-        }
+        val ordinals = displayOrdinals(merged)
         // Promotion parity with CTC — the bundled English dictionary only. An English language
         // pack is a different lexicon, so the JSON's bytes would not describe it; CTC likewise
         // compares only against its EN_JSON source.
@@ -764,7 +755,7 @@ class GeometricEngineAdapter(
         // Decoded words here are canonical dictionary forms, so the surface key is the user
         // word minus its joiners with accents kept ([UserJoinerPreference.joinerFree]).
         val userPreferences = UserJoinerPreference.build(
-            userWords, UserJoinerPreference::joinerFree, { ordinals.containsKey(it) }
+            userWords, UserJoinerPreference::joinerFree, { ordinals.value.containsKey(it) }
         )
         val built = DictMemo(sourceId, cases, base, merged, ordinals, pairingBaseFrequencies, userPreferences)
         dictionaryMemos[lang] = built
