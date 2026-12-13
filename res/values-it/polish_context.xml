@@ -1,0 +1,12 @@
+<resources>
+    <string name="pl_ctx_title">Contesto dello scorrimento in polacco</string>
+    <string name="pl_ctx_desc">Ortografia in base alle parole precedenti senza HerBERT</string>
+    <string name="pl_ctx_base">Solo ze/że</string>
+    <string name="pl_ctx_cautious">Prudente</string>
+    <string name="pl_ctx_balanced">Bilanciato</string>
+    <string name="pl_ctx_extended">Esteso</string>
+    <string name="pl_ctx_caps">Nomi propri polacchi</string>
+    <string name="pl_ctx_comma">Virgole automatiche</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Backspace annulla la virgola.</string>
+    <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
+</resources>

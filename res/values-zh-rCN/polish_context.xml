@@ -1,0 +1,12 @@
+<resources>
+    <string name="pl_ctx_title">波兰语滑行输入上下文</string>
+    <string name="pl_ctx_desc">根据前面的词选择拼写，无需 HerBERT</string>
+    <string name="pl_ctx_base">仅 ze/że</string>
+    <string name="pl_ctx_cautious">谨慎</string>
+    <string name="pl_ctx_balanced">均衡</string>
+    <string name="pl_ctx_extended">扩展</string>
+    <string name="pl_ctx_caps">波兰语专有名词</string>
+    <string name="pl_ctx_comma">自动逗号</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. 按退格键可撤销逗号。</string>
+    <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
+</resources>

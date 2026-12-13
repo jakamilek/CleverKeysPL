@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">Declinarea după prepoziții (experimental)</string>
+    <string name="polish_case_ranking_desc">Cu dicționarul polonez v13, selectează forma substantivului dintre primele trei rezultate ale glisării. Funcționează local când HerBERT este dezactivat.</string>
+</resources>

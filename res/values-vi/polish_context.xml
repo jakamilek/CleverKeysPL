@@ -1,0 +1,12 @@
+<resources>
+    <string name="pl_ctx_title">Ngữ cảnh vuốt tiếng Ba Lan</string>
+    <string name="pl_ctx_desc">Chọn chính tả theo các từ trước mà không dùng HerBERT</string>
+    <string name="pl_ctx_base">Chỉ ze/że</string>
+    <string name="pl_ctx_cautious">Thận trọng</string>
+    <string name="pl_ctx_balanced">Cân bằng</string>
+    <string name="pl_ctx_extended">Mở rộng</string>
+    <string name="pl_ctx_caps">Tên riêng tiếng Ba Lan</string>
+    <string name="pl_ctx_comma">Dấu phẩy tự động</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Phím xóa lùi sẽ hoàn tác dấu phẩy.</string>
+    <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
+</resources>

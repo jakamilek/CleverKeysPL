@@ -1,6 +1,7 @@
 package tribixbite.cleverkeys.swipe
 
 import android.content.Context
+import tribixbite.cleverkeys.swipe.geometric.PolishCaseIndex
 import android.graphics.PointF
 import android.os.Handler
 import android.os.Looper
@@ -28,10 +29,15 @@ import tribixbite.cleverkeys.swipe.geometric.GeometricUserWordMerge
 import tribixbite.cleverkeys.swipe.geometric.LayoutGeometry
 import tribixbite.cleverkeys.swipe.geometric.SwipeKey
 import tribixbite.cleverkeys.swipe.geometric.TracePoint
+import tribixbite.cleverkeys.swipe.geometric.displayOrdinals
 import java.io.File
 import java.lang.ref.WeakReference
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.ExecutionException
+import tribixbite.cleverkeys.swipe.geometric.ArrayBackedDictionary
 
 /**
  * WP9 R-1 step 8 — the impurity boundary between the Android IME and the pure-JVM
@@ -114,6 +120,27 @@ class GeometricEngineAdapter(
     }
 
     private val tasks = PredictionTaskRunner()
+    private var hybrid: PolishHybrid? = null
+    private var stopped = false
+
+    @Synchronized
+    private fun hybridFor(memo: DictMemo): PolishHybrid? {
+        if (stopped) return null
+        if (Config.globalConfig().swipe_engine_mode != "polish_hybrid" ||
+            memo.dictionary.language != "pl") {
+            hybrid?.close()
+            hybrid = null
+            return null
+        }
+        // An unchanged base with a refreshed version may be wrapped by delegation.
+        val entries = (memo.dictionary as? ArrayBackedDictionary)
+            ?: (memo.base as? ArrayBackedDictionary) ?: return null
+        val backend = hybrid ?: PolishHybrid {
+            context.assets.open("openswipe/swipe-model.bin").use { it.readBytes() }
+        }.also { hybrid = it }
+        backend.warm(entries, memo.dictionary.version)
+        return backend
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
 
     /**
@@ -201,8 +228,11 @@ class GeometricEngineAdapter(
      *    dictionary words of their own (`shed`, `lune`, `coop`).
      */
     private class DictMemo(
+        val sourceId: String,
+        val cases: PolishCaseIndex?,
+        val base: GeometricDictionary,
         val dictionary: GeometricDictionary,
-        val ordinals: HashMap<String, Int>,
+        val ordinals: Lazy<Map<String, Int>>,
         val pairingBaseFrequencies: Map<String, Int>,
         val userPreferences: Map<String, UserJoinerPreference.Preference>,
     )
@@ -289,7 +319,7 @@ class GeometricEngineAdapter(
     private fun applyContractionDisplay(
         result: PredictionResult,
         language: String,
-        ordinals: HashMap<String, Int>,
+        ordinals: Lazy<Map<String, Int>>,
         pairingBaseFrequencies: Map<String, Int>,
         userPreferences: Map<String, UserJoinerPreference.Preference>,
     ): PredictionResult {
@@ -300,7 +330,7 @@ class GeometricEngineAdapter(
             scores = result.scores,
             pairedVariants = { cm.getPairedContractions(it) },
             nonPairedMapping = { cm.getNonPairedMapping(it) },
-            wordOrdinal = { ordinals[it] },
+            wordOrdinal = { ordinals.value[it] },
             pairedVariantFrequency = { base, variant -> cm.getPairedVariantFrequency(base, variant) },
             baseFrequency = { pairingBaseFrequencies[it] },
             userPreferredForm = { userPreferences[it] },
@@ -372,17 +402,31 @@ class GeometricEngineAdapter(
                             for (p in points) shifted.add(TracePoint(p.x, p.y + yShift, p.tMillis))
                         }
                     }
-                    applyContractionDisplay(
-                        engineFor().decode(
-                            GeometricSwipeRequest(
-                                trace, frameWidthPx, frameHeightPx, mapped.geometry, memo.dictionary
-                            )
-                        ),
+                    val request = GeometricSwipeRequest(
+                        trace, frameWidthPx, frameHeightPx, mapped.geometry, memo.dictionary
+                    )
+                    val parallel = hybridFor(memo)?.start(request)
+                    val base = engineFor().decode(request)
+                    val ranked = if (parallel == null) base else try {
+                        // Only the decode worker waits. Late native results have no callback.
+                        PolishHybridRank.combine(base, parallel.get(20, TimeUnit.MILLISECONDS))
+                    } catch (_: TimeoutException) {
+                        base
+                    } catch (_: ExecutionException) {
+                        base
+                    }
+                    val displayed = applyContractionDisplay(
+                        ranked,
                         language,
                         memo.ordinals,
                         memo.pairingBaseFrequencies,
                         memo.userPreferences,
                     )
+                    // A timeout or an empty native response returns base by identity.
+                    val cases = memo.cases
+                    if (ranked !== base && cases != null) displayed.copy(
+                        polishCasePicker = cases::pickAtCursor
+                    ) else displayed
                 }
                 postIfNewest(generation, result, onResult)
             } catch (e: InterruptedException) {
@@ -430,6 +474,7 @@ class GeometricEngineAdapter(
                 val mapped = geometryFor(keyboard, params, frameWidthPx, frameHeightPx)
                     ?: return@submitBackground
                 val memo = dictionaryFor(language) ?: return@submitBackground
+                hybridFor(memo)
                 val warm = engineFor().warmUp(mapped.geometry, memo.dictionary)
                 if (BuildConfig.ENABLE_VERBOSE_LOGGING) {
                     Log.d(
@@ -449,6 +494,11 @@ class GeometricEngineAdapter(
 
     /** Cancels in-flight work and shuts the background thread down (IME teardown). */
     fun shutdown() {
+        synchronized(this) {
+            stopped = true
+            hybrid?.close()
+            hybrid = null
+        }
         tasks.shutdown()
     }
 
@@ -639,8 +689,12 @@ class GeometricEngineAdapter(
         val userDictionary = userDictionarySource(lang)
 
         val langpackFile = File(context.filesDir, "langpacks/$lang/dictionary.bin")
+        val wantCases = lang == "pl" && Config.globalConfigOrNull()?.let {
+            it.swipe_engine_mode == "polish_hybrid" && it.polish_case_ranking
+        } == true
         val sourceId = if (langpackFile.isFile) {
-            "langpack:${langpackFile.path}:${langpackFile.length()}:${langpackFile.lastModified()}"
+            "langpack:${langpackFile.path}:${langpackFile.length()}:${langpackFile.lastModified()}" +
+                if (wantCases) ":cases" else ""
         } else {
             "asset:dictionaries/${lang}_enhanced.bin"
         }
@@ -655,9 +709,20 @@ class GeometricEngineAdapter(
             if (memo.dictionary.language == lang && memo.dictionary.version == version) return memo
         }
 
-        val base = try {
+        val cached = dictionaryMemos[lang]?.takeIf { it.sourceId == sourceId }
+        var cases = cached?.cases
+        val base = cached?.base ?: try {
             if (langpackFile.isFile) {
-                langpackFile.inputStream().use { CkdtDictionaryReader.read(it, lang, version) }
+                val bytes = langpackFile.readBytes()
+                val original = CkdtDictionaryReader.read(bytes, lang, version)
+                if (wantCases && PolishCaseIndex.supports(bytes)) {
+                    cases = try {
+                        context.assets.open("pl_cases/cases.bin").use {
+                            PolishCaseIndex.load(original, it.readBytes())
+                        }
+                    } catch (_: java.io.IOException) { null }
+                }
+                original
             } else {
                 context.assets.open("dictionaries/${lang}_enhanced.bin")
                     .use { CkdtDictionaryReader.read(it, lang, version) }
@@ -673,18 +738,11 @@ class GeometricEngineAdapter(
         }
 
         val userWords = userWordsOf(customJson, lang, userDictionary)
-        val merged = GeometricUserWordMerge.merge(base, userWords, disabled, lang, version)
-        // Lowercase word → ordinal rank, for ContractionOverlay's real-word guard. First
-        // occurrence wins (ties can only come from case-variant duplicates).
-        val ordinals = HashMap<String, Int>(merged.size * 2)
-        for (i in 0 until merged.size) {
-            // `containsKey` + set is a first-wins insert (single-threaded build, so no
-            // atomicity is lost). The *default* `Map#putIfAbsent` (API 24) was avoided
-            // while `minSdk` was 21; legal since ARC-113 raised the floor to 24 —
-            // this spelling is retained as-is, behavior-identical.
-            val key = merged.word(i).lowercase(Locale.ROOT)
-            if (!ordinals.containsKey(key)) ordinals[key] = i
+        val overlay = GeometricUserWordMerge.merge(base, userWords, disabled, lang, version)
+        val merged = if (overlay.version == version) overlay else object : GeometricDictionary by overlay {
+            override val version = version
         }
+        val ordinals = displayOrdinals(merged)
         // Promotion parity with CTC — the bundled English dictionary only. An English language
         // pack is a different lexicon, so the JSON's bytes would not describe it; CTC likewise
         // compares only against its EN_JSON source.
@@ -697,9 +755,9 @@ class GeometricEngineAdapter(
         // Decoded words here are canonical dictionary forms, so the surface key is the user
         // word minus its joiners with accents kept ([UserJoinerPreference.joinerFree]).
         val userPreferences = UserJoinerPreference.build(
-            userWords, UserJoinerPreference::joinerFree, { ordinals.containsKey(it) }
+            userWords, UserJoinerPreference::joinerFree, { ordinals.value.containsKey(it) }
         )
-        val built = DictMemo(merged, ordinals, pairingBaseFrequencies, userPreferences)
+        val built = DictMemo(sourceId, cases, base, merged, ordinals, pairingBaseFrequencies, userPreferences)
         dictionaryMemos[lang] = built
         return built
     }

@@ -18,7 +18,7 @@ import java.util.Locale
  * ## Projection policy (`project`)
  *
  * NFD → drop combining marks (Mn) → drop `'`, `’`, `-` → expand the four common Latin
- * graphemes the a–z emission head cannot represent (`ß→ss`, `œ→oe`, `æ→ae`, `ø→o`) →
+ * graphemes the a–z emission head cannot represent (`ß→ss`, `œ→oe`, `æ→ae`, `ø→o`, `ł→l`) →
  * require a–z. The canonical dictionary form is retained in [Projected.display]. These are
  * standard keyboard fallback spellings, so users can trace the available a–z keys and still
  * receive the correct canonical word. This deliberately changes the older sweep vocabulary;
@@ -38,12 +38,13 @@ object CtcAzProjection {
         'œ' to "oe",
         'æ' to "ae",
         'ø' to "o",
+        'ł' to "l", // NFD leaves Polish barred l intact.
     )
 
     /**
      * The a–z surface of [word], or null when it has no a–z spelling (empty after
      * stripping, or containing a character without an a-z decomposition/expansion, such as a
-     * digit or symbol). Common Latin letters `ß`, `œ`, `æ`, and `ø` use explicit expansions.
+     * digit or symbol). Common Latin letters `ß`, `œ`, `æ`, `ø`, and `ł` use explicit expansions.
      */
     fun project(word: String): String? {
         if (word.isEmpty()) return null
@@ -87,6 +88,7 @@ object CtcAzProjection {
         val records: Int,
         val untypeable: Int,
         val collisions: Int,
+        val polishForms: Map<String, List<String>> = emptyMap(),
     )
 
     /**

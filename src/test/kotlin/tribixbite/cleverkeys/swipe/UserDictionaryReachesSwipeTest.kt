@@ -116,7 +116,10 @@ class UserDictionaryReachesSwipeTest {
                 "does for a language switch."
         ).that(handler).contains("SwipeRewarmScheduler.requestRewarm()")
 
-        val guard = handler.substringAfter("// ARC-082").substringBefore("} catch (")
+        assertWithMessage("dictionary writes must bypass the layout reset")
+            .that(handler).contains("if (LanguagePreferenceKeys.isWordListChange(key)) {\n            SwipeRewarmScheduler.requestRewarm()\n            return")
+        val guard = source("tribixbite/cleverkeys/LanguagePreferenceKeys.kt")
+            .substringAfter("fun isWordListChange").substringBefore("private const val TAG")
         for (token in listOf("languageFromCustomWordsKey", "languageFromDisabledWordsKey")) {
             assertWithMessage(
                 "the ARC-082 re-warm guard must cover '$token' — both preference families " +

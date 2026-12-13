@@ -108,7 +108,7 @@ class KeyboardData private constructor(
                     i_dir_end = 4
                 }
                 while (i_dir <= i_dir_end) {
-                    if (col.getKeyValue(i_dir) == null) {
+                    if (!col.holdSubkeys && col.getKeyValue(i_dir) == null) {
                         rows[i_row] = row.copy(keys = row.keys.toMutableList().apply {
                             set(i_col, col.withKeyValue(i_dir, kv))
                         })
@@ -145,6 +145,9 @@ class KeyboardData private constructor(
 
     /** Insert the given row at the given indice. The row is scaled so that the
         keys already on the keyboard don't change width. */
+    fun replaceLastRow(row: Row): KeyboardData =
+        KeyboardData(this, rows.dropLast(1) + row)
+
     fun insert_row(row: Row, i: Int): KeyboardData {
         val rows_ = ArrayList(rows)
         rows_.add(i, row.updateWidth(keysWidth))
@@ -259,7 +262,10 @@ class KeyboardData private constructor(
         /** Extra empty space on the left of the key. */
         val shift: Float,
         /** String printed on the keys. It has no other effect. */
-        val indication: String?
+        val indication: String?,
+        val holdSubkeys: Boolean = false,
+        val holdLetterVariants: Boolean = false,
+        val preferDigitOnHold: Boolean = false
     ) {
         /** Whether key at [index] as [flag]. */
         fun keyHasFlag(index: Int, flag: Int): Boolean =
@@ -267,7 +273,7 @@ class KeyboardData private constructor(
 
         /** New key with the width multiplied by 's'. */
         fun scaleWidth(s: Float): Key =
-            Key(keys, anticircle, keysflags, width * s, shift, indication)
+            copy(width = width * s)
 
         fun getKeys(dst: MutableMap<KeyValue, KeyPos>, row: Int, col: Int) {
             for (i in keys.indices) {
@@ -283,11 +289,11 @@ class KeyboardData private constructor(
             val ks = keys.toMutableList()
             ks[i] = kv
             val flags = keysflags and (ALL_FLAGS shl i).inv()
-            return Key(ks, anticircle, flags, width, shift, indication)
+            return copy(keys = ks, keysflags = flags)
         }
 
         fun withShift(s: Float): Key =
-            Key(keys, anticircle, keysflags, width, s, indication)
+            copy(shift = s)
 
         fun hasValue(kv: KeyValue): Boolean {
             for (i in keys.indices) {
@@ -396,7 +402,7 @@ class KeyboardData private constructor(
                 else
                     null
             }
-            return Key(ks, k.anticircle, k.keysflags, k.width, k.shift, k.indication)
+            return k.copy(keys = ks)
         }
     }
 

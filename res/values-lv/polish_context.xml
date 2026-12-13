@@ -1,0 +1,12 @@
+<resources>
+    <string name="pl_ctx_title">Poļu vilkšanas konteksts</string>
+    <string name="pl_ctx_desc">Pareizrakstība pēc iepriekšējiem vārdiem bez HerBERT</string>
+    <string name="pl_ctx_base">Tikai ze/że</string>
+    <string name="pl_ctx_cautious">Piesardzīgs</string>
+    <string name="pl_ctx_balanced">Līdzsvarots</string>
+    <string name="pl_ctx_extended">Paplašināts</string>
+    <string name="pl_ctx_caps">Poļu īpašvārdi</string>
+    <string name="pl_ctx_comma">Automātiski komati</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Atpakaļatkāpes taustiņš atceļ komatu.</string>
+    <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
+</resources>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">Склонение после предлогов (экспериментально)</string>
+    <string name="polish_case_ranking_desc">С польским словарём v13 выбирает форму существительного из первых трёх вариантов ввода жестом. Работает на устройстве при отключённом HerBERT.</string>
+</resources>

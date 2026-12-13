@@ -1,0 +1,12 @@
+<resources>
+    <string name="pl_ctx_title">Polnischer Wischkontext</string>
+    <string name="pl_ctx_desc">Schreibweise nach vorherigen Wörtern ohne HerBERT</string>
+    <string name="pl_ctx_base">Nur ze/że</string>
+    <string name="pl_ctx_cautious">Vorsichtig</string>
+    <string name="pl_ctx_balanced">Ausgewogen</string>
+    <string name="pl_ctx_extended">Erweitert</string>
+    <string name="pl_ctx_caps">Polnische Eigennamen</string>
+    <string name="pl_ctx_comma">Automatische Kommas</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Rücktaste entfernt das Komma.</string>
+    <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
+</resources>

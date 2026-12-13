@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">Ragozás elöljárószók után (kísérleti)</string>
+    <string name="polish_case_ranking_desc">A lengyel szótár v13-as verziójával a csúsztatás első három találata közül választja ki a főnév alakját. Kikapcsolt HerBERT mellett helyben működik.</string>
+</resources>

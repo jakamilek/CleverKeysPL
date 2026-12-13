@@ -1,0 +1,3 @@
+<resources>
+    <string name="polish_hybrid_desc">Experimentální režim pro polštinu kombinuje Geometric a OpenSwipe. Při načítání, pro jiné jazyky nebo při nedostupnosti OpenSwipe se používá pouze Geometric.</string>
+</resources>

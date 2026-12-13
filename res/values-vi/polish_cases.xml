@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">Biến cách sau giới từ (thử nghiệm)</string>
+    <string name="polish_case_ranking_desc">Với từ điển tiếng Ba Lan v13, chọn dạng danh từ trong ba kết quả vuốt đầu tiên. Hoạt động trên thiết bị khi tắt HerBERT.</string>
+</resources>

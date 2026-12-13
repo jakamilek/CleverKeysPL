@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.res.Resources
+import android.graphics.Color
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.IBinder
@@ -22,6 +23,7 @@ import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import androidx.core.graphics.ColorUtils
 import tribixbite.cleverkeys.minimize.KeyboardMinimizer
 import tribixbite.cleverkeys.minimize.MinimizedKeyboardView
 import tribixbite.cleverkeys.minimize.MinimizedStyle
@@ -104,6 +106,7 @@ class CleverKeysService : InputMethodService(),
 
     // UI components (remain in CleverKeysService for view integration)
     private var _suggestionBar: SuggestionBar? = null
+    private var _clipboardSuggestions: ClipboardPasteSuggestions? = null
     private var _inputViewContainer: LinearLayout? = null
 
     // Prediction context tracking (v1.32.342: extracted to PredictionContextTracker)
@@ -458,6 +461,14 @@ class CleverKeysService : InputMethodService(),
         // Initialize debug logging manager (v1.32.384)
         _debugLoggingManager = DebugLoggingManager(this, packageName)
         _debugLoggingManager.initializeLogWriter()
+        _debugLoggingManager.registerDebugModeListener(object : DebugLoggingManager.DebugModeListener {
+            override fun onDebugModeChanged(enabled: Boolean) {
+                _keyeventhandler.backspaceTrace = if (enabled) {
+                    { message: String -> traceBackspaceGesture("EDITOR $message") }
+                } else null
+                if (enabled) traceBackspaceGesture("RUNTIME editing-settings-v9 app=${BuildConfig.APPLICATION_ID}")
+            }
+        })
 
         // Connect debug logger to input coordinator for prediction handling logging
         // This enables prediction selection/insertion logs to appear in SwipeDebugActivity
@@ -484,6 +495,9 @@ class CleverKeysService : InputMethodService(),
     }
 
     override fun onDestroy() {
+        hideDigitStrip()
+        _clipboardSuggestions?.stop()
+        _clipboardSuggestions = null
         super.onDestroy()
 
         // Clear static instance reference
@@ -516,10 +530,13 @@ class CleverKeysService : InputMethodService(),
         DirectBootManager.getInstance(this).cleanup()
     }
 
-    /**
-     * Send debug log message to SwipeDebugActivity if debug mode is enabled.
-     * (v1.32.384: Delegated to DebugLoggingManager)
-     */
+    /** Bounded state diagnostics are broadcast only while the playground enables debug mode. */
+    fun traceBackspaceGesture(message: String) {
+        if (::_debugLoggingManager.isInitialized && _debugLoggingManager.isDebugMode())
+            _debugLoggingManager.sendDebugLog("BACKSPACE $message\n")
+    }
+
+    /** Send playground debug messages through DebugLoggingManager. */
     private fun sendDebugLog(message: String) {
         _debugLoggingManager.sendDebugLog(message)
     }
@@ -632,6 +649,14 @@ class CleverKeysService : InputMethodService(),
     }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        hideDigitStrip()
+        _clipboardSuggestions?.stop()
+        if (::_suggestionHandler.isInitialized) {
+            _suggestionHandler.dismissStartupWords()
+            _suggestionHandler.onEditorCursorChanged()
+        }
+        tribixbite.cleverkeys.ai.HerbertLiveRuntime.configure(this, _config?.herbert_live_enabled == true)
+        traceBackspaceGesture("LIFECYCLE start restarting=$restarting")
         // NOTE: Config refresh is handled by SharedPreferences listener (onSharedPreferenceChanged)
         // We only do initial config load here if config is completely null (shouldn't happen normally)
         if (_config == null) {
@@ -735,6 +760,19 @@ class CleverKeysService : InputMethodService(),
             // Wire up InputConnectionProvider for accurate password text reading
             // This enables the eye toggle to show actual field content even after cursor moves
             _suggestionBar?.setInputConnectionProvider { currentInputConnection }
+            _clipboardSuggestions = ClipboardPasteSuggestions(
+                getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager,
+                { text, paste -> _suggestionBar?.setClipboardSuggestion(text, paste) { _clipboardSuggestions?.openPanel() } },
+                { Pair(currentInputConnection, currentInputEditorInfo) },
+                { text -> _keyeventhandler.paste_from_clipboard_pane(text) },
+                { _receiver?.handle_event_key(KeyValue.Event.SWITCH_CLIPBOARD) }
+            ).also { it.start(currentInputConnection, info) }
+            _keyeventhandler.onEditorTextMutation = {
+                _clipboardSuggestions?.dismiss()
+                _suggestionHandler.dismissStartupWords()
+            }
+            _predictionCoordinator?.onTypingDictionaryReady = { _suggestionHandler.refreshStartupWords() }
+            _suggestionHandler.startStartupWords(currentInputConnection, info)
         }
 
         // Key positions are read per swipe from Keyboard2View.geometryParams()
@@ -744,6 +782,7 @@ class CleverKeysService : InputMethodService(),
     }
 
     override fun setInputView(v: View) {
+        hideDigitStrip()
         // While minimized the requested view is remembered as the one to expand back to, and
         // the minimized view stays (gh #175).
         val shown = _minimizer.resolve(v)
@@ -818,6 +857,95 @@ class CleverKeysService : InputMethodService(),
         refresh_config()
     }
 
+    // Keep the live suggestion view measured and updating underneath the strip.
+    private var digitStrip: LinearLayout? = null
+
+    internal fun hideDigitStrip() {
+        val strip = digitStrip ?: return
+        digitStrip = null
+        (strip.parent as? ViewGroup)?.removeView(strip)
+        _scrollView?.visibility = View.VISIBLE
+    }
+
+    internal fun showDigitStrip() {
+        val top = _topPane ?: return
+        val scroll = _scrollView ?: return
+        val editor = currentInputEditorInfo ?: return
+        if (digitStrip != null || scroll.parent !== top || !scroll.isShown || top.height <= 0 ||
+            currentInputConnection == null || SuggestionBar.isPasswordField(editor)) return
+
+        // The scroll view owns the suggestion background and is invisible while typing
+        // digits. Give the replacement its own opaque surface, even on translucent themes.
+        val palette = _keyboardView.getTheme()
+        val surface = (palette.suggestionBackgroundColor.takeIf { it != 0 }
+            ?: palette.colorKeyboardBackground.takeIf { it != 0 } ?: Color.DKGRAY) or Color.BLACK
+        val preferred = (palette.suggestionTextColor.takeIf { it != 0 }
+            ?: palette.labelColor) or Color.BLACK
+        val ink = when {
+            ColorUtils.calculateContrast(preferred, surface) >= 4.5 -> preferred
+            ColorUtils.calculateContrast(Color.WHITE, surface) >= 4.5 -> Color.WHITE
+            else -> Color.BLACK
+        }
+        val digitSize = minOf(
+            android.util.TypedValue.applyDimension(
+                android.util.TypedValue.COMPLEX_UNIT_SP, 19f, resources.displayMetrics
+            ), top.height * 0.65f, top.width * 0.08f
+        )
+        val strip = LinearLayout(scroll.context).apply {
+            setBackgroundColor(surface)
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            isClickable = true
+        }
+        for (digit in "1234567890") {
+            val button = android.widget.TextView(strip.context).apply {
+                text = digit.toString()
+                gravity = android.view.Gravity.CENTER
+                setTextColor(ink)
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, digitSize)
+                includeFontPadding = false
+                setSingleLine(true)
+                background = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(ColorUtils.setAlphaComponent(ink, 48)),
+                    null, android.graphics.drawable.ColorDrawable(Color.WHITE)
+                )
+                setPadding(0, 0, 0, 0)
+                setOnClickListener {
+                    if (digitStrip === strip && strip.isShown && scroll.parent === top) {
+                        val key = KeyValue.makeCharKey(digit)
+                        _keyeventhandler.key_down(key, false)
+                        _keyeventhandler.key_up(key, Pointers.Modifiers.EMPTY, false)
+                        _keyboardView.digitStripFeedback()
+                    }
+                }
+            }
+            strip.addView(button, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        }
+        digitStrip = strip
+        scroll.visibility = View.INVISIBLE
+        top.addView(strip, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+    }
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onViewClicked(focusChanged: Boolean) {
+        hideDigitStrip()
+        super.onViewClicked(focusChanged)
+    }
+
+    @android.annotation.TargetApi(34)
+    override fun onUpdateEditorToolType(toolType: Int) {
+        hideDigitStrip()
+        super.onUpdateEditorToolType(toolType)
+    }
+
+    override fun onWindowHidden() {
+        hideDigitStrip()
+        super.onWindowHidden()
+    }
+
     override fun onUpdateSelection(
         oldSelStart: Int,
         oldSelEnd: Int,
@@ -826,27 +954,46 @@ class CleverKeysService : InputMethodService(),
         candidatesStart: Int,
         candidatesEnd: Int
     ) {
+        if (newSelStart != newSelEnd) hideDigitStrip()
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        _keyeventhandler.selection_updated(oldSelStart, newSelStart)
+        if (oldSelStart >= 0 && oldSelEnd >= 0 &&
+            (oldSelStart != newSelStart || oldSelEnd != newSelEnd)) {
+            _clipboardSuggestions?.dismiss()
+            if (::_suggestionHandler.isInitialized) _suggestionHandler.dismissStartupWords()
+        }
+        if (::_suggestionHandler.isInitialized) _suggestionHandler.onEditorCursorChanged()
+        _keyeventhandler.selection_updated(oldSelStart, newSelStart, oldSelEnd, newSelEnd)
         if ((oldSelStart == oldSelEnd) != (newSelStart == newSelEnd)) {
             _keyboardView.set_selection_state(newSelStart != newSelEnd)
         }
 
         // v1.2.6: Trigger cursor-aware prediction sync when cursor moves
-        // Only sync when cursor position changes (not selection range change)
-        // and when there's no active selection (newSelStart == newSelEnd)
-        if (newSelStart == newSelEnd && oldSelStart != newSelStart) {
+        // Same-position notifications also occur after equal-length replacements.
+        // Invalidate queued results during a range selection; read only at a caret.
+        if (newSelStart == newSelEnd) {
             _inputCoordinator.onCursorMoved(
                 newPosition = newSelStart,
                 ic = currentInputConnection,
                 language = _config?.primary_language ?: "en",
                 editorInfo = currentInputEditorInfo
             )
+        } else {
+            _inputCoordinator.cancelPendingCursorSync()
         }
     }
 
+    fun flushPendingHerbertSwipe() {
+        if (::_suggestionHandler.isInitialized) _suggestionHandler.flushPendingHerbertSwipe()
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
+        hideDigitStrip()
+        if (::_suggestionHandler.isInitialized) _suggestionHandler.dismissStartupWords()
+        _clipboardSuggestions?.stop()
+        _clipboardSuggestions = null
+        traceBackspaceGesture("LIFECYCLE finish finishing=$finishingInput")
         super.onFinishInputView(finishingInput)
+        _keyeventhandler.invalidateWordCaseEdit()
         // gh #175: a minimized keyboard comes back full size the next time it is shown.
         _minimizer.reset()
         _keyboardView.reset()
@@ -1081,3 +1228,4 @@ class CleverKeysService : InputMethodService(),
 
     // v1.32.341: loadContractionMappings() method removed - functionality moved to ContractionManager class
 }
+

@@ -1,0 +1,3 @@
+<resources>
+    <string name="polish_hybrid_desc">Mode expérimental pour le polonais avec Geometric et OpenSwipe. Pendant le chargement, pour les autres langues ou si OpenSwipe est indisponible, seul Geometric est utilisé.</string>
+</resources>

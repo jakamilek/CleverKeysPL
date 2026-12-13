@@ -18,6 +18,32 @@ import tribixbite.cleverkeys.swipe.ctc.CtcLanguageSupport
  * outcome, so no layout can lose swipe.
  */
 class SwipeEngineRouterTest {
+    @Test fun polishHybridIsOptInAndKeepsGeometricTies() {
+        assertThat(Mode.fromPref("polish_hybrid")).isEqualTo(Mode.GEOMETRIC)
+        assertThat(Mode.fromPref("hybrid")).isEqualTo(Mode.CTC)
+        val base = tribixbite.cleverkeys.PredictionResult(
+            listOf("ze", "że", "sen", "zero"), listOf(610, 300, 70, 20))
+        assertThat(PolishHybridRank.combine(base, emptyList())).isSameInstanceAs(base)
+        val mixed = PolishHybridRank.combine(base, listOf("że", "se", "ze"))
+        assertThat(mixed.words).containsExactly("że", "ze", "se", "sen", "zero").inOrder()
+        assertThat(mixed.scores.size).isEqualTo(mixed.words.size)
+        assertThat(mixed.scores).isEqualTo(mixed.scores.sortedDescending())
+        val tie = PolishHybridRank.combine(base, listOf("se", "że", "sen"))
+        assertThat(tie.words.take(3)).containsExactly("że", "ze", "se").inOrder()
+    }
+
+    @Test fun polishOverlayKeepsFrequenciesAlignedAfterRemoval() {
+        val dict = tribixbite.cleverkeys.swipe.geometric.ArrayBackedDictionary(
+            "pl", 1L, arrayOf("ze", "że", "sen"), byteArrayOf(121, 82, 43))
+        val merged = tribixbite.cleverkeys.swipe.geometric.GeometricUserWordMerge.merge(
+            dict, listOf("kot" to 10), setOf("że"), "pl", 2L)
+            as tribixbite.cleverkeys.swipe.geometric.ArrayBackedDictionary
+        assertThat((0 until merged.size).map { merged.word(it) })
+            .containsExactly("kot", "ze", "sen").inOrder()
+        assertThat(merged.frequencies!!.map { it.toInt() and 255 })
+            .containsExactly(255, 121, 43).inOrder()
+    }
+
 
     // ── ctc mode: any Latin layout is CTC-eligible ─────────────────────────────────
     // Gate widened 2026-08-15: the CTC encoder is layout-agnostic (key geometry is a

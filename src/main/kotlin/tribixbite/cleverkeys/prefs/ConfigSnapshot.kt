@@ -50,6 +50,7 @@ import tribixbite.cleverkeys.PercentOfKey
  * placeholder into the hot path.
  */
 data class ConfigSnapshot(
+    val edit_behavior: tribixbite.cleverkeys.EditBehaviorOptions,
     // ---- Rotation gestures — Gesture.kt ----
     /** Angular travel (in 1/16 turns) required before a rotation gesture starts. */
     val circle_sensitivity: Int,
@@ -79,6 +80,7 @@ data class ConfigSnapshot(
     /** Slider step size in px. */
     val slide_step_px: Float,
     val swipe_typing_enabled: Boolean,
+    val swipe_engine_mode: String,
     /** Exponential-smoothing factor for the slider's speed estimate (0..1). */
     val slider_speed_smoothing: Float,
     /** Ceiling on the slider's speed multiplier. */
@@ -152,3 +154,4 @@ data class ConfigSnapshot(
             name.startsWith("decorative_") || name.startsWith("custom_")
     }
 }
+

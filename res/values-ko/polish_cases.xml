@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">전치사 뒤의 격변화(실험적 기능)</string>
+    <string name="polish_case_ranking_desc">폴란드어 사전 v13에서 스와이프 결과 상위 3개 중 명사 형태를 선택합니다. HerBERT가 꺼져 있을 때 기기에서 작동합니다.</string>
+</resources>

@@ -180,6 +180,7 @@ class TemplateIndex private constructor(
             dictionary: GeometricDictionary,
             config: GeometricEngineConfig,
             generator: TemplateGenerator = TemplateGenerator(config),
+            previous: TemplateCache.CachedIndex? = null,
         ): TemplateIndex {
             val n = dictionary.size
             val keyCount = layout.keys.size
@@ -208,7 +209,28 @@ class TemplateIndex private constructor(
             val bucketCounts = IntArray(keyCount * keyCount)
             var typeable = 0
             var overLenExcluded = 0
+            // Personal words precede the base dictionary. After an edit, the shared suffix
+            // has identical spellings and geometry, even when its ordinals have shifted.
+            var suffix = n
+            val offset = (previous?.dictionary?.size ?: n) - n
+            if (previous != null && previous.index.overLengthExcludedCount == 0) {
+                while (suffix > 0 && suffix + offset > 0 &&
+                    dictionary.word(suffix - 1) == previous.dictionary.word(suffix + offset - 1)) suffix--
+            }
             for (i in 0 until n) {
+                if (i >= suffix && previous != null) {
+                    val old = previous.index
+                    val j = i + offset
+                    if (!old.isTypeable(j)) continue
+                    firstKeyId[i] = old.firstKeyId[j]
+                    lastKeyId[i] = old.lastKeyId[j]
+                    collapsedLen[i] = old.collapsedLen[j]
+                    idealPathLenQ[i] = old.idealPathLenQ[j]
+                    old.bboxQ.copyInto(bboxQ, i * 4, j * 4, j * 4 + 4)
+                    bucketCounts[old.firstKeyOf(j) * keyCount + old.lastKeyOf(j)]++
+                    typeable++
+                    continue
+                }
                 val pre = LayoutProjection.project(dictionary.word(i), layout)
                 if (pre == null) {
                     collapsedLen[i] = 0 // untypeable sentinel

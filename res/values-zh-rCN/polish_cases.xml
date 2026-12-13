@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">介词后的名词变格（实验性功能）</string>
+    <string name="polish_case_ranking_desc">使用波兰语词典 v13 时，从滑行输入的前三个候选项中选择名词形式。关闭 HerBERT 后在本机运行。</string>
+</resources>

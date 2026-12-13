@@ -45,13 +45,17 @@ object GeometricUserWordMerge {
         val disabledLower = disabled.mapTo(HashSet()) { it.lowercase(Locale.ROOT) }
 
         val words = ArrayList<String>(base.size + user.size)
+        val source = (base as? ArrayBackedDictionary)?.frequencies
+        val frequencies = source?.let { ByteArray(base.size + user.size) }
         user.mapTo(words) { it.first }
+        frequencies?.fill(255.toByte(), 0, user.size)
         for (i in 0 until base.size) {
             val w = base.word(i)
             val lower = w.lowercase(Locale.ROOT)
             if (lower in userLower || lower in disabledLower) continue
+            if (source != null && frequencies != null) frequencies[words.size] = source[i]
             words.add(w)
         }
-        return ArrayBackedDictionary(language, version, words.toTypedArray())
+        return ArrayBackedDictionary(language, version, words.toTypedArray(), frequencies?.copyOf(words.size))
     }
 }

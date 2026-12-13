@@ -566,6 +566,7 @@ class CtcEngineAdapter(
         val trie: CtcLexiconTrie,
         val ordinals: HashMap<String, Int>,
         val display: Map<String, String>,
+        val polishForms: Map<String, List<String>>,
         val fuzzyRescue: CtcFuzzyRescue,
         val version: Long,
         val pairingBaseFrequencies: Map<String, Int>,
@@ -749,6 +750,7 @@ class CtcEngineAdapter(
 
         val trie: CtcLexiconTrie
         val display: Map<String, String>
+        var polishForms: Map<String, List<String>> = emptyMap()
         // Joiner user words ([UserJoinerPreference]) — keyed on the surface the overlay sees,
         // which is branch-specific (raw a–z strip for en, the accent-display form for CKDT).
         val userPreferences: Map<String, UserJoinerPreference.Preference>
@@ -796,10 +798,11 @@ class CtcEngineAdapter(
                 // but never take its display slot, which used to make a user `l'une` REPLACE
                 // every decoded `lune` (contraction-system skill §2 casualty, per user).
                 val projected = UserJoinerPreference.projectWithoutJoinerDisplay(
-                    merged, userWordPairs, { CtcScriptProjection.projectLexicon(it, project) }, project
+                    merged, userWordPairs, { CtcScriptProjection.projectLexicon(it, project, keepPolishForms = lang == "pl") }, project
                 )
                 trie = CtcLexiconTrie.loadFromFrequencyMap(alphabet, projected.freqs)
                 display = projected.display
+                polishForms = projected.polishForms
                 userPreferences = UserJoinerPreference.build(
                     userWordPairs,
                     { w -> project(w)?.let { projected.display[it] ?: it } },
@@ -854,7 +857,7 @@ class CtcEngineAdapter(
                 "injectedAliases=$injected display=${display.size}"
         }
         val built = TrieMemo(
-            lang, trie, ordinals, display,
+            lang, trie, ordinals, display, polishForms,
             // Alphabet-scoped: on a a–z-only index a Cyrillic lexicon would filter to nothing
             // and rescue would be silently inert. See [CtcFuzzyRescue]'s class KDoc.
             CtcFuzzyRescue.fromFrequencies(rescueFrequencies, alphabet.toHashSet()),
@@ -1005,7 +1008,14 @@ class CtcEngineAdapter(
             lexicon.ordinals,
             lexicon.pairingBaseFrequencies,
             lexicon.userPreferences,
-        )
+        ).let { displayed ->
+            if (lexicon.polishForms.isEmpty()) displayed
+            else displayed.copy(polishForms = lexicon.polishForms.filterKeysForSlate(result.words))
+        }
+
+    // Do not keep an entire trie generation alive through a prediction callback.
+    private fun Map<String, List<String>>.filterKeysForSlate(words: List<String>) =
+        words.mapNotNull { key -> this[key]?.let { key to it } }.toMap()
 
     /**
      * Adds at most two bounded dictionary matches for the unconstrained greedy surface.
@@ -1179,6 +1189,7 @@ class CtcEngineAdapter(
                             merged.map { it.word },
                             merged.map { it.score },
                             merged.map { it.language },
+                            primaryResult.polishForms + secondaryResult.polishForms,
                         )
                     }
                 },

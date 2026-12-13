@@ -1,0 +1,12 @@
+<resources>
+    <string name="pl_ctx_title">Polish swipe context</string>
+    <string name="pl_ctx_desc">Choose spellings from preceding words locally with HerBERT off.</string>
+    <string name="pl_ctx_base">Only ze/że</string>
+    <string name="pl_ctx_cautious">Cautious</string>
+    <string name="pl_ctx_balanced">Balanced</string>
+    <string name="pl_ctx_extended">Extended</string>
+    <string name="pl_ctx_caps">Polish proper names · trial</string>
+    <string name="pl_ctx_comma">Automatic commas</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Backspace undoes the comma.</string>
+    <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
+</resources>

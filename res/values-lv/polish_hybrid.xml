@@ -1,0 +1,3 @@
+<resources>
+    <string name="polish_hybrid_desc">Eksperimentāls režīms poļu valodai ar Geometric un OpenSwipe. Ielādes laikā, citām valodām vai tad, ja OpenSwipe nav pieejams, tiek izmantots tikai Geometric.</string>
+</resources>

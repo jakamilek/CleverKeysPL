@@ -152,6 +152,25 @@ class GeoDecoderCoreTest {
         assertThat(d).isAtLeast(0f)
     }
 
+    @Test fun personalWordEditsMatchAFreshIndexForEveryTrace() {
+        val layout = GeoLayoutFixtures.loadShipped("latn_qwerty_us")
+        val warm = GeometricSwipeEngine(config)
+        val base = arrayOf("to", "pot", "plot", "boat", "coat")
+        val versions = listOf(base, arrayOf("post", *base), base)
+        for ((revision, words) in versions.withIndex()) {
+            val dict = ArrayBackedDictionary("en", revision.toLong(), words)
+            val fresh = GeometricSwipeEngine(config)
+            warm.warmUp(layout, dict)
+            for (word in words) {
+                val req = request(idealTrace(word, layout)!!, layout, dict)
+                val expected = fresh.decode(req)
+                val result = warm.decode(req)
+                assertThat(result.words).isEqualTo(expected.words)
+                assertThat(result.scores).isEqualTo(expected.scores)
+            }
+        }
+    }
+
     @Test
     fun engine_twoLetterStraightLineWord_producesFiniteScores() {
         // "to" is 2 letters, both on the top row of QWERTY → a near-horizontal span. It

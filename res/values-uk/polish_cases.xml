@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">Відмінювання після прийменників (експериментально)</string>
+    <string name="polish_case_ranking_desc">З польським словником v13 вибирає форму іменника з перших трьох результатів введення жестом. Працює на пристрої, коли HerBERT вимкнено.</string>
+</resources>

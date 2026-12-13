@@ -39,6 +39,7 @@ open class ImprovedSwipeGestureRecognizer {
     private val _touchedKeys: MutableList<KeyboardData.Key>
         get() = _registrar.touchedKeys
 
+    private var shortLetterStroke: SwipeResult? = null
     private var _isSwipeTyping: Boolean = false
     private var _startTime: Long = 0
     private var _lastPointTime: Long = 0
@@ -213,7 +214,35 @@ open class ImprovedSwipeGestureRecognizer {
     /**
      * End the swipe gesture and return the touched keys if it was swipe typing
      */
+    fun finishShortLetterStroke(start: KeyboardData.Key, end: KeyboardData.Key, x: Float, y: Float, width: Float): Boolean {
+        val first = _rawPath.firstOrNull() ?: return false
+        if (width <= 0f || start == end || _touchedKeys.firstOrNull() != start ||
+            !isValidAlphabeticKey(end) || _touchedKeys.any { it != start && it != end }) return false
+        val travel = kotlin.math.hypot(x - first.x, y - first.y)
+        val last = _rawPath.last()
+        val length = _totalDistance + kotlin.math.hypot(x - last.x, y - last.y)
+        if (travel !in width * 0.65f..width * 1.55f || length > travel * 1.35f) return false
+
+        val points = _rawPath.toMutableList()
+        val times = _timestamps.toMutableList()
+        val upTime = System.currentTimeMillis().coerceAtLeast(times.last())
+        if (last.x != x || last.y != y) {
+            points.add(PointF(x, y))
+            times.add(upTime)
+        }
+        // A down/up-only sample describes a straight segment. The geometric decoder
+        // requires three points; linear interpolation preserves both real endpoints.
+        if (points.size == 2) {
+            points.add(1, PointF((first.x + x) / 2f, (first.y + y) / 2f))
+            times.add(1, times.first() + (times.last() - times.first()) / 2)
+        }
+        shortLetterStroke = SwipeResult(listOf(start, end), points, times, length, true)
+        _isSwipeTyping = true
+        return true
+    }
+
     fun endSwipe(): SwipeResult {
+        shortLetterStroke?.let { return it }
         // Apply endpoint stabilization
         stabilizeEndpoints()
         
@@ -473,6 +502,7 @@ open class ImprovedSwipeGestureRecognizer {
      * reuse objects on subsequent swipes.
      */
     fun reset() {
+        shortLetterStroke = null
         _rawPath.clear()
         _smoothedPath.clear()
         _timestamps.clear()

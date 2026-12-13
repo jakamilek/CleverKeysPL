@@ -11,7 +11,7 @@ import java.util.zip.ZipFile
  * [GeometricDictionary] whose index i IS the word's ordinal frequency rank r(w), or —
  * via [readEntries] — the raw `(canonical word, uint8 rank)` records for consumers that
  * need the rank BYTE rather than the ordinal (the CTC lexicon's `255 − rank` scale).
- * There is ONE parser; [read] is a projection of [readEntries].
+ * Both entry points use the same stable rank buckets.
  *
  * This PORTS (does not import) the V2 canonical-section layout documented at
  * `BinaryDictionaryLoader.kt:55-90`; that loader imports `android.content.Context` /
@@ -57,8 +57,15 @@ object CkdtDictionaryReader {
 
     /** Read a CKDT dictionary from an in-memory byte array. */
     fun read(bytes: ByteArray, language: String, version: Long = 1L): GeometricDictionary {
-        val ordered = readEntries(bytes)
-        return ArrayBackedDictionary(language, version, Array(ordered.size) { ordered[it].word })
+        val ordered = parse(bytes)
+        val frequencies = if (language == "pl") ordered.ranks else null
+        if (frequencies != null) {
+            for (i in frequencies.indices) {
+                val rank = frequencies[i].toInt() and 255
+                frequencies[i] = (255 - rank).coerceAtLeast(1).toByte()
+            }
+        }
+        return ArrayBackedDictionary(language, version, ordered.words, frequencies)
     }
 
     /**
@@ -76,12 +83,22 @@ object CkdtDictionaryReader {
      * Parse the canonical section into [Entry] records in the same deterministic order
      * [read] uses: rank ascending, original file order as the (stable) tie-break.
      *
-     * This is THE parser — [read] is a thin projection of it onto [GeometricDictionary].
+     * Only consumers of this API need an Entry object for each word.
      */
     fun readEntries(input: InputStream): List<Entry> = readEntries(input.readBytes())
 
     /** [readEntries] over an in-memory byte array. */
     fun readEntries(bytes: ByteArray): List<Entry> {
+        val ordered = parse(bytes)
+        return List(ordered.words.size) { i ->
+            checkInterrupted()
+            Entry(ordered.words[i], ordered.ranks[i].toInt() and 255)
+        }
+    }
+
+    private class RankedWords(val words: Array<String>, val ranks: ByteArray)
+
+    private fun parse(bytes: ByteArray): RankedWords {
         checkInterrupted()
         require(bytes.size >= HEADER_SIZE_V2) {
             "CKDT file too short: ${bytes.size} bytes < header $HEADER_SIZE_V2"
@@ -104,30 +121,42 @@ object CkdtDictionaryReader {
         val canonicalOffset = buffer.int
         // Skip normalized/accent-map offsets + reserved — unused by this engine.
 
-        // Read the canonical section: (word, rank) pairs preserving file order.
+        // A rank is one unsigned byte. Count before allocating the output so
+        // malformed lengths/counts cannot drive allocations or cross the buffer.
+        require(canonicalOffset in HEADER_SIZE_V2..bytes.size)
+        require(wordCount <= (bytes.size - canonicalOffset) / 3)
         buffer.position(canonicalOffset)
-        val words = arrayOfNulls<String>(wordCount)
-        val ranks = IntArray(wordCount)
-        for (i in 0 until wordCount) {
+        val next = IntArray(256)
+        repeat(wordCount) {
             checkInterrupted()
-            val len = buffer.short.toInt() and 0xFFFF
-            val wb = ByteArray(len)
-            buffer.get(wb)
-            words[i] = String(wb, Charsets.UTF_8)
-            ranks[i] = buffer.get().toInt() and 0xFF
+            val length = buffer.short.toInt() and 0xffff
+            require(length < buffer.remaining()) { "Truncated CKDT record" }
+            buffer.position(buffer.position() + length)
+            next[buffer.get().toInt() and 255]++
+        }
+        var start = 0
+        for (rank in next.indices) {
+            val count = next[rank]
+            next[rank] = start
+            start += count
         }
 
-        // Stable ordinal order = (rank asc, file order asc). Sort an index array by
-        // rank; ties keep file order because we sort the ascending 0..n index list
-        // with a stable comparator keyed on rank only.
-        val order = (0 until wordCount).sortedBy {
+        // Fill each bucket in file order. Ties must keep their exact positions
+        // because the Polish case index references the original sorted ordinals.
+        buffer.position(canonicalOffset)
+        val words = Array(wordCount) { "" }
+        val ranks = ByteArray(wordCount)
+        repeat(wordCount) {
             checkInterrupted()
-            ranks[it]
-        }  // sortedBy is stable
-        return List(wordCount) {
-            checkInterrupted()
-            Entry(words[order[it]]!!, ranks[order[it]])
+            val length = buffer.short.toInt() and 0xffff
+            val offset = buffer.position()
+            buffer.position(offset + length)
+            val rank = buffer.get()
+            val slot = next[rank.toInt() and 255]++
+            words[slot] = String(bytes, offset, length, Charsets.UTF_8)
+            ranks[slot] = rank
         }
+        return RankedWords(words, ranks)
     }
 
     /** Keep retired swipe workers from finishing a large parse or rank sort. */

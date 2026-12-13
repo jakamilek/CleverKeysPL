@@ -9,6 +9,7 @@ import tribixbite.cleverkeys.prefs.ExtraKeysPreference
 object LayoutModifier {
     private lateinit var globalConfig: Config
     private lateinit var bottom_row: KeyboardData.Row
+    private lateinit var polishBottomRow: KeyboardData.Row
     private lateinit var number_row_no_symbols: KeyboardData.Row
     private lateinit var number_row_symbols: KeyboardData.Row
     private lateinit var num_pad: KeyboardData
@@ -71,7 +72,22 @@ object LayoutModifier {
         }
 
         // Add the bottom row before computing the extra keys
-        var newKw = if (kw.bottom_row) kw.insert_row(bottom_row, kw.rows.size) else kw
+        val polish = kw.name in setOf("QWERTY (Polski)", "QWERTY (Polski2)", "Polski2")
+        val existing = kw.rows.lastOrNull()
+        val embeddedControls = existing?.keys?.size == 5 &&
+            existing.keys[2].keys[0] == KeyValue.getKeyByName("space")
+        var newKw = when {
+            polish && kw.bottom_row -> kw.insert_row(polishBottomRow, kw.rows.size)
+            polish && embeddedControls && existing != null -> {
+                val keys = polishBottomRow.keys.mapIndexed { i, key ->
+                    val old = existing.keys[i]
+                    if (i == 2) old else key.copy(width = old.width, shift = old.shift)
+                }
+                kw.replaceLastRow(existing.copy(keys = keys))
+            }
+            kw.bottom_row -> kw.insert_row(bottom_row, kw.rows.size)
+            else -> kw
+        }
 
         // Compose keys to add to the layout
         // 'extra_keys_keyset' reflects changes made to 'extra_keys'
@@ -90,7 +106,21 @@ object LayoutModifier {
             )
         }
 
+        val topLetterKeys = if (polish) newKw.rows.firstOrNull { row ->
+            row.keys.any { key -> key.keys[0]?.let { it.getKind() == KeyValue.Kind.Char && it.getChar().isLetter() } == true }
+        }?.keys.orEmpty() else emptyList()
+
         newKw = newKw.mapKeys(object : KeyboardData.MapKeyValues() {
+            override fun apply(k: KeyboardData.Key): KeyboardData.Key {
+                val mapped = super.apply(k)
+                val center = k.keys[0]
+                if (k.holdSubkeys && center == KeyValue.getKeyByName("enter"))
+                    return mapped.withKeyValue(0, KeyValue.getKeyByName("enter"))
+                if (polish && center?.getKind() == KeyValue.Kind.Char && center.getChar().isLetter())
+                    return mapped.copy(holdLetterVariants = true, preferDigitOnHold = topLetterKeys.any { it === k })
+                return mapped
+            }
+
             override fun apply(key: KeyValue, localized: Boolean): KeyValue? {
                 if (localized && !extra_keys.containsKey(key)) return null
                 if (remove_keys.contains(key)) return null
@@ -292,6 +322,10 @@ object LayoutModifier {
             number_row_no_symbols = KeyboardData.load_row(res, R.xml.number_row_no_symbols)
             number_row_symbols = KeyboardData.load_row(res, R.xml.number_row)
             bottom_row = KeyboardData.load_row(res, R.xml.bottom_row)
+            val row = KeyboardData.load_row(res, R.xml.bottom_row_pl)
+            polishBottomRow = row.copy(keys = row.keys.mapIndexed { i, key ->
+                key.copy(holdSubkeys = i != 2)
+            })
             num_pad = KeyboardData.load_num_pad(res)
         } catch (e: Exception) {
             throw RuntimeException(e.message) // Not recoverable

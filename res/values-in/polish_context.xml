@@ -1,0 +1,12 @@
+<resources>
+    <string name="pl_ctx_title">Konteks geser bahasa Polandia</string>
+    <string name="pl_ctx_desc">Ejaan berdasarkan kata sebelumnya tanpa HerBERT</string>
+    <string name="pl_ctx_base">Hanya ze/że</string>
+    <string name="pl_ctx_cautious">Hati-hati</string>
+    <string name="pl_ctx_balanced">Seimbang</string>
+    <string name="pl_ctx_extended">Diperluas</string>
+    <string name="pl_ctx_caps">Nama diri bahasa Polandia</string>
+    <string name="pl_ctx_comma">Koma otomatis</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Backspace membatalkan koma.</string>
+    <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
+</resources>

@@ -1,0 +1,12 @@
+<resources>
+    <string name="pl_ctx_title">폴란드어 스와이프 문맥</string>
+    <string name="pl_ctx_desc">HerBERT 없이 앞 단어에 따라 맞춤법 선택</string>
+    <string name="pl_ctx_base">ze/że만</string>
+    <string name="pl_ctx_cautious">신중하게</string>
+    <string name="pl_ctx_balanced">균형 있게</string>
+    <string name="pl_ctx_extended">확장</string>
+    <string name="pl_ctx_caps">폴란드어 고유 명사</string>
+    <string name="pl_ctx_comma">자동 쉼표</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. 백스페이스로 쉼표를 취소합니다.</string>
+    <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
+</resources>

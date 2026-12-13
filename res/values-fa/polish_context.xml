@@ -1,0 +1,12 @@
+<resources>
+    <string name="pl_ctx_title">بافت نوشتار کشیدنی لهستانی</string>
+    <string name="pl_ctx_desc">انتخاب املا بر اساس واژه‌های قبلی بدون HerBERT</string>
+    <string name="pl_ctx_base">فقط ze/że</string>
+    <string name="pl_ctx_cautious">محتاط</string>
+    <string name="pl_ctx_balanced">متعادل</string>
+    <string name="pl_ctx_extended">گسترده</string>
+    <string name="pl_ctx_caps">نام‌های خاص لهستانی</string>
+    <string name="pl_ctx_comma">ویرگول خودکار</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. پس‌بر ویرگول را حذف می‌کند.</string>
+    <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
+</resources>

@@ -17,6 +17,24 @@ import tribixbite.cleverkeys.prefs.LayoutsPreference
  * Both Config.kt and SettingsActivity.kt should reference these constants.
  */
 object Defaults {
+    const val HERBERT_LIVE_ENABLED = false
+    const val HERBERT_CONTEXT_WORDS = 24
+    const val HERBERT_MIN_CONTEXT = 8
+    const val HERBERT_MAX_CONTEXT = 48
+    const val HERBERT_WAIT_MS = 350
+    const val BACKSPACE_TAP_MODE = 0
+    const val BACKSPACE_HOLD_SELECT = true
+    const val BACKSPACE_RELEASE_DELETE = true
+    const val PUNCTUATION_REMOVE_SPACE = true
+    const val PUNCTUATION_ADD_SPACE = true
+    const val FORMAT_SEARCH_FIELDS = false
+    const val NUMERIC_PERIOD_CAPS = true
+    const val SHIFT_WORD_CASE = true
+    const val SHIFT_WORD_END = true
+    const val SHOW_CASE_VARIANTS = true
+    const val EXACT_ADD_FIRST = true
+    const val RESET_SUGGESTIONS_ON_DELETE = true
+
     // Appearance
     const val THEME = "cleverkeysdark"
     // 2026-05-15: lowered from 30% to 27% — feels less cramped on most phones
@@ -83,7 +101,7 @@ object Defaults {
     // word recognition, which teaches new users the gesture worked. The
     // "distracting" concern is best handled per-user via the toggle.
     const val HAPTIC_SWIPE_COMPLETE = true
-    const val LONGPRESS_TIMEOUT = 600
+    const val LONGPRESS_TIMEOUT = 200
     const val LONGPRESS_INTERVAL = 25
     const val KEYREPEAT_ENABLED = true
     // 2026-05-15: changed default to true — letter auto-repeat is rarely
@@ -664,6 +682,9 @@ class Config private constructor(
     @JvmField var swipe_show_debug_scores = false
     @JvmField var suggestion_provenance_markers = false // Opt-in origin markers in the suggestion bar (audit §2.3 Tier 2)
     @JvmField var show_exact_typed_word = true  // #42: Tap-to-add exact typed word to dictionary
+    @JvmField var herbert_live_enabled = Defaults.HERBERT_LIVE_ENABLED
+    @JvmField var herbert_context_words = Defaults.HERBERT_CONTEXT_WORDS
+    @JvmField var herbert_wait_ms = Defaults.HERBERT_WAIT_MS
     @JvmField var word_prediction_enabled = false
     @JvmField var suggestion_bar_opacity = 0
 
@@ -753,10 +774,17 @@ class Config private constructor(
     @JvmField var geo_endpoint_inset_kw = Defaults.GEO_ENDPOINT_INSET_KW
     // CTC engine knob (read by CtcEngineAdapter per decode).
     @JvmField var ctc_beam_width = Defaults.CTC_BEAM_WIDTH
+    @JvmField var polish_case_ranking = false
+    @JvmField var polish_context_level = 2
+    @JvmField var polish_context_caps = true
+    @JvmField var polish_auto_comma = false
     @JvmField var swipe_context_rescoring = Defaults.SWIPE_CONTEXT_RESCORING
     @JvmField var termux_mode_enabled = false
     @JvmField var auto_space_after_suggestion = true  // Add trailing space after selecting suggestion
     @JvmField var auto_space_before_suggestion = true  // Add leading space before tapped suggestion
+    @JvmField var edit_behavior: EditBehaviorOptions? = EditBehaviorOptions()
+
+    // Retained field symbols for historical test/API compatibility; no preference reader.
     @JvmField var backspace_undo_swipe = true  // Backspace after swipe deletes entire swiped word
     @JvmField var backspace_undo_autocorrect = true  // #110: Backspace after autocorrect reverts to original word
 
@@ -1066,8 +1094,11 @@ class Config private constructor(
         termux_mode_enabled = _prefs.getBoolean("termux_mode_enabled", Defaults.TERMUX_MODE_ENABLED)
         auto_space_after_suggestion = _prefs.getBoolean("auto_space_after_suggestion", Defaults.AUTO_SPACE_AFTER_SUGGESTION)
         auto_space_before_suggestion = _prefs.getBoolean("auto_space_before_suggestion", Defaults.AUTO_SPACE_BEFORE_SUGGESTION)
-        backspace_undo_swipe = _prefs.getBoolean("backspace_undo_swipe", Defaults.BACKSPACE_UNDO_SWIPE)
-        backspace_undo_autocorrect = _prefs.getBoolean("backspace_undo_autocorrect", Defaults.BACKSPACE_UNDO_AUTOCORRECT)
+        herbert_live_enabled = safeGetBoolean(_prefs, "herbert_live_enabled", Defaults.HERBERT_LIVE_ENABLED)
+        herbert_context_words = safeGetInt(_prefs, "herbert_context_words", Defaults.HERBERT_CONTEXT_WORDS)
+            .coerceIn(Defaults.HERBERT_MIN_CONTEXT, Defaults.HERBERT_MAX_CONTEXT)
+        herbert_wait_ms = safeGetInt(_prefs, "herbert_wait_ms", Defaults.HERBERT_WAIT_MS).coerceIn(100, 1000)
+        edit_behavior = readEditBehaviorPreferences(_prefs)
         swipe_debug_detailed_logging = _prefs.getBoolean("swipe_debug_detailed_logging", Defaults.SWIPE_DEBUG_DETAILED_LOGGING)
         // L1: canonicalize case at read — an imported/hand-edited "CTC" must drive the
         // router, provenance tagging, and the settings UI exactly like "ctc".
@@ -1078,6 +1109,10 @@ class Config private constructor(
         geo_endpoint_inset_kw = safeGetFloat(_prefs, "geo_endpoint_inset_kw", Defaults.GEO_ENDPOINT_INSET_KW)
         ctc_beam_width = safeGetInt(_prefs, "ctc_beam_width", Defaults.CTC_BEAM_WIDTH)
             .coerceIn(10, 300)  // clamp mirrors onnx_xnnpack_threads' defensive pattern
+        polish_case_ranking = safeGetBoolean(_prefs, "polish_case_ranking", false)
+        polish_context_level = safeGetInt(_prefs, "polish_context_level", 2).coerceIn(0, 3)
+        polish_context_caps = safeGetBoolean(_prefs, "polish_context_caps", true)
+        polish_auto_comma = safeGetBoolean(_prefs, "polish_auto_comma", false)
         swipe_context_rescoring = _prefs.getBoolean(
             "swipe_context_rescoring", Defaults.SWIPE_CONTEXT_RESCORING
         )
@@ -1141,6 +1176,7 @@ class Config private constructor(
      * fails to compile here rather than silently publishing a placeholder.
      */
     private fun buildSnapshot(): ConfigSnapshot = ConfigSnapshot(
+        edit_behavior = edit_behavior ?: EditBehaviorOptions(),
         circle_sensitivity = circle_sensitivity,
         tap_duration_threshold = tap_duration_threshold,
         double_tap_lock_shift = double_tap_lock_shift,
@@ -1159,6 +1195,7 @@ class Config private constructor(
         swipe_dist_px = swipe_dist_px,
         slide_step_px = slide_step_px,
         swipe_typing_enabled = swipe_typing_enabled,
+        swipe_engine_mode = swipe_engine_mode,
         slider_speed_smoothing = slider_speed_smoothing,
         slider_speed_max = slider_speed_max,
         marginTop = marginTop,
@@ -1387,6 +1424,16 @@ class Config private constructor(
         fun key_down(key: KeyValue?, isSwipe: Boolean)
         fun key_up(key: KeyValue?, mods: Pointers.Modifiers, isKeyRepeat: Boolean = false)
         fun mods_changed(mods: Pointers.Modifiers)
+        /** A plain Shift tap may edit the word the user returned to. */
+        fun tryWordCapitalization(): Boolean = false
+        fun beginBackspaceHold(): Boolean = false
+        fun beginBackspaceDrag(): Boolean = false
+        fun deleteBackspaceHoldWord(): Boolean = false
+        fun previewPreviousBackspaceWord(): Boolean = false
+        /** Signed Unicode character count; one validated update per movement. */
+        fun stepBackspaceHold(direction: Int): Boolean = false
+        fun finishBackspaceHold(commit: Boolean) {}
+        fun keepBackspaceHoldSelection() {}
     }
 
     companion object {
@@ -1892,3 +1939,21 @@ class Config private constructor(
         }
     }
 }
+
+
+/** Safe, clamped reads also used by reactive settings after import/reset. */
+internal fun readEditBehaviorPreferences(prefs: SharedPreferences): EditBehaviorOptions = EditBehaviorOptions(
+    tapMode = Config.safeGetInt(prefs, "backspace_tap_mode", Defaults.BACKSPACE_TAP_MODE)
+        .takeIf { it in EditBehaviorRanges.BACKSPACE_TAP_MODE } ?: Defaults.BACKSPACE_TAP_MODE,
+    holdSelect = Config.safeGetBoolean(prefs, "backspace_hold_select", Defaults.BACKSPACE_HOLD_SELECT),
+    releaseDelete = Config.safeGetBoolean(prefs, "backspace_release_delete", Defaults.BACKSPACE_RELEASE_DELETE),
+    punctuationRemoveSpace = Config.safeGetBoolean(prefs, "punctuation_remove_space", Defaults.PUNCTUATION_REMOVE_SPACE),
+    punctuationAddSpace = Config.safeGetBoolean(prefs, "punctuation_add_space", Defaults.PUNCTUATION_ADD_SPACE),
+    formatSearchFields = Config.safeGetBoolean(prefs, "format_search_fields", Defaults.FORMAT_SEARCH_FIELDS),
+    numericPeriodCaps = Config.safeGetBoolean(prefs, "numeric_period_caps", Defaults.NUMERIC_PERIOD_CAPS),
+    shiftWordCase = Config.safeGetBoolean(prefs, "shift_word_case", Defaults.SHIFT_WORD_CASE),
+    shiftWordEnd = Config.safeGetBoolean(prefs, "shift_word_end", Defaults.SHIFT_WORD_END),
+    showCaseVariants = Config.safeGetBoolean(prefs, "show_case_variants", Defaults.SHOW_CASE_VARIANTS),
+    exactAddFirst = Config.safeGetBoolean(prefs, "exact_add_first", Defaults.EXACT_ADD_FIRST),
+    resetSuggestionsOnDelete = Config.safeGetBoolean(prefs, "reset_suggestions_on_delete", Defaults.RESET_SUGGESTIONS_ON_DELETE)
+)

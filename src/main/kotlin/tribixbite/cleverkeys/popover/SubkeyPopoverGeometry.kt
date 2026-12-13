@@ -89,3 +89,21 @@ object SubkeyPopoverGeometry {
         SwipeDirection.SW, SwipeDirection.S, SwipeDirection.SE -> 1
     }
 }
+
+/** Coordinates are relative to the keyboard; a popup can extend above its top edge. */
+data class SubkeyRow(val left: Int, val top: Int, val width: Int, val height: Int, val count: Int) {
+    fun indexAt(x: Float, y: Float, restY: Float): Int? {
+        // Slide along the keys while the highlighted label stays visible above the finger.
+        if (x < left || x >= left + width || y < top || y > restY + height * 0.3f) return null
+        return ((x - left) * count / width).toInt().coerceIn(0, count - 1)
+    }
+
+    companion object {
+        fun above(x: Float, y: Float, metrics: SubkeyPopoverMetrics, count: Int): SubkeyRow {
+            val width = (metrics.cellWidth * count).coerceAtMost(metrics.viewWidth).toInt().coerceAtLeast(1)
+            val height = metrics.cellHeight.toInt().coerceAtLeast(1)
+            val left = (x - width / 2f).toInt().coerceIn(0, (metrics.viewWidth.toInt() - width).coerceAtLeast(0))
+            return SubkeyRow(left, (y - height * 1.35f).toInt(), width, height, count)
+        }
+    }
+}

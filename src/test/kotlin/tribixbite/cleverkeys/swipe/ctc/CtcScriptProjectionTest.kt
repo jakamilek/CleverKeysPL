@@ -15,6 +15,30 @@ import org.junit.Test
  * alphabet**, because `й` decomposes into `и` + a combining breve that no key emits.
  */
 class CtcScriptProjectionTest {
+    @Test fun polishMarksAndPackUpgrade() {
+        assertThat(CtcAzProjection.project("ĄĆĘŁŃÓŚŹŻ")).isEqualTo("acelnoszz")
+        assertThat(CtcAzProjection.project("Łódź")).isEqualTo("lodz")
+        assertThat(CtcImportedPackSupport.packFingerprint(123L, 456L)).isNotEqualTo("123:456")
+        val words = List(2000) { "ł" + ('a' + it / 676) + ('a' + it / 26 % 26) + ('a' + it % 26) }
+        val report = CtcImportedPackSupport.evaluate("pl", words)
+        assertThat(report.eligible).isTrue()
+        assertThat(report.projectable).isEqualTo(words.size)
+    }
+
+    @Test fun polishCollisionGroupsDoNotChangeTheBeamLexicon() {
+        val entries = linkedMapOf("ze" to 2.0, "że" to 7.0, "pisze" to 4.0, "piszę" to 4.0,
+            "pracą" to 1.0, "praca" to 5.0, "sadza" to 6.0, "sądzą" to 3.0, "łódź" to 8.0)
+        val plain = CtcAzProjection.projectLexicon(entries)
+        val pl = CtcScriptProjection.projectLexicon(entries, CtcAzProjection::project, true)
+        assertThat(plain.polishForms).isEmpty()
+        assertThat(pl.freqs).isEqualTo(plain.freqs)
+        assertThat(pl.display).isEqualTo(plain.display)
+        assertThat(pl.display["lodz"]).isEqualTo("łódź")
+        assertThat(pl.polishForms).isEqualTo(mapOf(
+            "ze" to listOf("że", "ze"), "pisze" to listOf("pisze", "piszę"),
+            "praca" to listOf("praca", "pracą"), "sadza" to listOf("sadza", "sądzą")))
+    }
+
 
     private fun projectorFor(language: String) =
         CtcScriptProjection.projectorFor(language, CtcScriptSupport.alphabetFor(language))

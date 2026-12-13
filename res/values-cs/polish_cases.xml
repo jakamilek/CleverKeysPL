@@ -1,0 +1,4 @@
+<resources>
+    <string name="polish_case_ranking_title">Skloňování po předložkách (experimentální)</string>
+    <string name="polish_case_ranking_desc">S polským slovníkem v13 vybere tvar podstatného jména z prvních tří výsledků gesta. Funguje místně při vypnutém modelu HerBERT.</string>
+</resources>

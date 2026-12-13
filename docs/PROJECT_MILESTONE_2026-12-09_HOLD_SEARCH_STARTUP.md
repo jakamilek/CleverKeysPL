@@ -1,0 +1,11 @@
+# Polski2 — przytrzymanie, wyszukiwanie i start, 9 grudnia 2026
+
+CleverKeysPL, trial/polish-keyboard-controls, PR #5. Punktem wyjścia jest f4f7fe3ed684842e249135dc055078a4c9ee9ae7. Użytkownik potwierdził na Nubii krótki swipe „po” w dotychczasowym APK z zielonego CI #204 (90a9ba540cebd12ca0aa771e35e17ace3f063e18). Wcześniejszy odbiór cofania autokorekty opisuje [osobny raport](PROJECT_MILESTONE_2026-12-09_AUTOCORRECT_PHONE.md).
+
+W Pointers i Config wszystkie klawisze korzystają z jednego czasu rozpoznania przytrzymania, domyślnie 200 ms. Wartość zapisana w ustawieniach ma pierwszeństwo. Odstępy powtarzania i opóźnienie kasowania już zaznaczonego słowa są osobne. W polskim rzędzie wariantów SubkeyPopoverState ustawia wybór przy otwarciu, mały ruch palca go zachowuje, a zwolnienie zatwierdza. Bez historii wybrany jest środkowy wariant (prawy z dwóch środkowych). Przy zgodzie na uczenie Keyboard2View zlicza wybory osobno dla klawiszy w pamięci danego widoku. W polach haseł i polach blokujących personalizację histogram jest nieaktywny.
+
+EditorSpacingPolicy, KeyEventHandler i SuggestionHandler rozpoznają akcję SEARCH z flagami Androida. Po kropce wpisanej w wyszukiwaniu klawiatura nie dopisuje spacji, także przy kontynuacji gestem lub podpowiedzią. Dodano przykłady regresyjne w EditorSpacingIntegrationTest i SuggestionTapPartialReplaceTest.
+
+Przy przygotowywaniu podpowiedzi początkowych SuggestionHandler na API 31+ pobiera obie strony kursora i zaznaczenie jednym zapytaniem, jeżeli edytor je obsługuje. StartupWordPolicy pomija kandydatów, którzy nie mogą już wejść do najlepszych wyników. Odczyt tablic Compose przy zimnym starcie jest buforowany zarówno w wygenerowanym pliku, jak i w generatorze. Nie ustalono czasu ani przyczyny przerwy 2–3 s na urządzeniu.
+
+Sprawdzenia lokalne obejmowały git diff --check, generator Compose (51 928 bajtów) oraz 1200 porównań algorytmu selekcji z pełnym sortowaniem w niezależnej symulacji. Gradle nie pobrał dystrybucji 8.10.2. Wynik pełnej kompilacji, artefakt i suma kontrolna nowej próby wymagają sprawdzenia w Actions. Na urządzeniu sprawdzić przytrzymanie litery i 123, wybór bez przesuwania, example.pl po wpisaniu lub swipe oraz czas do przyjęcia pierwszej litery przy pierwszym i kolejnych otwarciach klawiatury.

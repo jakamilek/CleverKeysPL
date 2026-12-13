@@ -1,0 +1,12 @@
+<resources>
+    <string name="pl_ctx_title">Konteksto ng pag-swipe sa Polish</string>
+    <string name="pl_ctx_desc">Baybay batay sa mga naunang salita nang walang HerBERT</string>
+    <string name="pl_ctx_base">ze/że lang</string>
+    <string name="pl_ctx_cautious">Maingat</string>
+    <string name="pl_ctx_balanced">Balanse</string>
+    <string name="pl_ctx_extended">Pinalawak</string>
+    <string name="pl_ctx_caps">Mga pangalang pantangi sa Polish</string>
+    <string name="pl_ctx_comma">Awtomatikong kuwit</string>
+    <string name="pl_ctx_comma_desc">„Wiem, że”. Inaalis ng Backspace ang kuwit.</string>
+    <string name="pl_ctx_caps_desc">Miasto Łódź · drewniana łódź</string>
+</resources>
