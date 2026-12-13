@@ -1,0 +1,26 @@
+name: Polish context teacher research
+on:
+  push:
+    branches: [research/polish-tiny-context-v2]
+    paths:
+      - scripts/pl_tiny_context/teacher.py
+      - .github/workflows/pl-tiny-teacher.yml
+permissions:
+  contents: read
+jobs:
+  public-train-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/pl_tiny_context
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/UniversalDependencies/UD_Polish-PDB/4a551ce2889daf07dae6027df0dd44670552ce87/pl_pdb-ud-train.conllu -o train.conllu
+          python -m pip install -q torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -q transformers==4.57.6 numpy==2.2.6 sacremoses==0.1.1 sentencepiece==0.2.1
+          python scripts/pl_tiny_context/teacher.py
