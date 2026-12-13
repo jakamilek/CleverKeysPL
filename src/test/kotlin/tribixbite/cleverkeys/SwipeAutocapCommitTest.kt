@@ -748,6 +748,51 @@ class SwipeAutocapCommitTest {
         verify { ic.commitText("ze ", 1) }
     }
 
+    private fun tinyModel() = java.io.File("src/main/assets/pl_tiny/v3.bin").inputStream()
+        .use { TinyPolishModel.from(it) }
+
+    @Test fun tinyPlScoresMatchTrainerAndSkipNewSentences() {
+        val model = tinyModel()
+        assertWithMessage("Polish CRC").that(model.commaScore(TinyPolishModel.tokens("Myślę "), "że")).isEqualTo(62)
+        assertWithMessage("negative").that(model.commaScore(TinyPolishModel.tokens("Wracam "), "ze")).isEqualTo(-73)
+        assertWithMessage("stop").that(TinyPolishModel.tokens("Inne zdanie. ")).isEmpty()
+        assertWithMessage("duplicate").that(TinyPolishModel.tokens("Wiem, ")).isEmpty()
+        assertWithMessage("new sentence").that(model.rank(emptyList(), listOf("ze", "że", "we"))).isEqualTo(0)
+    }
+
+    @Test fun tinyPlManualReplacementCommitsChosenFormWithOneComma() {
+        val model = tinyModel()
+        mockkObject(TinyPolishRuntime)
+        try {
+            every { TinyPolishRuntime.model } returns model
+            config.swipe_engine_mode = "polish_hybrid"
+            config.word_prediction_enabled = true
+            config.polish_auto_comma = true
+            config.polish_tiny_v3 = true
+            config.herbert_live_enabled = false
+            every { dictionary.getCurrentLanguage() } returns "pl"
+            every { contextTracker.wasLastInputSwipe() } returns false
+            every { contextTracker.getLastCommitSource() } returns PredictionSource.SWIPE
+            every { contextTracker.getLastAutoInsertedWord() } returns "ze"
+            every { contextTracker.getCurrentWord() } returns "ze"
+            val buffer = editorBuffer("Wiem ze ")
+            every { contextTracker.getCurrentWord() } returns "ze"
+            every { ic.getSelectedText(any()) } returns null
+            every { ic.getTextAfterCursor(any(), any()) } returns ""
+            every { ic.getExtractedText(any(), any()) } returns null
+            every { ic.deleteSurroundingText(any(), 0) } answers {
+                buffer.delete(buffer.length - firstArg<Int>(), buffer.length)
+                true
+            }
+            val h = handler()
+            h.setFieldPersonalizedLearningAllowed(true)
+            h.onSuggestionSelected("że", ic, noCapsField(), resources, isManualSelection = true)
+            assertWithMessage("manual choice").that(buffer.toString()).isEqualTo("Wiem, że ")
+        } finally {
+            unmockkObject(TinyPolishRuntime)
+        }
+    }
+
     @Test fun commaCanUseDictionaryOnlySpelling() {
         every { predictor.isInDictionary("że", false) } returns true
         zeSwipe("Myślę, ", listOf("ze", "we"))

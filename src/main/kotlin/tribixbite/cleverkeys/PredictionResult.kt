@@ -19,5 +19,6 @@ data class PredictionResult @JvmOverloads constructor(
     @JvmField val scores: List<Int>, // Scores as integers (0-1000 range)
     @JvmField val languages: List<String>? = null,
     val polishForms: Map<String, List<String>> = emptyMap(),
-    val polishCasePicker: PolishCasePicker? = null
+    val polishCasePicker: PolishCasePicker? = null,
+    val combinedPolish: Boolean = false
 )

@@ -54,6 +54,21 @@ class SuggestionHandler(
     private val contractionManager: ContractionManager,
     private val keyeventhandler: KeyEventHandler
 ) : KeyEventHandler.LearningHooks {
+    init { TinyPolishRuntime.warm(context, config) }
+
+    private fun tinyFor(info: EditorInfo?): TinyPolishModel? {
+        if (!config.polish_tiny_v3 || config.herbert_live_enabled ||
+            config.swipe_engine_mode != "polish_hybrid" || info == null ||
+            !completionFieldAllowed(info) || !EditorSpacingPolicy.allowsAutomaticSpacing(info, false) ||
+            EditorSpacingPolicy.keepPeriodAttached(info) || activeLanguageCode() != "pl") return null
+        return when (info.inputType and InputType.TYPE_MASK_VARIATION) {
+            InputType.TYPE_TEXT_VARIATION_NORMAL, InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE,
+            InputType.TYPE_TEXT_VARIATION_LONG_MESSAGE, InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT ->
+                TinyPolishRuntime.model
+            else -> null
+        }
+    }
+
     companion object {
         private const val TAG = "SuggestionHandler"
 
@@ -906,6 +921,7 @@ class SuggestionHandler(
         structuredAddOffer = null
         onEditorCursorChanged()
         config = newConfig
+        TinyPolishRuntime.warm(context, newConfig)
         HerbertLiveRuntime.configure(context, newConfig.herbert_live_enabled)
     }
 
@@ -1256,7 +1272,8 @@ class SuggestionHandler(
         origin: SuggestionOrigin? = null,
         languages: List<String>? = null,
         polishForms: Map<String, List<String>> = emptyMap(),
-        polishCasePicker: PolishCasePicker? = null
+        polishCasePicker: PolishCasePicker? = null,
+        combinedPolish: Boolean = false
     ) {
         // Swipe results replace whatever the bar shows — any next-word display state ends here,
         structuredCompletionOffer = null
@@ -1326,7 +1343,23 @@ class SuggestionHandler(
         } else {
             rescoreWithContext(transformedPredictions, scores, engineLanguages)
         }
-        val rescored = if (polishCasePicker != null && !passwordField && !shiftActive &&
+        val tiny = if (combinedPolish && !passwordField && !shiftActive && !shiftLocked &&
+            !autocapAtCursor && learnedSlate.promotedIndex == null && learnedSlate.languages == null &&
+            learnedSlate.words == predictions && learnedSlate.words.size == learnedSlate.scores.size)
+            tinyFor(editorInfo) else null
+        val tinyIndex = if (tiny != null && ic != null) runCatching {
+            val prefix = ic.getTextBeforeCursor(512, 0)?.toString() ?: return@runCatching 0
+            if (SmartAutoSpace.continuesUrl(prefix) || !ic.getSelectedText(0).isNullOrEmpty() ||
+                ic.getTextAfterCursor(1, 0)?.isEmpty() != true) return@runCatching 0
+            val index = tiny.rank(TinyPolishModel.tokens(prefix), learnedSlate.words)
+            if (index > 0 && predictionCoordinator.getWordPredictor()
+                    ?.isWordDisabled(learnedSlate.words[index]) == false) index else 0
+        }.getOrDefault(0) else 0
+        val rescored = if (tinyIndex > 0) {
+            val order = listOf(tinyIndex) + learnedSlate.words.indices.filter { it != tinyIndex }
+            learnedSlate.copy(words = order.map { learnedSlate.words[it] },
+                scores = order.map { learnedSlate.scores[it] })
+        } else if (polishCasePicker != null && !passwordField && !shiftActive &&
             !shiftLocked && !autocapAtCursor && config.polish_case_ranking &&
             config.swipe_engine_mode == "polish_hybrid" && !config.herbert_live_enabled &&
             learnedSlate.promotedIndex == null && learnedSlate.languages == null &&
@@ -1423,7 +1456,7 @@ class SuggestionHandler(
                 ) &&
                 barWords.size == barScores.size && barWords.size == barMetas.size
             val allowComma = polishField && config.polish_auto_comma
-            val contextualWord = if (polishField && ic != null &&
+            val contextualWord = if (tinyIndex == 0 && polishField && ic != null &&
                 PolishContextEngine.relevant(leader, level, config.polish_context_caps, config.polish_auto_comma)) {
                 val prefix = try { ic.getTextBeforeCursor(64, 0)?.toString() } catch (_: Exception) { null }
                 val wanted = prefix?.takeUnless { SmartAutoSpace.continuesUrl(it) }?.let {
@@ -2249,11 +2282,18 @@ class SuggestionHandler(
                 }
 
                 vlog { "Committing text: len=${textToInsert.length}" }
-                val comma = if (allowPolishComma && !isManualSelection && automaticSpacing &&
-                    !hasSpaceAfter && PolishContextEngine.canPunctuate(capitalizedWord)) {
-                    PolishComma.insert(inputConnection, capitalizedWord, textToInsert,
-                        config.polish_context_level, preCommitCursorPos)
-                } else null
+                val manualModel = if (isManualSelection && config.polish_auto_comma &&
+                    !inPasswordField && !inTermuxApp && !isRawPrediction && automaticSpacing &&
+                    !hasSpaceAfter && capitalizedWord == word) tinyFor(editorInfo) else null
+                val comma = when {
+                    manualModel != null -> PolishComma.insert(inputConnection, capitalizedWord,
+                        textToInsert, config.polish_context_level, preCommitCursorPos, manualModel)
+                    allowPolishComma && !isManualSelection && automaticSpacing &&
+                        !hasSpaceAfter && PolishContextEngine.canPunctuate(capitalizedWord) ->
+                        PolishComma.insert(inputConnection, capitalizedWord, textToInsert,
+                            config.polish_context_level, preCommitCursorPos)
+                    else -> null
+                }
                 val accepted = comma?.accepted ?: inputConnection.commitText(textToInsert, 1)
                 if (comma != null && !accepted) return null
                 if (accepted && isSwipeAutoInsert) processedWord = capitalizedWord

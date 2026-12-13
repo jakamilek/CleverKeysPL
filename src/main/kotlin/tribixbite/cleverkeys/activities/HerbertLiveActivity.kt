@@ -20,6 +20,7 @@ import tribixbite.cleverkeys.ai.HerbertLiveRuntime
 class HerbertLiveActivity : ComponentActivity() {
     private var busy by mutableStateOf(false)
     private var enabled by mutableStateOf(false)
+    private var tiny by mutableStateOf(false)
     private var words by mutableIntStateOf(Defaults.HERBERT_CONTEXT_WORDS)
     private var waitMs by mutableIntStateOf(Defaults.HERBERT_WAIT_MS)
     private var message by mutableIntStateOf(0)
@@ -56,6 +57,15 @@ class HerbertLiveActivity : ComponentActivity() {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(stringResource(R.string.herbert_live_title), style = MaterialTheme.typography.headlineSmall)
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text(stringResource(R.string.tiny_pl_label), Modifier.weight(1f))
+                            Switch(checked = tiny, enabled = !enabled && !busy, onCheckedChange = {
+                                tiny = it
+                                prefs.edit().putBoolean("polish_tiny_v3", it).apply()
+                                refreshConfig()
+                            })
+                        }
+                        Text(stringResource(R.string.tiny_pl_help))
                         Text(stringResource(R.string.herbert_live_explanation))
                         Text(stringResource(when (state) {
                             HerbertLiveRuntime.State.ABSENT -> R.string.herbert_live_absent
@@ -67,7 +77,7 @@ class HerbertLiveActivity : ComponentActivity() {
                         if (message != 0) Text(stringResource(message))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(stringResource(R.string.herbert_live_enable), Modifier.weight(1f))
-                            Switch(checked = enabled, enabled = !busy && hasModel && state != HerbertLiveRuntime.State.LOADING,
+                            Switch(checked = enabled, enabled = !tiny && !busy && hasModel && state != HerbertLiveRuntime.State.LOADING,
                                 onCheckedChange = { setLiveEnabled(it); message = 0 })
                         }
                         Text(stringResource(R.string.herbert_live_context, words))
@@ -95,7 +105,7 @@ class HerbertLiveActivity : ComponentActivity() {
                         }) { Text(stringResource(R.string.herbert_benchmark_remove)) }
                         OutlinedButton(onClick = {
                             setLiveEnabled(false)
-                            prefs.edit().remove("herbert_live_enabled").remove("herbert_context_words").remove("herbert_wait_ms").apply()
+                            prefs.edit().remove("polish_tiny_v3").remove("herbert_live_enabled").remove("herbert_context_words").remove("herbert_wait_ms").apply()
                             readSettings(); refreshConfig()
                         }, enabled = !busy) { Text(stringResource(R.string.herbert_live_reset)) }
                         OutlinedButton(onClick = { startActivity(Intent(this@HerbertLiveActivity, HerbertBenchmarkActivity::class.java)) },
@@ -112,6 +122,7 @@ class HerbertLiveActivity : ComponentActivity() {
     override fun onResume() { super.onResume(); readSettings() }
     private fun readSettings() {
         enabled = Config.safeGetBoolean(prefs, "herbert_live_enabled", Defaults.HERBERT_LIVE_ENABLED)
+        tiny = Config.safeGetBoolean(prefs, "polish_tiny_v3", false) && !enabled
         words = Config.safeGetInt(prefs, "herbert_context_words", Defaults.HERBERT_CONTEXT_WORDS)
             .coerceIn(Defaults.HERBERT_MIN_CONTEXT, Defaults.HERBERT_MAX_CONTEXT)
         waitMs = Config.safeGetInt(prefs, "herbert_wait_ms", Defaults.HERBERT_WAIT_MS).coerceIn(100, 1000)

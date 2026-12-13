@@ -1,0 +1,7 @@
+CleverKeysPL experimental Polish ranker and punctuation classifier v3
+Copyright 2026 CleverKeysPL contributors. Source code and quantized parameters under GNU GPL v3.
+Training sentences from UD Polish-LFG r2.17 by Agnieszka Patejuk and Adam Przepiórkowski,
+GNU GPL v3, https://github.com/UniversalDependencies/UD_Polish-LFG/tree/r2.17.
+Changes: extracted text, normalized duplicates and simulated traces, trained and quantized classifiers.
+Training procedure: scripts/pl_tiny_context/v3.py and V3.md in the CleverKeysPL repository.
+The APK does not contain the training corpus or the research-only Polish-PDB parameters.

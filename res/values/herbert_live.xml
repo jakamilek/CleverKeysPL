@@ -14,4 +14,6 @@
     <string name="herbert_live_wait">Maximum wait: %1$d ms. Timeout or the next keyboard touch commits the existing suggestion order.</string>
     <string name="herbert_live_statistics">Analyses: %1$d; accepted on time: %2$d; fallback: %3$d; latest analysis: %4$.1f ms. Counts only; no typed text.</string>
     <string name="herbert_live_reset">Reset SI settings</string>
+    <string name="tiny_pl_label">Small Polish model v3 (trial)</string>
+    <string name="tiny_pl_help">Requires Polish Hybrid. Scores swipe candidates locally and checks commas on suggestion taps when automatic commas are enabled. The model is bundled. Turn it off to enable HerBERT.</string>
 </resources>

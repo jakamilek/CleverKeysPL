@@ -14,4 +14,6 @@
     <string name="herbert_live_wait">Maksymalny czas oczekiwania: %1$d ms. Po jego upływie lub po następnym dotknięciu klawiatury słowo zostaje wstawione według dotychczasowej kolejności.</string>
     <string name="herbert_live_statistics">Analizy: %1$d; przyjęte w terminie: %2$d; powrót do dotychczasowej kolejności: %3$d; ostatnia analiza: %4$.1f ms. Same liczniki, bez wpisywanego tekstu.</string>
     <string name="herbert_live_reset">Przywróć ustawienia domyślne SI</string>
+    <string name="tiny_pl_label">Mały model PL v3 (test)</string>
+    <string name="tiny_pl_help">Wymaga Polish Hybrid. Ocenia lokalnie propozycje gestów i przecinki przy wyborze z paska. Przecinki wymagają włączenia automatycznych przecinków. Model jest wbudowany. Wyłącz go, aby włączyć HerBERT.</string>
 </resources>

@@ -25,12 +25,16 @@ internal object PolishComma {
     }
 
     fun insert(ic: InputConnection, word: String, ordinary: String, level: Int,
-               cursor: Int): Result? {
+               cursor: Int, manualModel: TinyPolishModel? = null): Result? {
         val before = runCatching {
             if (!endOfField(ic)) return null
-            ic.getTextBeforeCursor(64, 0)?.toString()
+            ic.getTextBeforeCursor(if (manualModel == null) 64 else 512, 0)?.toString()
         }.getOrNull() ?: return null
-        if (!PolishContextEngine.comma(before, word, level)) return null
+        if (manualModel != null) {
+            if (SmartAutoSpace.continuesUrl(before) ||
+                manualModel.commaScore(TinyPolishModel.tokens(before), word) < TinyPolishModel.MANUAL_LIMIT)
+                return null
+        } else if (!PolishContextEngine.comma(before, word, level)) return null
         val old = if (before.endsWith(" ")) " " else ""
         val trailing = if (ordinary.endsWith(" ")) " " else ""
         if (ordinary.trim(' ') != word) return null

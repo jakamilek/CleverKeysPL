@@ -424,8 +424,9 @@ class GeometricEngineAdapter(
                     )
                     // A timeout or an empty native response returns base by identity.
                     val cases = memo.cases
-                    if (ranked !== base && cases != null) displayed.copy(
-                        polishCasePicker = cases::pickAtCursor
+                    if (ranked !== base) displayed.copy(
+                        combinedPolish = true,
+                        polishCasePicker = if (cases == null) null else cases::pickAtCursor
                     ) else displayed
                 }
                 postIfNewest(generation, result, onResult)
