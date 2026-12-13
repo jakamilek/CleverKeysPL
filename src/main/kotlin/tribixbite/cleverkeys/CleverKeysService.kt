@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.res.Resources
+import android.graphics.Color
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.IBinder
@@ -22,6 +23,7 @@ import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import androidx.core.graphics.ColorUtils
 import tribixbite.cleverkeys.minimize.KeyboardMinimizer
 import tribixbite.cleverkeys.minimize.MinimizedKeyboardView
 import tribixbite.cleverkeys.minimize.MinimizedStyle
@@ -872,8 +874,25 @@ class CleverKeysService : InputMethodService(),
         if (digitStrip != null || scroll.parent !== top || !scroll.isShown || top.height <= 0 ||
             currentInputConnection == null || SuggestionBar.isPasswordField(editor)) return
 
-        val theme = _keyboardView.getTheme()
+        // The scroll view owns the suggestion background and is invisible while typing
+        // digits. Give the replacement its own opaque surface, even on translucent themes.
+        val palette = _keyboardView.getTheme()
+        val surface = (palette.suggestionBackgroundColor.takeIf { it != 0 }
+            ?: palette.colorKeyboardBackground.takeIf { it != 0 } ?: Color.DKGRAY) or Color.BLACK
+        val preferred = (palette.suggestionTextColor.takeIf { it != 0 }
+            ?: palette.labelColor) or Color.BLACK
+        val ink = when {
+            ColorUtils.calculateContrast(preferred, surface) >= 4.5 -> preferred
+            ColorUtils.calculateContrast(Color.WHITE, surface) >= 4.5 -> Color.WHITE
+            else -> Color.BLACK
+        }
+        val digitSize = minOf(
+            android.util.TypedValue.applyDimension(
+                android.util.TypedValue.COMPLEX_UNIT_SP, 19f, resources.displayMetrics
+            ), top.height * 0.65f, top.width * 0.08f
+        )
         val strip = LinearLayout(scroll.context).apply {
+            setBackgroundColor(surface)
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             isClickable = true
@@ -882,11 +901,15 @@ class CleverKeysService : InputMethodService(),
             val button = android.widget.TextView(strip.context).apply {
                 text = digit.toString()
                 gravity = android.view.Gravity.CENTER
-                setTextColor(theme.suggestionTextColor.takeIf { it != 0 } ?: theme.labelColor)
-                textSize = 19f
+                setTextColor(ink)
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, digitSize)
                 includeFontPadding = false
                 setSingleLine(true)
-                setBackgroundResource(android.R.drawable.list_selector_background)
+                background = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(ColorUtils.setAlphaComponent(ink, 48)),
+                    null, android.graphics.drawable.ColorDrawable(Color.WHITE)
+                )
                 setPadding(0, 0, 0, 0)
                 setOnClickListener {
                     if (digitStrip === strip && strip.isShown && scroll.parent === top) {
