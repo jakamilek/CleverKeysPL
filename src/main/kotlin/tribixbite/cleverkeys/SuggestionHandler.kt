@@ -1407,6 +1407,26 @@ class SuggestionHandler(
                 barMetas[0] = barMetas[0].copy(note = ProvenanceNote.PromotedByLearnedContext)
             }
 
+            // Resolve ze/że before the single auto-commit. The ordinary spelling
+            // strip also finds dictionary-only alternatives, but only AFTER commit.
+            val leader = barWords.firstOrNull()
+            val contextualZe = if ((leader == "ze" || leader == "że") &&
+                topLanguage == "pl" && barLanguages == null && promotedIndex == null &&
+                config.swipe_engine_mode == "polish_hybrid" && !config.herbert_live_enabled &&
+                !passwordField && !shiftActive && !shiftLocked && !autocapAtCursor &&
+                ic != null && editorInfo != null && completionFieldAllowed(editorInfo) &&
+                EditorSpacingPolicy.allowsAutomaticSpacing(editorInfo, false) &&
+                barWords.size == barScores.size && barWords.size == barMetas.size) {
+                val prefix = try { ic.getTextBeforeCursor(48, 0)?.toString() } catch (_: Exception) { null }
+                val wanted = prefix?.let { PolishSuggestionOrder.zeAfter(it) }
+                val predictor = predictionCoordinator.getWordPredictor()
+                if (wanted != null && predictor != null && !predictor.isWordDisabled(wanted) &&
+                    (wanted in barWords || predictor.isInDictionary(wanted, false))) {
+                    PolishSuggestionOrder.front(wanted, barWords, barScores, barMetas)
+                    wanted
+                } else null
+            } else null
+
             suggestionBar?.let { bar ->
                 bar.setShowDebugScores(config.swipe_show_debug_scores)
                 bar.setShowOriginMarkers(config.suggestion_provenance_markers)
@@ -1553,6 +1573,12 @@ class SuggestionHandler(
                         predictionCoordinator.getWordPredictor()?.let { predictor ->
                             PolishSuggestionOrder.arrange(committedWord ?: topPrediction, barWords,
                                 barScores, barMetas, predictor, committed = true, polishForms = polishForms)
+                            if (contextualZe != null && barWords.firstOrNull() == contextualZe) {
+                                val other = if (contextualZe == "że") "ze" else "że"
+                                if (other in barWords && !predictor.isWordDisabled(other)) {
+                                    PolishSuggestionOrder.move(other, 1, barWords, barScores, barMetas)
+                                }
+                            }
                         }
                     }
 

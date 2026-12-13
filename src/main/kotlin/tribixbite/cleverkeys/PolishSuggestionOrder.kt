@@ -2,6 +2,39 @@ package tribixbite.cleverkeys
 
 /** Reorder the visible strip after decoding. Keep scores and provenance with each spelling. */
 internal object PolishSuggestionOrder {
+    // Horizontal editor spacing only. A newline starts a fresh context.
+    fun zeAfter(prefix: String): String? {
+        val left = prefix.trimEnd(' ', '\t', '\u00a0', '\u202f')
+        if (left.endsWith(',')) return "że"
+        if (left.length == prefix.length) return null
+        val last = left.takeLastWhile { it.isLetter() }.lowercase()
+        return when (last) {
+            "mimo", "pomimo", "chyba", "dlatego" -> "że"
+            "razem", "wracam", "wróciłem", "wróciłam" -> "ze"
+            else -> null
+        }
+    }
+
+    fun front(word: String, words: MutableList<String>, scores: MutableList<Int>,
+              metas: MutableList<SuggestionMeta>) {
+        move(word, 0, words, scores, metas)
+        // Do not let final swipe autocorrect undo this exact spelling.
+        metas[0] = metas[0].copy(preserveExactCase = true)
+    }
+
+    fun move(word: String, target: Int, words: MutableList<String>,
+             scores: MutableList<Int>, metas: MutableList<SuggestionMeta>) {
+        val index = words.indexOf(word)
+        if (index == target) return
+        val score = if (index >= 0) scores.removeAt(index) else 0
+        val meta = if (index >= 0) metas.removeAt(index)
+            else SuggestionMeta(SuggestionOrigin.DICTIONARY_PREFIX, preserveExactCase = true)
+        if (index >= 0) words.removeAt(index)
+        words.add(target, word)
+        scores.add(target, score)
+        metas.add(target, meta)
+    }
+
     private val families = listOf("aą", "cć", "eę", "lł", "nń", "oó", "sś", "zżź")
 
     // Bounded fallback for spellings such as drze / drżę. Never scan the dictionary
@@ -40,19 +73,7 @@ internal object PolishSuggestionOrder {
         val anchorIndex = words.indexOf(anchor)
         val showAnchor = committed || known(anchor)
 
-        fun move(word: String, target: Int) {
-            val index = words.indexOf(word)
-            if (index == target) return
-            val score = if (index >= 0) scores.removeAt(index) else 0
-            val meta = if (index >= 0) metas.removeAt(index)
-                else SuggestionMeta(SuggestionOrigin.DICTIONARY_PREFIX, preserveExactCase = true)
-            if (index >= 0) words.removeAt(index)
-            words.add(target, word)
-            scores.add(target, score)
-            metas.add(target, meta)
-        }
-
-        if (showAnchor && anchorIndex != 0) move(anchor, 0)
+        if (showAnchor && anchorIndex != 0) move(anchor, 0, words, scores, metas)
         val folded = SwipeSurfaceVariants.foldPolish(anchor)
         val nearby = linkedSetOf<String>()
         // Prefer a change in the ending. Probe only single-letter substitutions
@@ -88,6 +109,6 @@ internal object PolishSuggestionOrder {
         }
         if (nearby.isEmpty()) findAlternative(anchor, ::known)?.let { nearby.add(it) }
         val start = if (showAnchor) 1 else 0
-        nearby.take(2).forEachIndexed { index, word -> move(word, start + index) }
+        nearby.take(2).forEachIndexed { index, word -> move(word, start + index, words, scores, metas) }
     }
 }

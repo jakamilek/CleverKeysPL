@@ -433,6 +433,64 @@ class SwipeAutocapCommitTest {
         assertWithMessage("disabled").that(words).containsExactly("drze")
     }
 
+    private fun zeSwipe(prefix: String, words: List<String>, allowed: Boolean = true): SuggestionHandler {
+        every { dictionary.getCurrentLanguage() } returns "pl"
+        config.swipe_engine_mode = "polish_hybrid"
+        config.word_prediction_enabled = true
+        config.polish_case_ranking = false
+        config.herbert_live_enabled = false
+        every { ic.getTextBeforeCursor(any(), any()) } answers { prefix.takeLast(firstArg<Int>()) }
+        val h = handler()
+        h.setFieldPersonalizedLearningAllowed(allowed)
+        h.handleSwipePredictionResults(words, words.indices.map { 100 - 10 * it },
+            ic, noCapsField(), resources, false, false, inputCoordinator)
+        return h
+    }
+
+    @Test fun commaPromotesZeBeforeCommitAndKeepsScores() {
+        config.swipe_final_autocorrect_enabled = true
+        every { predictor.autoCorrect("że") } returns "ze"
+        val h = zeSwipe("Wiem, ", listOf("ze", "zę", "że"))
+        verify(exactly = 1) { ic.commitText("że ", 1) }
+        assertWithMessage("easy correction").that(barWords.take(2)).containsExactly("że", "ze").inOrder()
+        assertWithMessage("original scores").that(barScores.take(2)).containsExactly(80, 100).inOrder()
+
+        every { contextTracker.getLastCommitSource() } returns PredictionSource.SWIPE
+        every { contextTracker.getLastAutoInsertedWord() } returns "że"
+        every { contextTracker.getCurrentWord() } returns "że"
+        every { ic.getTextBeforeCursor(any(), any()) } returns "Wiem, że "
+        h.onSuggestionSelected("ze", ic, noCapsField(), resources, isManualSelection = true)
+        verify { ic.deleteSurroundingText(3, 0) }
+        verify { ic.commitText("ze ", 1) }
+    }
+
+    @Test fun commaCanUseDictionaryOnlySpelling() {
+        every { predictor.isInDictionary("że", false) } returns true
+        zeSwipe("Myślę, ", listOf("ze", "we"))
+        verify(exactly = 1) { ic.commitText("że ", 1) }
+        assertWithMessage("dictionary fallback").that(barWords.take(2)).containsExactly("że", "ze").inOrder()
+    }
+
+    @Test fun privateDisabledAndNeutralZeStayUnchanged() {
+        every { predictor.isInDictionary("że", false) } returns true
+        zeSwipe("Wiem, ", listOf("ze", "że"), allowed = false)
+        zeSwipe("Idę ", listOf("ze", "że"))
+        every { predictor.isWordDisabled("że") } returns true
+        zeSwipe("Wiem, ", listOf("ze", "we"))
+        verify(exactly = 3) { ic.commitText("ze ", 1) }
+    }
+
+    @Test fun zeContextStopsAtNewlineAndSupportsBothSpellings() {
+        for (prefix in listOf("Wiem,", "Sądzę,\u00a0", "Mimo ", "pomimo ", "chyba ", "Dlatego ")) {
+            assertWithMessage(prefix).that(PolishSuggestionOrder.zeAfter(prefix)).isEqualTo("że")
+        }
+        for (prefix in listOf("Wiem,\n", "bezpośrednio ", "chyba", "bez ")) {
+            assertWithMessage(prefix).that(PolishSuggestionOrder.zeAfter(prefix)).isNull()
+        }
+        zeSwipe("Wracam ", listOf("że", "ze"))
+        verify(exactly = 1) { ic.commitText("ze ", 1) }
+    }
+
     @Test fun optionalCasePickerMovesScoresWithWordsOnlyInAllowedFields() {
         every { dictionary.getCurrentLanguage() } returns "pl"
         config.swipe_engine_mode = "polish_hybrid"
