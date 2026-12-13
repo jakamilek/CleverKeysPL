@@ -10,6 +10,37 @@ internal object HerbertContextWindow {
 
     private fun space(cp: Int) = Character.isWhitespace(cp) || Character.isSpaceChar(cp) || cp == 0x85
 
+    // Orthographic abbreviations only. No lexical ranking or comma decisions here.
+    private val abbreviations = setOf("np", "m.in", "tj", "tzn", "św", "ul", "al", "im", "prof",
+        "dr", "mgr", "inż", "godz", "min", "ok", "nr", "art", "ust", "pkt", "poz", "zob", "por")
+    private const val CLOSERS = "”»’\"')]}"
+
+    private fun abbreviation(text: String, dot: Int): Boolean {
+        var i = dot
+        while (i > 0 && (text[i - 1].isLetter() || text[i - 1] == '.')) i--
+        if (dot - i == 1 && text[i].isUpperCase()) return true
+        return text.substring(i, dot).lowercase(Locale.ROOT) in abbreviations
+    }
+
+    /** Live only. Keep the tokenizer and archived benchmark windows reproducible. */
+    fun liveSentence(raw: String, limit: Int): String {
+        val text = retain(raw, limit)
+        for (i in text.indices.reversed()) {
+            when (text[i]) {
+                '\n', '\r', '\u0085', '\u2028', '\u2029' -> return text.substring(i + 1).trimStart()
+                '.', '?', '!', '…' -> {
+                    var next = i + 1
+                    while (next < text.length && text[next] in CLOSERS) next++
+                    // Embedded punctuation in decimals, domains and URLs.
+                    if (next < text.length && !space(text.codePointAt(next))) continue
+                    if (text[i] == '.' && abbreviation(text, i)) continue
+                    return text.substring(next).trimStart()
+                }
+            }
+        }
+        return text.trimStart()
+    }
+
     /** Diagnostic count using the same boundaries as retain; no editor access. */
     fun countWords(text: String): Int {
         var count = 0

@@ -4,6 +4,7 @@ import android.os.Handler
 import android.view.inputmethod.ExtractedText
 import android.view.inputmethod.ExtractedTextRequest
 import tribixbite.cleverkeys.ai.HerbertLiveRuntime
+import tribixbite.cleverkeys.ai.HerbertContextWindow
 import tribixbite.cleverkeys.ai.HerbertFormGroup
 import tribixbite.cleverkeys.langpack.*
 import io.mockk.*
@@ -330,6 +331,41 @@ class SwipeAutocapCommitTest {
     private fun liveSwipe(h: SuggestionHandler, info: EditorInfo, shift: Boolean = false) {
         h.handleSwipePredictionResults(listOf("łódź", "kosz"), listOf(190, 129), ic, info,
             resources, shift, false, inputCoordinator, SuggestionOrigin.GEOMETRIC)
+    }
+
+    @Test fun liveWindowLimitsTheCurrentSentenceOnly() {
+        assertWithMessage("live default").that(Defaults.HERBERT_CONTEXT_WORDS).isEqualTo(24)
+        val words = (1..55).map { "w$it" }
+        for (limit in listOf(8, 24, 32, 48)) {
+            assertWithMessage("limit $limit").that(HerbertContextWindow.liveSentence(
+                words.joinToString(" "), limit)).isEqualTo(words.takeLast(limit).joinToString(" "))
+        }
+        for (stop in listOf(".", "!", "?", "?!", "…", "...", "?”", "\n", "\r\n", "\u2029")) {
+            val prefix = "Stare zdanie$stop "
+            assertWithMessage("reset $stop").that(HerbertContextWindow.liveSentence(prefix, 24)).isEmpty()
+            assertWithMessage("current $stop").that(HerbertContextWindow.liveSentence(
+                prefix + "Nowe, a dalej ", 24)).isEqualTo("Nowe, a dalej ")
+        }
+        for (s in listOf("To np. próba ", "Pisał m.in. o ", "Przy ul. Długiej ",
+            "Prof. J. Kowalski ", "Wersja 3.4 lub 3,5 ", "Na example.pl ", "Wiem, że ")) {
+            assertWithMessage(s).that(HerbertContextWindow.liveSentence(s, 24)).isEqualTo(s)
+        }
+        assertWithMessage("benchmark").that(HerbertContextWindow.retain("Stare. Nowe ", 32))
+            .isEqualTo("Stare. Nowe ")
+    }
+
+    @Test fun liveModelReceivesOnlyCurrentSentence() {
+        val (h, info) = liveFixture(contextText = "Poprzednie zdanie. Jedziemy do ")
+        every { HerbertLiveRuntime.rank(any(), any(), any(), any()) } returns false
+        liveSwipe(h, info)
+        verify(exactly = 1) { HerbertLiveRuntime.rank("Jedziemy do ", any(), 32, any()) }
+    }
+
+    @Test fun noLiveInferenceAtNewSentence() {
+        val (h, info) = liveFixture(contextText = "To już koniec! ")
+        liveSwipe(h, info)
+        verify(exactly = 0) { HerbertLiveRuntime.rank(any(), any(), any(), any()) }
+        verify(exactly = 1) { ic.commitText(any(), 1) }
     }
 
     @Test fun liveHerbertOrdersBothSourceFormsBeforeTheSingleCommit() {

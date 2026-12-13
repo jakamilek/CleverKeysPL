@@ -1671,7 +1671,7 @@ class SuggestionHandler(
         val wait = config.herbert_wait_ms
         val enabled = config.herbert_live_enabled
         val showVariants = (config.edit_behavior ?: EditBehaviorOptions()).showCaseVariants
-        val contextText = HerbertContextWindow.retain(safeRaw, words)
+        val contextText = HerbertContextWindow.liveSentence(safeRaw, words)
         if (contextText.isBlank()) return false
         val revision = editorPredictionRevision
         val modelRevision = HerbertLiveRuntime.revision

@@ -18,7 +18,9 @@ import tribixbite.cleverkeys.prefs.LayoutsPreference
  */
 object Defaults {
     const val HERBERT_LIVE_ENABLED = false
-    const val HERBERT_CONTEXT_WORDS = 32
+    const val HERBERT_CONTEXT_WORDS = 24
+    const val HERBERT_MIN_CONTEXT = 8
+    const val HERBERT_MAX_CONTEXT = 48
     const val HERBERT_WAIT_MS = 350
     const val BACKSPACE_TAP_MODE = 0
     const val BACKSPACE_HOLD_SELECT = true
@@ -1093,7 +1095,8 @@ class Config private constructor(
         auto_space_after_suggestion = _prefs.getBoolean("auto_space_after_suggestion", Defaults.AUTO_SPACE_AFTER_SUGGESTION)
         auto_space_before_suggestion = _prefs.getBoolean("auto_space_before_suggestion", Defaults.AUTO_SPACE_BEFORE_SUGGESTION)
         herbert_live_enabled = safeGetBoolean(_prefs, "herbert_live_enabled", Defaults.HERBERT_LIVE_ENABLED)
-        herbert_context_words = safeGetInt(_prefs, "herbert_context_words", Defaults.HERBERT_CONTEXT_WORDS).coerceIn(1, 64)
+        herbert_context_words = safeGetInt(_prefs, "herbert_context_words", Defaults.HERBERT_CONTEXT_WORDS)
+            .coerceIn(Defaults.HERBERT_MIN_CONTEXT, Defaults.HERBERT_MAX_CONTEXT)
         herbert_wait_ms = safeGetInt(_prefs, "herbert_wait_ms", Defaults.HERBERT_WAIT_MS).coerceIn(100, 1000)
         edit_behavior = readEditBehaviorPreferences(_prefs)
         swipe_debug_detailed_logging = _prefs.getBoolean("swipe_debug_detailed_logging", Defaults.SWIPE_DEBUG_DETAILED_LOGGING)

@@ -10,7 +10,7 @@
     <string name="herbert_live_failed">SI niedostępna. Wyłącz ją i włącz ponownie albo ponownie zaimportuj zweryfikowany ZIP. Podpowiedzi zachowują kolejność geometryczną.</string>
     <string name="herbert_live_importing">Importowanie i sprawdzanie zweryfikowanego ZIP-a testowego…</string>
     <string name="herbert_live_imported">Model zaimportowany. Włącz SI, aby uruchomić weryfikację natywną i test w klawiaturze.</string>
-    <string name="herbert_live_context">Kontekst SI: do %1$d poprzednich słów</string>
+    <string name="herbert_live_context">Kontekst SI obejmuje do %1$d poprzednich słów bieżącego zdania</string>
     <string name="herbert_live_wait">Maksymalny czas oczekiwania: %1$d ms. Po jego upływie lub po następnym dotknięciu klawiatury słowo zostaje wstawione według dotychczasowej kolejności.</string>
     <string name="herbert_live_statistics">Analizy: %1$d; przyjęte w terminie: %2$d; powrót do dotychczasowej kolejności: %3$d; ostatnia analiza: %4$.1f ms. Same liczniki, bez wpisywanego tekstu.</string>
     <string name="herbert_live_reset">Przywróć ustawienia domyślne SI</string>

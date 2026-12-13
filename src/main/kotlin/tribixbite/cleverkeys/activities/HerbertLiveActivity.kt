@@ -71,13 +71,14 @@ class HerbertLiveActivity : ComponentActivity() {
                                 onCheckedChange = { setLiveEnabled(it); message = 0 })
                         }
                         Text(stringResource(R.string.herbert_live_context, words))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            for (limit in listOf(16, 32, 64)) {
-                                OutlinedButton(enabled = !busy, onClick = {
-                                    words = limit; prefs.edit().putInt("herbert_context_words", limit).apply(); refreshConfig()
-                                }) { Text(limit.toString()) }
-                            }
-                        }
+                        Slider(value = words.toFloat(), enabled = !busy,
+                            valueRange = Defaults.HERBERT_MIN_CONTEXT.toFloat()..Defaults.HERBERT_MAX_CONTEXT.toFloat(),
+                            steps = Defaults.HERBERT_MAX_CONTEXT - Defaults.HERBERT_MIN_CONTEXT - 1,
+                            onValueChange = { words = Math.round(it) },
+                            onValueChangeFinished = {
+                                prefs.edit().putInt("herbert_context_words", words).apply()
+                                refreshConfig()
+                            })
                         Text(stringResource(R.string.herbert_live_wait, waitMs))
                         Slider(value = waitMs.toFloat(), valueRange = 100f..1000f, steps = 17, enabled = !busy,
                             onValueChange = { waitMs = it.toInt() },
@@ -111,7 +112,8 @@ class HerbertLiveActivity : ComponentActivity() {
     override fun onResume() { super.onResume(); readSettings() }
     private fun readSettings() {
         enabled = Config.safeGetBoolean(prefs, "herbert_live_enabled", Defaults.HERBERT_LIVE_ENABLED)
-        words = Config.safeGetInt(prefs, "herbert_context_words", Defaults.HERBERT_CONTEXT_WORDS).coerceIn(1, 64)
+        words = Config.safeGetInt(prefs, "herbert_context_words", Defaults.HERBERT_CONTEXT_WORDS)
+            .coerceIn(Defaults.HERBERT_MIN_CONTEXT, Defaults.HERBERT_MAX_CONTEXT)
         waitMs = Config.safeGetInt(prefs, "herbert_wait_ms", Defaults.HERBERT_WAIT_MS).coerceIn(100, 1000)
     }
     private fun refreshConfig() { Config.globalConfigOrNull()?.refresh(resources, null) }

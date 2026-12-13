@@ -10,7 +10,7 @@
     <string name="herbert_live_failed">SI unavailable. Turn it off and on to retry, or import the verified ZIP again. Suggestions use the geometric order.</string>
     <string name="herbert_live_importing">Importing and checking the verified test ZIP…</string>
     <string name="herbert_live_imported">Model imported. Enable SI to run native verification and the live test.</string>
-    <string name="herbert_live_context">SI context: up to %1$d preceding words</string>
+    <string name="herbert_live_context">AI uses up to %1$d preceding words from the current sentence</string>
     <string name="herbert_live_wait">Maximum wait: %1$d ms. Timeout or the next keyboard touch commits the existing suggestion order.</string>
     <string name="herbert_live_statistics">Analyses: %1$d; accepted on time: %2$d; fallback: %3$d; latest analysis: %4$.1f ms. Counts only; no typed text.</string>
     <string name="herbert_live_reset">Reset SI settings</string>
