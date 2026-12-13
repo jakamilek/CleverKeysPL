@@ -53,6 +53,7 @@ jobs:
       run: |
         bash scripts/gradle-guard.sh runMockTests -PtestClass=EditingSettingsReadTest --stacktrace
         bash scripts/gradle-guard.sh runMockTests -PtestClass=BackspaceHoldTest --stacktrace
+        bash scripts/gradle-guard.sh runMockTests -PtestClass=PointersSubkeyPopoverTest --stacktrace
         bash scripts/gradle-guard.sh runMockTests -PtestClass=PointersBackspaceHoldTest --stacktrace
         bash scripts/gradle-guard.sh runMockTests -PtestClass=EditorPredictionRegressionTest --stacktrace
         bash scripts/gradle-guard.sh runMockTests -PtestClass=SuggestionTapAddAndIWordTest --stacktrace
