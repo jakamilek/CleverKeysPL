@@ -793,6 +793,9 @@ class CleverKeysService : InputMethodService(),
                         _suggestionBar?.clearSuggestions()
                     }, (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                         android.content.res.Configuration.UI_MODE_NIGHT_YES, backdrop)
+                _suggestionHandler.onReviewSwipe = { ic, start, word, choices ->
+                    if (ic === initial && reviewMode() != 0) review?.record(start,word,choices)
+                }
                 host.post { review?.shown() }
             }
             _keyeventhandler.onEditorTextMutation = {
@@ -889,6 +892,7 @@ class CleverKeysService : InputMethodService(),
     // Keep the live suggestion view measured and updating underneath the strip.
     private var review: ReviewController? = null
     private fun stopReview() {
+        if (::_suggestionHandler.isInitialized) _suggestionHandler.onReviewSwipe = null
         review?.close()
         review = null
     }

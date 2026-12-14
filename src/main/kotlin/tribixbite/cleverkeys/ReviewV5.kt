@@ -1,0 +1,73 @@
+package tribixbite.cleverkeys
+
+import java.io.DataInputStream
+import java.io.InputStream
+import java.util.zip.CRC32
+import java.util.zip.GZIPInputStream
+
+internal data class ReviewGesture(val word: String, val choices: List<String>)
+internal data class ReviewPass(
+    val end: Int = -1,
+    val gestures: Map<Int,ReviewGesture> = emptyMap()
+)
+
+internal class ReviewV5(input: InputStream) {
+    private val weights = ByteArray(3*65536)
+    init {
+        DataInputStream(GZIPInputStream(input)).use {
+            it.readFully(weights)
+            require(it.read() == -1)
+        }
+    }
+
+    private fun weight(k: Int, key: String): Int {
+        val hash = CRC32().apply { update(key.toByteArray()) }.value.toInt()
+        return weights[k*65536 + (hash and 65535)].toInt()
+    }
+
+    private fun boundary(words: List<String>, question: Boolean): Int {
+        fun w(s: String) = weight(if (question) 1 else 0,s)
+        var score = w("b")+w("n"+minOf(words.size,10))
+        val window = if (question) words.take(3) else words.takeLast(3).asReversed()
+        for ((i,v) in window.withIndex()) {
+            score += w("${i}w$v")+w("${i}s"+v.takeLast(3))+w("${i}t"+v.takeLast(2))+w("${i}f"+v.last())
+        }
+        if (question) for (v in words.take(8)) score += w("a$v")
+        return score
+    }
+
+    fun terminal(words: List<String>): String? {
+        if (words.size < 3 || boundary(words,false) < 16) return null
+        val score = boundary(words,true)
+        return when {
+            score >= 8 -> "?"
+            score <= -16 -> "."
+            else -> null
+        }
+    }
+
+    private fun score(words: List<String>, i: Int, word: String): Int {
+        fun w(key: String) = weight(2,key)
+        var result = w("b")+w("w"+word)+w("a"+word.takeLast(3))+w("n"+minOf(10,word.length))
+        val endings = listOf("w"+word,"s"+word.takeLast(2),"t"+word.takeLast(3),"f"+word.last())
+        for (j in -2..2) {
+            if (j==0 || i+j !in words.indices) continue
+            val v = words[i+j]
+            for (a in listOf("w"+v,"s"+v.takeLast(2))) {
+                for (b in endings) result += w("$j$a|$b")
+            }
+        }
+        return result
+    }
+
+    fun alternative(words: List<String>, i: Int, gesture: ReviewGesture): String? {
+        if (i <= 0 || i >= words.lastIndex || words[i] != gesture.word || words[i].length < 3) return null
+        val actual = score(words,i,gesture.word)
+        val ranked = gesture.choices.asSequence().filter {
+            it != gesture.word && it.length in 3..32 && it.all { c -> c.isLowerCase() }
+        }.distinct().take(4).map { it to score(words,i,it) }.sortedByDescending { it.second }.toList()
+        val winner = ranked.firstOrNull() ?: return null
+        if (winner.second-actual < 96 || winner.second-(ranked.getOrNull(1)?.second ?: actual) < 24) return null
+        return winner.first
+    }
+}

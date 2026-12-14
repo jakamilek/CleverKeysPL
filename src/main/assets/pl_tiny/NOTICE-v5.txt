@@ -1,0 +1,3 @@
+CleverKeysPL v5.bin, GNU GPL v3. Derived from UD Polish-LFG r2.17 by Agnieszka Patejuk and Adam Przepiórkowski, GNU GPL v3.
+https://github.com/UniversalDependencies/UD_Polish-LFG/tree/r2.17
+Deduplicated text and simulated gesture alternatives used for training three quantized classifiers. See scripts/pl_tiny_context/v5.py and V5.md.

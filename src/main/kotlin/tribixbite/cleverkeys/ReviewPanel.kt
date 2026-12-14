@@ -24,7 +24,8 @@ internal class ReviewPanel(private val ctx: Context, private val dark: Boolean) 
     private val accent = Color.parseColor(if (dark) "#A9CBFF" else "#174E99")
     private val muted = Color.parseColor(if (dark) "#B9BEC8" else "#535C6B")
     private fun color(kind: ReviewKind) = Color.parseColor(when (kind) {
-        ReviewKind.COMMA -> if (dark) "#67E7A8" else "#006E43"
+        ReviewKind.ALTERNATIVE -> if (dark) "#DFB1FF" else "#772198"
+        ReviewKind.TERMINAL, ReviewKind.COMMA -> if (dark) "#67E7A8" else "#006E43"
         ReviewKind.SPELLING -> if (dark) "#FFB666" else "#994400"
         ReviewKind.CAPITAL -> if (dark) "#8AC6FF" else "#164EAA"
         ReviewKind.DELETE -> if (dark) "#FF9299" else "#AD2036"

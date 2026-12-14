@@ -47,7 +47,16 @@ internal class ReviewController(
     private var editing = false
     private var task: Future<*>? = null
     private var undo: Pair<ReviewText,ReviewText>? = null
-    private var checkedClean: ReviewScope? = null
+    private val gestures = LinkedHashMap<Int,ReviewGesture>()
+    fun record(start: Int, word: String, choices: List<String>) {
+        if (closed || start < 0 || word.length !in 3..32 || word.any { !it.isLowerCase() }) return
+        gestures.keys.removeAll { it >= start }
+        if (gestures.size >= 24) gestures.remove(gestures.keys.first())
+        gestures[start] = ReviewGesture(word,choices.filter { it != word }.take(4))
+    }
+    private val finalCheck = Runnable {
+        if (!closed && !editing && mode()==2) checkText(false,false,true)
+    }
     private var pending: ReviewScope? = null
     private val dismissed = LinkedHashSet<ReviewScope>()
     private var retries = 0
@@ -147,7 +156,7 @@ internal class ReviewController(
         closed = true
         cancel()
         dismissed.clear()
-        checkedClean = null
+        gestures.clear()
         pending = null
         undo = null
         strip.removeOnLayoutChangeListener(layout)
@@ -189,7 +198,7 @@ internal class ReviewController(
         if (mode()==2) handler.postDelayed(automatic,300)
     }
 
-    private fun checkText(open: Boolean, all: Boolean) {
+    private fun checkText(open: Boolean, all: Boolean, terminal: Boolean = open) {
         if (closed || editing || mode()==0) return
         if (!button.isShown) {
             if (!open) retryInitialRead()
@@ -213,25 +222,32 @@ internal class ReviewController(
             !all && doc.start == doc.end && saved != null -> saved
             else -> ReviewScope.of(doc,all,false)
         }
-        if (scope == null || scope.text.isBlank() || (!open && scope == checkedClean)) {
+        if (scope == null || scope.text.isBlank()) {
             pending = null
             state()
             if (open) message(R.string.review_none)
             return
+        }
+        gestures.entries.removeAll { (start,g) -> !doc.text.startsWith(g.word,start) }
+        val end = if (terminal && doc.start == doc.end && doc.end == doc.text.length &&
+            !doc.text.endsWith('\n')) doc.text.trimEnd().length else -1
+        val pass = ReviewPass(end,gestures.toMap())
+        if (!open && !terminal && doc.start == doc.end && doc.end == doc.text.length &&
+            doc.text.trimEnd().lastOrNull()?.isLetter() == true) {
+            handler.postDelayed(finalCheck,1200)
         }
         val ignored = dismissed.toSet()
         val id = revision
         if (open) state("#225CBA", R.string.review_busy)
         task = executor.submit {
             val result = runCatching {
-                val m = model ?: context.assets.open("pl_tiny/review.bin").use { PolishReview.load(it) }.also { model=it }
-                if (open) scope to m.suggest(scope) else m.latest(scope,ignored) ?: (scope to emptyList())
+                val m = model ?: context.assets.open("pl_tiny/review.bin").use { PolishReview.load(it,ReviewV5(context.assets.open("pl_tiny/v5.bin"))) }.also { model=it }
+                if (open) scope to m.suggest(scope,pass) else m.latest(scope,ignored,pass) ?: (scope to emptyList())
             }.getOrNull()
             handler.post {
                 if (closed || id != revision || !button.isShown || ic !== connection()) return@post
                 if (ReviewEditor.read(ic) != doc) { changed(true); return@post }
                 if (result == null || result.second.isEmpty()) {
-                    if (result != null && !open) checkedClean = scope
                     pending = null
                     state()
                     if (open) message(if (result==null) R.string.review_unavailable else R.string.review_none)
@@ -299,6 +315,7 @@ internal class ReviewController(
             val observed = ReviewEditor.read(ic)
             when (ReviewEditor.status(before,after,observed)) {
                 ReviewEditor.Status.APPLIED -> {
+                    gestures.clear()
                     snapshot = observed
                     undo = if (reverting) null else before to after
                     finish(null)

@@ -1,7 +1,7 @@
 <resources>
     <string name="review_si">AI</string>
     <string name="review_title">Polish AI review</string>
-    <string name="review_settings">Tap to review the sentence or selection. Hold for the entire field. Review runs offline. Automatic review includes unfinished sentences after a 300 ms pause. Turn off automatic commas to approve every insertion.</string>
+    <string name="review_settings">Tap to review the sentence or selection. Hold for the entire field. Review runs offline. Review starts after 300 ms and checks final punctuation after 1.5 s. Purple marks a swipe alternative. Turn off automatic commas to approve every insertion.</string>
     <string name="review_off">Off</string>
     <string name="review_manual">On demand</string>
     <string name="review_auto">After a short typing pause</string>

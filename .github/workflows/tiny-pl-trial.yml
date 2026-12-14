@@ -1,7 +1,7 @@
-name: Polish SI review v4
+name: Polish SI review v5
 on:
   push:
-    branches: [research/polish-review-v4]
+    branches: [research/polish-review-v5]
     paths:
       - 'src/**'
       - 'res/**'

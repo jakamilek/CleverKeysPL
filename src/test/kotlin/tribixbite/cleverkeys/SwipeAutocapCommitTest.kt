@@ -851,6 +851,38 @@ class SwipeAutocapCommitTest {
         verify(exactly = 1) { ic.endBatchEdit() }
     }
 
+    private fun v5Model() = java.io.File("src/main/assets/pl_tiny/review.bin").inputStream()
+        .use { PolishReview.load(it,ReviewV5(java.io.File("src/main/assets/pl_tiny/v5.bin").inputStream())) }
+
+    @Test fun v5ChecksEndOnlyWhenRequestedAndPreservesCursor() {
+        val m = v5Model()
+        for ((s,expect) in listOf(
+            "Kiedy będziesz w domu" to "Kiedy będziesz w domu?",
+            "Nie wiem kiedy będziesz w domu" to "Nie wiem, kiedy będziesz w domu.",
+            "Czy ktoś może mi pomóc " to "Czy ktoś może mi pomóc? ",
+            "Czy ktoś może mi pomóc?" to "Czy ktoś może mi pomóc?"
+        )) {
+            val doc = ReviewText(s,s.length,s.length)
+            val scope = ReviewScope.paused(doc)!!
+            check(m.suggest(scope).none { it.kind == ReviewKind.TERMINAL })
+            val after = doc.edit(m.suggest(scope,ReviewPass(s.trimEnd().length)))
+            check(after == ReviewText(expect,expect.length,expect.length)) { after.toString() }
+        }
+        check(m.suggest(ReviewScope(0,"Myślę że",true),ReviewPass(8)).none { it.kind == ReviewKind.TERMINAL })
+    }
+
+    @Test fun v5AlternativeNeedsMatchingSwipeAndRightContext() {
+        val m = v5Model()
+        val scope = ReviewScope(0,"Nie wiec co to znaczy",true)
+        val g = ReviewGesture("wiec",listOf("wiem"))
+        fun suggestions(s: ReviewScope, p: Int) = m.suggest(s,ReviewPass(-1,mapOf(p to g))).filter { it.kind == ReviewKind.ALTERNATIVE }
+        check(suggestions(scope,4).single().replacement == "wiem")
+        check(suggestions(scope,3).isEmpty())
+        check(suggestions(scope.copy(text="Nie wiec"),4).isEmpty())
+        check(suggestions(scope.copy(text="Nie wiem co to znaczy"),4).isEmpty())
+        check(m.suggest(scope).none { it.kind == ReviewKind.ALTERNATIVE })
+    }
+
     @Test fun reviewDuringPauseIncludesUnfinishedSentenceWithoutAddingAPeriod() {
         val model = reviewModel()
         val prefix = "Rozmawiam z moją żoną. "

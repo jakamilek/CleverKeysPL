@@ -1260,6 +1260,9 @@ class SuggestionHandler(
      *   drives the possessive gate per word; null keeps the language-wide gate
      *   ([shouldAugmentPossessives]) in charge, which is correct for every single-language path.
      */
+    internal var onReviewSwipe: ((InputConnection,Int,String,List<String>) -> Unit)? = null
+    private var reviewStart = -1
+
     fun handleSwipePredictionResults(
         predictions: List<String>?,
         scores: List<Int>?,
@@ -1533,10 +1536,16 @@ class SuggestionHandler(
                         it.setDecodeLatencyMs(System.currentTimeMillis() - it.timestampUtc)
                     }
 
+                    reviewStart = -1
                     val committedWord = onSuggestionSelected(
                         topPrediction, ic, editorInfo, resources, isManualSelection = false,
                         allowPolishComma = allowComma
                     )
+
+                    if (polishField && promotedIndex == null && ic != null && committedWord != null &&
+                        reviewStart >= 0 && !committedWord.startsWith("raw:")) {
+                        onReviewSwipe?.invoke(ic,reviewStart,committedWord,barWords.take(5))
+                    }
 
                     // D5 LANDED (step 6): swipe ML capture through MLDataCollector — the single
                     // implementation the tap path (SuggestionBridge) already uses.
@@ -2296,7 +2305,13 @@ class SuggestionHandler(
                 }
                 val accepted = comma?.accepted ?: inputConnection.commitText(textToInsert, 1)
                 if (comma != null && !accepted) return null
-                if (accepted && isSwipeAutoInsert) processedWord = capitalizedWord
+                if (accepted && isSwipeAutoInsert) {
+                    processedWord = capitalizedWord
+                    if (preCommitCursorPos >= 0 && comma == null && addedTrailingSpace &&
+                        textToInsert.endsWith(capitalizedWord + " ")) {
+                        reviewStart = preCommitCursorPos + textToInsert.length - capitalizedWord.length - 1
+                    }
+                }
                 keyeventhandler.noteEditorTextMutation(inputConnection)
                 comma?.undo?.let { keyeventhandler.rememberPolishComma(it) }
 

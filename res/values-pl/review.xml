@@ -1,7 +1,7 @@
 <resources>
     <string name="review_si">SI</string>
     <string name="review_title">Korekta SI</string>
-    <string name="review_settings">Dotknij SI, aby sprawdzić zdanie lub zaznaczenie. Przytrzymaj, aby sprawdzić całe pole. Korekta działa offline. W trybie automatycznym po 300 ms przerwy sprawdza też zdanie bez kropki. Wyłącz automatyczne przecinki, jeśli chcesz zatwierdzać każdy z nich.</string>
+    <string name="review_settings">Dotknij SI, aby sprawdzić zdanie lub zaznaczenie. Przytrzymaj, aby sprawdzić całe pole. Korekta działa offline. Po 300 ms pauzy SI sprawdza tekst, a po 1,5 s proponuje też kropkę lub pytajnik. Fiolet oznacza alternatywę gestu. Wyłącz automatyczne przecinki, jeśli chcesz zatwierdzać każdy z nich.</string>
     <string name="review_off">Wyłączona</string>
     <string name="review_manual">Na żądanie</string>
     <string name="review_auto">Po krótkiej pauzie w pisaniu</string>

@@ -5,7 +5,7 @@ import java.io.InputStream
 import java.util.zip.CRC32
 import java.util.zip.GZIPInputStream
 
-internal enum class ReviewKind { COMMA, SPELLING, CAPITAL, DELETE }
+internal enum class ReviewKind { COMMA, SPELLING, CAPITAL, DELETE, TERMINAL, ALTERNATIVE }
 
 internal data class ReviewEdit(val start: Int, val old: String, val replacement: String, val kind: ReviewKind)
 
@@ -23,6 +23,7 @@ internal data class ReviewText(val text: String, val start: Int, val end: Int) {
         fun map(pos: Int): Int {
             var delta = 0
             for (e in sorted) {
+                if (pos == e.start && e.kind == ReviewKind.TERMINAL) delta += e.replacement.length
                 if (pos <= e.start) break
                 if (pos < e.start + e.old.length) return e.start + delta + minOf(pos - e.start, e.replacement.length)
                 delta += e.replacement.length - e.old.length
@@ -83,19 +84,19 @@ internal data class ReviewScope(val offset: Int, val text: String, val beginsSen
 }
 
 /** Models fitted on UD Polish-LFG only. Scoring never touches an editor. */
-internal class PolishReview private constructor(private val data: ByteArray, private val pairs: Set<Int>) {
+internal class PolishReview private constructor(private val data: ByteArray, private val pairs: Set<Int>, private val extra: ReviewV5?) {
     companion object {
         private const val N = 131072
         private val letters = Regex("[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]+")
         private val duplicates = Regex("(?<=[\\p{L}]),(,+)(?= |$)")
         private val address = Regex("""(?i)https?://|www\.|@|\S+\.\S+""")
-        fun load(input: InputStream): PolishReview = DataInputStream(GZIPInputStream(input)).use { stream ->
+        fun load(input: InputStream, extra: ReviewV5? = null): PolishReview = DataInputStream(GZIPInputStream(input)).use { stream ->
             val bytes = ByteArray(2*N)
             stream.readFully(bytes)
             val pairs = HashSet<Int>()
             repeat(10135) { pairs.add(stream.readInt()) }
             require(stream.read() == -1 && pairs.size == 10135)
-            PolishReview(bytes, pairs)
+            PolishReview(bytes, pairs, extra)
         }
     }
 
@@ -119,18 +120,18 @@ internal class PolishReview private constructor(private val data: ByteArray, pri
     }
 
     /** Prefer the newest unresolved sentence without losing earlier suggestions. */
-    fun latest(document: ReviewScope, ignored: Set<ReviewScope>): Pair<ReviewScope,List<ReviewEdit>>? {
+    fun latest(document: ReviewScope, ignored: Set<ReviewScope>, pass: ReviewPass = ReviewPass()): Pair<ReviewScope,List<ReviewEdit>>? {
         for (r in ReviewScope.parts(document.text).asReversed()) {
             if (Thread.currentThread().isInterrupted) return null
             val part = ReviewScope(document.offset+r.first,document.text.substring(r),r.first > 0 || document.beginsSentence)
             if (part in ignored || part.text.isBlank()) continue
-            val edits = suggest(part)
+            val edits = suggest(part,pass)
             if (edits.isNotEmpty()) return part to edits
         }
         return null
     }
 
-    fun suggest(scope: ReviewScope): List<ReviewEdit> {
+    fun suggest(scope: ReviewScope, pass: ReviewPass = ReviewPass()): List<ReviewEdit> {
         val changes = ArrayList<ReviewEdit>()
         for (range in ReviewScope.parts(scope.text)) {
             if (Thread.currentThread().isInterrupted) return emptyList()
@@ -139,6 +140,11 @@ internal class PolishReview private constructor(private val data: ByteArray, pri
             val ms = letters.findAll(s).toList()
             val ws = ms.map { it.value.lowercase() }
             val base = scope.offset + range.first
+            val end = s.trimEnd().length
+            if (extra != null && base+end == pass.end && end > 0 && s[end-1].isLetter() &&
+                (ms.lastOrNull()?.value?.length ?: 0) >= 2 && !s.contains('\n')) {
+                extra.terminal(ws)?.let { changes.add(ReviewEdit(pass.end,"",it,ReviewKind.TERMINAL)) }
+            }
             for (d in duplicates.findAll(s)) {
                 val g = d.groups[1]!!
                 changes.add(ReviewEdit(base+g.range.first, g.value, "", ReviewKind.DELETE))
@@ -155,13 +161,18 @@ internal class PolishReview private constructor(private val data: ByteArray, pri
                 }
                 val gap = s.substring(ms[i-1].range.last+1, m.range.first)
                 if (gap != " " && gap != ", ") continue
-                if (gap == " " && score(ws, i, w, false) >= 12)
+                if (gap == " " && score(ws, i, w, false) >= (if (extra == null) 12 else 4))
                     changes.add(ReviewEdit(at-1, "", ",", ReviewKind.COMMA))
+                val replacement = pass.gestures[at]?.let { extra?.alternative(ws,i,it) }
+                if (replacement != null) {
+                    changes.add(ReviewEdit(at,w,replacement,ReviewKind.ALTERNATIVE))
+                    continue
+                }
                 if (w.length < 3 || w.last() !in "aąeę") continue
                 val plain = w.dropLast(1) + if (w.last() in "aą") "a" else "e"
                 if (hash(plain) !in pairs) continue
                 val v = score(ws, i, plain, true)
-                if (kotlin.math.abs(v) < 47) continue
+                if (kotlin.math.abs(v) < (if (extra == null) 47 else 36)) continue
                 val target = if (v > 0) (if (plain.last() == 'a') "ą" else "ę") else plain.last().toString()
                 if (w.takeLast(1) != target)
                     changes.add(ReviewEdit(at+w.lastIndex, w.takeLast(1), target, ReviewKind.SPELLING))
