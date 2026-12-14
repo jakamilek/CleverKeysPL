@@ -990,6 +990,7 @@ class CleverKeysService : InputMethodService(),
         candidatesEnd: Int
     ) {
         if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) review?.changed(false)
+        else review?.samePosition()
         if (newSelStart != newSelEnd) hideDigitStrip()
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (oldSelStart >= 0 && oldSelEnd >= 0 &&

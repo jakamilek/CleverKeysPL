@@ -21,7 +21,7 @@ import tribixbite.cleverkeys.ai.HerbertLiveRuntime
 class HerbertLiveActivity : ComponentActivity() {
     private var busy by mutableStateOf(false)
     private var enabled by mutableStateOf(false)
-    private var reviewMode by mutableIntStateOf(1)
+    private var reviewMode by mutableIntStateOf(2)
     private var tiny by mutableStateOf(false)
     private var words by mutableIntStateOf(Defaults.HERBERT_CONTEXT_WORDS)
     private var waitMs by mutableIntStateOf(Defaults.HERBERT_WAIT_MS)
@@ -137,7 +137,7 @@ class HerbertLiveActivity : ComponentActivity() {
     override fun onResume() { super.onResume(); readSettings() }
     private fun readSettings() {
         enabled = Config.safeGetBoolean(prefs, "herbert_live_enabled", Defaults.HERBERT_LIVE_ENABLED)
-        reviewMode = Config.safeGetInt(prefs,"polish_review_mode",1).coerceIn(0,2)
+        reviewMode = Config.safeGetInt(prefs,"polish_review_mode",2).coerceIn(0,2)
         tiny = Config.safeGetBoolean(prefs, "polish_tiny_v3", false) && !enabled
         words = Config.safeGetInt(prefs, "herbert_context_words", Defaults.HERBERT_CONTEXT_WORDS)
             .coerceIn(Defaults.HERBERT_MIN_CONTEXT, Defaults.HERBERT_MAX_CONTEXT)

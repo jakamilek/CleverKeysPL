@@ -38,7 +38,7 @@ internal data class ReviewScope(val offset: Int, val text: String, val beginsSen
         const val MAX = 16384
         private val stop = Regex("""(?:[.!?…]+[”’»"')\]]*(?=\s|$)|[\r\n]+)""")
         private val abbreviation = Regex("""(?i)(?:^|\s)(?:np|tj|m\.in|prof|ul|im|dr|mgr|inż|godz|ok|art|ust|nr|św|tzn)\.$""")
-        fun parts(value: String): List<IntRange> {
+        fun parts(value: String, completedOnly: Boolean = false): List<IntRange> {
             val result = ArrayList<IntRange>()
             var at = 0
             for (m in stop.findAll(value)) {
@@ -47,8 +47,14 @@ internal data class ReviewScope(val offset: Int, val text: String, val beginsSen
                 result.add(at until end)
                 at = end
             }
-            if (at < value.length) result.add(at until value.length)
+            if (!completedOnly && at < value.length) result.add(at until value.length)
             return result
+        }
+
+        fun completed(doc: ReviewText): ReviewScope? {
+            if (doc.start != doc.end || doc.start !in 0..doc.text.length || doc.text.length > MAX) return null
+            val end = parts(doc.text, true).lastOrNull()?.last ?: return null
+            return ReviewScope(0,doc.text.take(end+1),true).takeUnless { it.text.isBlank() }
         }
 
         fun of(doc: ReviewText, all: Boolean, automatic: Boolean): ReviewScope? {
@@ -107,6 +113,18 @@ internal class PolishReview private constructor(private val data: ByteArray, pri
         }
         if (i > 0 && i < ws.lastIndex) value += weight("lr"+ws[i-1]+"|"+ws[i+1])
         return value
+    }
+
+    /** Prefer the newest unresolved sentence without losing earlier suggestions. */
+    fun latest(completed: ReviewScope, ignored: Set<ReviewScope>): Pair<ReviewScope,List<ReviewEdit>>? {
+        for (r in ReviewScope.parts(completed.text,true).asReversed()) {
+            if (Thread.currentThread().isInterrupted) return null
+            val part = ReviewScope(completed.offset+r.first,completed.text.substring(r),true)
+            if (part in ignored || part.text.isBlank()) continue
+            val edits = suggest(part)
+            if (edits.isNotEmpty()) return part to edits
+        }
+        return null
     }
 
     fun suggest(scope: ReviewScope): List<ReviewEdit> {

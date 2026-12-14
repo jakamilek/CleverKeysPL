@@ -821,6 +821,21 @@ class SwipeAutocapCommitTest {
             .isEqualTo("Wiem, że tak.")
     }
 
+    @Test fun reviewSignalSurvivesLaterSentencesAndClearsAfterManualFix() {
+        val model = reviewModel()
+        fun completed(s: String) = ReviewScope.completed(ReviewText(s,s.length,s.length))
+        val first = "Szybkość jest dobra a interpunkcja całkiem dobra."
+        val rest = " Rozmawiam z moją żoną. Nie wiem, który to numer. Dalej"
+        val scope = completed(first+rest)!!
+        val found = model.latest(scope,emptySet())!!
+        assertWithMessage("retains earlier warning").that(found.first.text).isEqualTo(first)
+        assertWithMessage("dismissed").that(model.latest(scope,setOf(found.first))).isNull()
+        val fixed = first.replace("dobra a","dobra, a")+rest
+        assertWithMessage("manual edit").that(model.latest(completed(fixed)!!,emptySet())).isNull()
+        assertWithMessage("unfinished").that(completed("Nie wiem który")).isNull()
+        assertWithMessage("abbreviation").that(completed("To np.")).isNull()
+    }
+
     @Test fun commaCanUseDictionaryOnlySpelling() {
         every { predictor.isInDictionary("że", false) } returns true
         zeSwipe("Myślę, ", listOf("ze", "we"))

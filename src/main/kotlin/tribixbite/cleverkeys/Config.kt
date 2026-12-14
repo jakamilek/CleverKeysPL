@@ -682,7 +682,7 @@ class Config private constructor(
     @JvmField var swipe_show_debug_scores = false
     @JvmField var suggestion_provenance_markers = false // Opt-in origin markers in the suggestion bar (audit §2.3 Tier 2)
     @JvmField var show_exact_typed_word = true  // #42: Tap-to-add exact typed word to dictionary
-    @JvmField var polish_review_mode = 1
+    @JvmField var polish_review_mode = 2
     @JvmField var polish_tiny_v3 = false
     @JvmField var herbert_live_enabled = Defaults.HERBERT_LIVE_ENABLED
     @JvmField var herbert_context_words = Defaults.HERBERT_CONTEXT_WORDS
@@ -1096,7 +1096,7 @@ class Config private constructor(
         termux_mode_enabled = _prefs.getBoolean("termux_mode_enabled", Defaults.TERMUX_MODE_ENABLED)
         auto_space_after_suggestion = _prefs.getBoolean("auto_space_after_suggestion", Defaults.AUTO_SPACE_AFTER_SUGGESTION)
         auto_space_before_suggestion = _prefs.getBoolean("auto_space_before_suggestion", Defaults.AUTO_SPACE_BEFORE_SUGGESTION)
-        polish_review_mode = safeGetInt(_prefs, "polish_review_mode", 1).coerceIn(0, 2)
+        polish_review_mode = safeGetInt(_prefs, "polish_review_mode", 2).coerceIn(0, 2)
         polish_tiny_v3 = safeGetBoolean(_prefs, "polish_tiny_v3", false)
         herbert_live_enabled = safeGetBoolean(_prefs, "herbert_live_enabled", Defaults.HERBERT_LIVE_ENABLED)
         herbert_context_words = safeGetInt(_prefs, "herbert_context_words", Defaults.HERBERT_CONTEXT_WORDS)

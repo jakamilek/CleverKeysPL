@@ -51,7 +51,14 @@ internal class ReviewController(
     private val dismissed = LinkedHashSet<ReviewScope>()
     private val automatic = Runnable { checkText(false,false) }
     private val width = (48*context.resources.displayMetrics.density).toInt()
-    private val idle = if (dark) "#384252" else "#586477"
+    private val idle = "#20252D"
+    private var snapshot: ReviewText? = null
+    private var active = false
+    private val verify = Runnable {
+        val ic = connection() ?: return@Runnable
+        val current = ReviewEditor.read(ic)
+        if (current != snapshot && current != undo?.second) changed(true)
+    }
     private val button = TextView(context).apply {
         gravity = Gravity.CENTER
         setTypeface(typeface,Typeface.BOLD)
@@ -66,6 +73,8 @@ internal class ReviewController(
         button.setText(if (undo == null) R.string.review_si else R.string.review_undo)
         button.textSize = if (undo == null) 15f else 11f
         button.contentDescription = context.getString(description)
+        button.backgroundTintList = null
+        button.setTextColor(if (description == R.string.review_ready) Color.BLACK else Color.WHITE)
         button.background = GradientDrawable().apply {
             cornerRadius = width*.24f
             setColor(Color.parseColor(hex))
@@ -75,7 +84,7 @@ internal class ReviewController(
     private val layout = View.OnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> sync() }
     private val attach = object: View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) { sync() }
-        override fun onViewDetachedFromWindow(v: View) { button.visibility = View.GONE; cancel() }
+        override fun onViewDetachedFromWindow(v: View) { button.visibility = View.GONE; active = false; cancel() }
     }
     init {
         val m = (4*context.resources.displayMetrics.density).toInt()
@@ -98,7 +107,9 @@ internal class ReviewController(
             lp.leftMargin = margin
             strip.layoutParams = lp
         }
-        if (!visible) cancel()
+        val appeared = visible && !active
+        active = visible
+        if (!visible) cancel() else if (appeared) changed(false)
     }
 
     private fun cancel() {
@@ -125,16 +136,26 @@ internal class ReviewController(
         }
     }
 
+    fun samePosition() {
+        if (closed || editing || !active || (snapshot == null && undo == null)) return
+        handler.removeCallbacks(verify)
+        handler.postDelayed(verify,220)
+    }
+
     fun changed(mutation: Boolean) {
         if (closed || editing) return
         cancel()
+        snapshot = null
         if (mutation) undo = null
         if (undo != null) {
             state("#19754C",R.string.review_undo)
             return
         }
-        if (pending == null) state()
-        if (mode()==2) handler.postDelayed(automatic,350)
+        if (mode() != 2 || pending == null) {
+            pending = null
+            state()
+        }
+        if (mode()==2) handler.postDelayed(automatic,300)
     }
 
     private fun checkText(open: Boolean, all: Boolean) {
@@ -143,47 +164,53 @@ internal class ReviewController(
         val ic = connection() ?: return
         val doc = ReviewEditor.read(ic)
         if (doc == null) {
+            pending = null
             state()
             if (open) message(R.string.review_unavailable)
             return
         }
+        snapshot = doc
         val saved = pending?.takeIf { doc.text.startsWith(it.text,it.offset) }
-        val scope = if (!all && doc.start == doc.end && saved != null && open) saved
-            else ReviewScope.of(doc,all,!open)
-        if (scope == null || scope.text.isBlank() || (!open && (scope in dismissed || scope == checkedClean))) {
+        val scope = when {
+            !open -> ReviewScope.completed(doc)
+            !all && doc.start == doc.end && saved != null -> saved
+            else -> ReviewScope.of(doc,all,false)
+        }
+        if (scope == null || scope.text.isBlank() || (!open && scope == checkedClean)) {
             pending = null
             state()
             if (open) message(R.string.review_none)
             return
         }
-        if (!open && saved == scope) {
-            state("#A44A0B",R.string.review_ready)
-            return
-        }
+        val ignored = dismissed.toSet()
         val id = revision
-        state("#225CBA", R.string.review_busy)
+        if (open) state("#225CBA", R.string.review_busy)
         task = executor.submit {
             val result = runCatching {
                 val m = model ?: context.assets.open("pl_tiny/review.bin").use { PolishReview.load(it) }.also { model=it }
-                m.suggest(scope)
+                if (open) scope to m.suggest(scope) else m.latest(scope,ignored) ?: (scope to emptyList())
             }.getOrNull()
             handler.post {
                 if (closed || id != revision || !button.isShown || ic !== connection()) return@post
-                if (ReviewEditor.read(ic) != doc) { state(); return@post }
-                if (result.isNullOrEmpty()) {
-                    if (result != null) checkedClean = scope
+                if (ReviewEditor.read(ic) != doc) { changed(true); return@post }
+                if (result == null || result.second.isEmpty()) {
+                    if (result != null && !open) checkedClean = scope
                     pending = null
                     state()
                     if (open) message(if (result==null) R.string.review_unavailable else R.string.review_none)
                     return@post
                 }
-                pending = scope
-                state("#A44A0B",R.string.review_ready)
+                pending = result.first
+                state("#FFB42D",R.string.review_ready)
                 if (open) {
                     runCatching {
-                        panel.show(top,scope,result,{
+                        panel.show(top,scope,result.second,{
                             if (dismissed.size >= 24) dismissed.remove(dismissed.first())
                             dismissed.add(scope)
+                            if (all) ReviewScope.parts(scope.text,true).takeLast(24).forEach {
+                                if (dismissed.size >= 24) dismissed.remove(dismissed.first())
+                                dismissed.add(ReviewScope(scope.offset+it.first, scope.text.substring(it),true))
+                            }
                             pending = null
                             panel.dismiss()
                             state()
@@ -218,6 +245,7 @@ internal class ReviewController(
                 message(R.string.review_stale)
                 return
             }
+            snapshot = after
             updated(ic)
             undo = if (reverting) null else before to after
         } finally {
