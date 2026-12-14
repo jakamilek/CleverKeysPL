@@ -426,6 +426,11 @@ class GeometricEngineAdapter(
                     val cases = memo.cases
                     if (ranked !== base) displayed.copy(
                         combinedPolish = true,
+                        reviewScores = ranked.words.take(10).mapIndexed { index, word ->
+                            val position = base.words.indexOf(word)
+                            word to tribixbite.cleverkeys.SwipeEvidence(
+                                ranked.scores[index],base.scores.getOrNull(position) ?: 0)
+                        }.toMap(),
                         polishCasePicker = if (cases == null) null else cases::pickAtCursor
                     ) else displayed
                 }

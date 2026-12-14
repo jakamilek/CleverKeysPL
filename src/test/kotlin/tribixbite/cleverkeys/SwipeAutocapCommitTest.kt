@@ -871,12 +871,34 @@ class SwipeAutocapCommitTest {
         check(m.suggest(ReviewScope(0,"Myślę że",true),ReviewPass(8)).none { it.kind == ReviewKind.TERMINAL })
     }
 
+    @Test fun strongQuestionEvidenceDoesNotChangeThePronoun() {
+        val m = v5Model()
+        for (word in listOf("mi","mu","nam","jej","im","ci","wam")) {
+            val value = "Czy ktoś może $word pomóc"
+            val doc = ReviewText(value,value.length,value.length)
+            val other = if (word=="mi") "mu" else "mi"
+            val gesture = ReviewGesture(word,listOf(other),mapOf(
+                word to SwipeEvidence(250,300),other to SwipeEvidence(250,310)))
+            val pass = ReviewPass(value.length,mapOf("Czy ktoś może ".length to gesture))
+            val edits = m.suggest(ReviewScope.paused(doc)!!,pass)
+            check(doc.edit(edits).text == "$value?") { "$value $edits" }
+        }
+    }
+
     @Test fun v5AlternativeNeedsMatchingSwipeAndRightContext() {
         val m = v5Model()
         val scope = ReviewScope(0,"Nie wiec co to znaczy",true)
-        val g = ReviewGesture("wiec",listOf("wiem"))
+        val g = ReviewGesture("wiec",listOf("wiem"),mapOf(
+            "wiec" to SwipeEvidence(333,410), "wiem" to SwipeEvidence(250,360)))
         fun suggestions(s: ReviewScope, p: Int) = m.suggest(s,ReviewPass(-1,mapOf(p to g))).filter { it.kind == ReviewKind.ALTERNATIVE }
         check(suggestions(scope,4).single().replacement == "wiem")
+        for (weak in listOf(SwipeEvidence(83,360), SwipeEvidence(250,10), SwipeEvidence(0,0))) {
+            val rejected = g.copy(scores=g.scores + ("wiem" to weak))
+            check(m.suggest(scope,ReviewPass(-1,mapOf(4 to rejected))).none { it.kind == ReviewKind.ALTERNATIVE })
+        }
+        check(m.suggest(scope,ReviewPass(-1,mapOf(4 to g.copy(scores=emptyMap())))).none {
+            it.kind == ReviewKind.ALTERNATIVE
+        })
         check(suggestions(scope,3).isEmpty())
         check(suggestions(scope.copy(text="Nie wiec"),4).isEmpty())
         check(suggestions(scope.copy(text="Nie wiem co to znaczy"),4).isEmpty())

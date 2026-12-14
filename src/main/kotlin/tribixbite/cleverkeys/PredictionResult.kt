@@ -20,5 +20,9 @@ data class PredictionResult @JvmOverloads constructor(
     @JvmField val languages: List<String>? = null,
     val polishForms: Map<String, List<String>> = emptyMap(),
     val polishCasePicker: PolishCasePicker? = null,
-    val combinedPolish: Boolean = false
+    val combinedPolish: Boolean = false,
+    val reviewScores: Map<String, SwipeEvidence> = emptyMap()
 )
+
+/** Pre-display votes and geometric posterior, each on its own 0..1000 scale. */
+data class SwipeEvidence(val hybrid: Int, val geometric: Int)

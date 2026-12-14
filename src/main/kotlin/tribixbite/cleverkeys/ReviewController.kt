@@ -48,11 +48,12 @@ internal class ReviewController(
     private var task: Future<*>? = null
     private var undo: Pair<ReviewText,ReviewText>? = null
     private val gestures = LinkedHashMap<Int,ReviewGesture>()
-    fun record(start: Int, word: String, choices: List<String>) {
+    fun record(start: Int, gesture: ReviewGesture) {
+        val word = gesture.word
         if (closed || start < 0 || word.length !in 3..32 || word.any { !it.isLowerCase() }) return
         gestures.keys.removeAll { it >= start }
         if (gestures.size >= 24) gestures.remove(gestures.keys.first())
-        gestures[start] = ReviewGesture(word,choices.filter { it != word }.take(4))
+        gestures[start] = gesture
     }
     private val finalCheck = Runnable {
         if (!closed && !editing && mode()==2) checkText(false,false,true)

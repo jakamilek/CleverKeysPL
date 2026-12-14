@@ -5,7 +5,8 @@ import java.io.InputStream
 import java.util.zip.CRC32
 import java.util.zip.GZIPInputStream
 
-internal data class ReviewGesture(val word: String, val choices: List<String>)
+internal data class ReviewGesture(val word: String, val choices: List<String>,
+    val scores: Map<String, SwipeEvidence>)
 internal data class ReviewPass(
     val end: Int = -1,
     val gestures: Map<Int,ReviewGesture> = emptyMap()
@@ -37,8 +38,10 @@ internal class ReviewV5(input: InputStream) {
     }
 
     fun terminal(words: List<String>): String? {
-        if (words.size < 3 || boundary(words,false) < 16) return null
+        if (words.size < 3) return null
         val score = boundary(words,true)
+        val minCompletion = if (score >= 32) 8 else 16
+        if (boundary(words,false) < minCompletion) return null
         return when {
             score >= 8 -> "?"
             score <= -16 -> "."
@@ -68,6 +71,19 @@ internal class ReviewV5(input: InputStream) {
         }.distinct().take(4).map { it to score(words,i,it) }.sortedByDescending { it.second }.toList()
         val winner = ranked.firstOrNull() ?: return null
         if (winner.second-actual < 96 || winner.second-(ranked.getOrNull(1)?.second ?: actual) < 24) return null
-        return winner.first
+        val original = gesture.scores[gesture.word] ?: return null
+        val candidate = gesture.scores[winner.first] ?: return null
+        // At most one hybrid vote behind (1000/12, rounded). Compare like scales.
+        if (candidate.hybrid <= 0 || original.hybrid - candidate.hybrid > 84 ||
+            candidate.geometric <= 0 || original.geometric > 2*candidate.geometric) return null
+
+        // Compare sentence score sums. Only the five terms whose windows touch i
+        // can differ, so the remaining terms cancel exactly.
+        val revised = words.toMutableList().apply { set(i,winner.first) }
+        var delta = 0
+        for (j in maxOf(0,i-2)..minOf(i+2,words.lastIndex)) {
+            delta += score(revised,j,revised[j])-score(words,j,words[j])
+        }
+        return winner.first.takeIf { delta > 0 }
     }
 }

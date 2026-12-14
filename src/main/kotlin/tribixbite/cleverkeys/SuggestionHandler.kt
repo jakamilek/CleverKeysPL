@@ -1260,7 +1260,7 @@ class SuggestionHandler(
      *   drives the possessive gate per word; null keeps the language-wide gate
      *   ([shouldAugmentPossessives]) in charge, which is correct for every single-language path.
      */
-    internal var onReviewSwipe: ((InputConnection,Int,String,List<String>) -> Unit)? = null
+    internal var onReviewSwipe: ((InputConnection,Int,ReviewGesture) -> Unit)? = null
     private var reviewStart = -1
 
     fun handleSwipePredictionResults(
@@ -1276,7 +1276,8 @@ class SuggestionHandler(
         languages: List<String>? = null,
         polishForms: Map<String, List<String>> = emptyMap(),
         polishCasePicker: PolishCasePicker? = null,
-        combinedPolish: Boolean = false
+        combinedPolish: Boolean = false,
+        reviewScores: Map<String, SwipeEvidence> = emptyMap()
     ) {
         // Swipe results replace whatever the bar shows — any next-word display state ends here,
         structuredCompletionOffer = null
@@ -1544,7 +1545,11 @@ class SuggestionHandler(
 
                     if (polishField && promotedIndex == null && ic != null && committedWord != null &&
                         reviewStart >= 0 && !committedWord.startsWith("raw:")) {
-                        onReviewSwipe?.invoke(ic,reviewStart,committedWord,barWords.take(5))
+                        if (combinedPolish && committedWord in reviewScores && onReviewSwipe != null) {
+                            val words = barWords.take(5).filter { it != committedWord }.distinct().take(4)
+                            val evidence = reviewScores.filterKeys { it == committedWord || it in words }
+                            onReviewSwipe?.invoke(ic,reviewStart,ReviewGesture(committedWord,words,evidence))
+                        }
                     }
 
                     // D5 LANDED (step 6): swipe ML capture through MLDataCollector — the single

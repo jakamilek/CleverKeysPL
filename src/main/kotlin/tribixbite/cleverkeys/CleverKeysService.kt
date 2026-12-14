@@ -793,8 +793,8 @@ class CleverKeysService : InputMethodService(),
                         _suggestionBar?.clearSuggestions()
                     }, (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                         android.content.res.Configuration.UI_MODE_NIGHT_YES, backdrop)
-                _suggestionHandler.onReviewSwipe = { ic, start, word, choices ->
-                    if (ic === initial && reviewMode() != 0) review?.record(start,word,choices)
+                _suggestionHandler.onReviewSwipe = { ic, start, gesture ->
+                    if (ic === initial && reviewMode() != 0) review?.record(start,gesture)
                 }
                 host.post { review?.shown() }
             }
