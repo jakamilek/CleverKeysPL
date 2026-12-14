@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +21,7 @@ import tribixbite.cleverkeys.ai.HerbertLiveRuntime
 class HerbertLiveActivity : ComponentActivity() {
     private var busy by mutableStateOf(false)
     private var enabled by mutableStateOf(false)
+    private var reviewMode by mutableIntStateOf(1)
     private var tiny by mutableStateOf(false)
     private var words by mutableIntStateOf(Defaults.HERBERT_CONTEXT_WORDS)
     private var waitMs by mutableIntStateOf(Defaults.HERBERT_WAIT_MS)
@@ -66,6 +68,19 @@ class HerbertLiveActivity : ComponentActivity() {
                             })
                         }
                         Text(stringResource(R.string.tiny_pl_help))
+                        Text(stringResource(R.string.review_title),style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.review_settings))
+                        listOf(R.string.review_off, R.string.review_manual, R.string.review_auto)
+                            .forEachIndexed { index, label ->
+                                Row(Modifier.fillMaxWidth().clickable {
+                                    reviewMode = index
+                                    prefs.edit().putInt("polish_review_mode", index).apply()
+                                    refreshConfig()
+                                }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                    RadioButton(selected = reviewMode == index, onClick = null)
+                                    Text(stringResource(label), Modifier.padding(12.dp))
+                                }
+                            }
                         Text(stringResource(R.string.herbert_live_explanation))
                         Text(stringResource(when (state) {
                             HerbertLiveRuntime.State.ABSENT -> R.string.herbert_live_absent
@@ -105,7 +120,7 @@ class HerbertLiveActivity : ComponentActivity() {
                         }) { Text(stringResource(R.string.herbert_benchmark_remove)) }
                         OutlinedButton(onClick = {
                             setLiveEnabled(false)
-                            prefs.edit().remove("polish_tiny_v3").remove("herbert_live_enabled").remove("herbert_context_words").remove("herbert_wait_ms").apply()
+                            prefs.edit().remove("polish_review_mode").remove("polish_tiny_v3").remove("herbert_live_enabled").remove("herbert_context_words").remove("herbert_wait_ms").apply()
                             readSettings(); refreshConfig()
                         }, enabled = !busy) { Text(stringResource(R.string.herbert_live_reset)) }
                         OutlinedButton(onClick = { startActivity(Intent(this@HerbertLiveActivity, HerbertBenchmarkActivity::class.java)) },
@@ -122,6 +137,7 @@ class HerbertLiveActivity : ComponentActivity() {
     override fun onResume() { super.onResume(); readSettings() }
     private fun readSettings() {
         enabled = Config.safeGetBoolean(prefs, "herbert_live_enabled", Defaults.HERBERT_LIVE_ENABLED)
+        reviewMode = Config.safeGetInt(prefs,"polish_review_mode",1).coerceIn(0,2)
         tiny = Config.safeGetBoolean(prefs, "polish_tiny_v3", false) && !enabled
         words = Config.safeGetInt(prefs, "herbert_context_words", Defaults.HERBERT_CONTEXT_WORDS)
             .coerceIn(Defaults.HERBERT_MIN_CONTEXT, Defaults.HERBERT_MAX_CONTEXT)

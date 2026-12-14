@@ -793,6 +793,34 @@ class SwipeAutocapCommitTest {
         }
     }
 
+    private fun reviewModel() = java.io.File("src/main/assets/pl_tiny/review.bin").inputStream()
+        .use { PolishReview.load(it) }
+
+    @Test fun reviewChangesAreIndependentAndCursorFollowsInsertion() {
+        val s = "nie wiem który to numer."
+        val doc = ReviewText(s,s.length,s.length)
+        val edits = reviewModel().suggest(ReviewScope.of(doc,false,true)!!)
+        assertWithMessage("whole").that(doc.edit(edits)).isEqualTo(ReviewText("Nie wiem, który to numer.",25,25))
+        assertWithMessage("single").that(doc.edit(edits.filter { it.kind == ReviewKind.COMMA }).text)
+            .isEqualTo("nie wiem, który to numer.")
+        assertWithMessage("unchanged").that(doc.edit(emptyList())).isEqualTo(doc)
+    }
+
+    @Test fun reviewKeepsUnfinishedSentenceAndSelection() {
+        val s = "Rozmawiam z moja żoną. Dalej"
+        val doc = ReviewText(s,s.length,s.length)
+        val m = reviewModel()
+        val scope = ReviewScope.of(doc,false,true)!!
+        assertWithMessage("finished only").that(scope.text).isEqualTo("Rozmawiam z moja żoną.")
+        assertWithMessage("ending").that(doc.edit(m.suggest(scope)).text).isEqualTo("Rozmawiam z moją żoną. Dalej")
+        val selected = doc.copy(start = 12,end = 16)
+        assertWithMessage("selection").that(ReviewScope.of(selected,true,false)?.text).isEqualTo("moja")
+        assertWithMessage("manual only").that(ReviewScope.of(selected,false,true)).isNull()
+        val duplicate = ReviewText("Wiem,, że tak.",0,0)
+        assertWithMessage("duplicate").that(duplicate.edit(m.suggest(ReviewScope.of(duplicate,true,false)!!)).text)
+            .isEqualTo("Wiem, że tak.")
+    }
+
     @Test fun commaCanUseDictionaryOnlySpelling() {
         every { predictor.isInDictionary("że", false) } returns true
         zeSwipe("Myślę, ", listOf("ze", "we"))

@@ -1,7 +1,7 @@
-name: Tiny PL v3 Android trial
+name: Polish SI review v4
 on:
   push:
-    branches: [research/polish-tiny-context-v3]
+    branches: [research/polish-review-v4]
     paths:
       - 'src/**'
       - 'res/**'
@@ -16,6 +16,7 @@ jobs:
     env:
       # The full compiler exceeds the phone wrapper's 1 GiB default on this runner.
       # Keep guarded single-worker/no-daemon execution with an explicit CI-only cap.
+      ORG_GRADLE_PROJECT_arm64Only: "true"
       GRADLE_GUARD_XMX: 2048m
       GRADLE_GUARD_METASPACE: 512m
 

@@ -1,0 +1,21 @@
+<resources>
+    <string name="review_si">AI</string>
+    <string name="review_title">Polish AI review</string>
+    <string name="review_settings">Tap to review the sentence or selection. Hold for the entire field. Review runs offline. Turn off automatic commas to approve every insertion.</string>
+    <string name="review_off">Off</string>
+    <string name="review_manual">On demand</string>
+    <string name="review_auto">After each sentence</string>
+    <string name="review_idle">Review sentence or selection. Hold for entire text.</string>
+    <string name="review_undo">Undo</string>
+    <string name="review_busy">Checking</string>
+    <string name="review_ready">Review suggestions</string>
+    <string name="review_close">Close</string>
+    <string name="review_apply">Apply</string>
+    <string name="review_count">Apply %1$d of %2$d</string>
+    <string name="review_hint">Tap highlighted text or uncheck a change below.</string>
+    <string name="review_pair">%1$s → %2$s</string>
+    <string name="review_reject">Dismiss</string>
+    <string name="review_unavailable">Review unavailable for this text.</string>
+    <string name="review_stale">Check the text again. The edit could not be verified.</string>
+    <string name="review_none">No suggestions</string>
+</resources>

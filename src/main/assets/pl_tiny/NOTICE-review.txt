@@ -1,0 +1,3 @@
+CleverKeysPL review.bin, GPL v3. Trained on UD Polish-LFG r2.17 by Agnieszka Patejuk and Adam Przepiórkowski, GNU GPL v3.
+https://github.com/UniversalDependencies/UD_Polish-LFG/tree/r2.17
+Extracted and deduplicated sentences, fitted and quantized two context classifiers. See scripts/pl_tiny_context/review_fit.py in CleverKeysPL.

@@ -1,0 +1,21 @@
+<resources>
+    <string name="review_si">SI</string>
+    <string name="review_title">Korekta SI</string>
+    <string name="review_settings">Dotknij SI, aby sprawdzić zdanie lub zaznaczenie. Przytrzymaj, aby sprawdzić całe pole. Korekta działa offline. Wyłącz automatyczne przecinki, jeśli chcesz zatwierdzać każdy z nich.</string>
+    <string name="review_off">Wyłączona</string>
+    <string name="review_manual">Na żądanie</string>
+    <string name="review_auto">Po zakończeniu zdania</string>
+    <string name="review_idle">Sprawdź zdanie lub zaznaczenie. Przytrzymaj, aby sprawdzić cały tekst.</string>
+    <string name="review_undo">Cofnij</string>
+    <string name="review_busy">Sprawdzam</string>
+    <string name="review_ready">Pokaż propozycje poprawek</string>
+    <string name="review_close">Zamknij</string>
+    <string name="review_apply">Zastosuj</string>
+    <string name="review_count">Zastosuj %1$d z %2$d</string>
+    <string name="review_hint">Dotknij wyróżnionego tekstu lub odznacz zmianę poniżej.</string>
+    <string name="review_pair">%1$s → %2$s</string>
+    <string name="review_reject">Odrzuć</string>
+    <string name="review_unavailable">Korekta jest niedostępna dla tego tekstu.</string>
+    <string name="review_stale">Sprawdź tekst ponownie. Nie udało się potwierdzić zmiany.</string>
+    <string name="review_none">Brak propozycji zmian</string>
+</resources>

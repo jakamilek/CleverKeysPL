@@ -495,6 +495,7 @@ class CleverKeysService : InputMethodService(),
     }
 
     override fun onDestroy() {
+        stopReview()
         hideDigitStrip()
         _clipboardSuggestions?.stop()
         _clipboardSuggestions = null
@@ -649,6 +650,7 @@ class CleverKeysService : InputMethodService(),
     }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        stopReview()
         hideDigitStrip()
         _clipboardSuggestions?.stop()
         if (::_suggestionHandler.isInitialized) {
@@ -767,11 +769,34 @@ class CleverKeysService : InputMethodService(),
                 { text -> _keyeventhandler.paste_from_clipboard_pane(text) },
                 { _receiver?.handle_event_key(KeyValue.Event.SWITCH_CLIPBOARD) }
             ).also { it.start(currentInputConnection, info) }
+            val host = _topPane
+            val strip = _scrollView
+            val initial = currentInputConnection
+            val session = currentInputEditorInfo
+            if (host != null && strip != null && initial != null && session != null &&
+                cfg.word_prediction_enabled && cfg.primary_language.startsWith("pl") &&
+                cfg.polish_review_mode != 0 && ReviewController.allowed(info)) {
+                fun reviewMode(): Int {
+                    return if (currentInputEditorInfo === session &&
+                        currentInputConnection === initial && ReviewController.allowed(info)) cfg.polish_review_mode else 0
+                }
+                review = ReviewController(host,strip,::reviewMode,
+                    { if (reviewMode() != 0) initial else null },
+                    {
+                        _clipboardSuggestions?.dismiss()
+                        _suggestionHandler.dismissStartupWords()
+                        _suggestionHandler.onEditorCursorChanged()
+                        _suggestionBar?.clearSuggestions()
+                    }, (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                        android.content.res.Configuration.UI_MODE_NIGHT_YES)
+                host.post { review?.sync() }
+            }
             _keyeventhandler.onEditorTextMutation = {
+                review?.changed(true)
                 _clipboardSuggestions?.dismiss()
                 _suggestionHandler.dismissStartupWords()
             }
-            _predictionCoordinator?.onTypingDictionaryReady = { _suggestionHandler.refreshStartupWords() }
+            _predictionCoordinator?.onTypingDictionaryReady = { _suggestionHandler.refreshStartupWords(); review?.sync() }
             _suggestionHandler.startStartupWords(currentInputConnection, info)
         }
 
@@ -858,6 +883,12 @@ class CleverKeysService : InputMethodService(),
     }
 
     // Keep the live suggestion view measured and updating underneath the strip.
+    private var review: ReviewController? = null
+    private fun stopReview() {
+        review?.close()
+        review = null
+    }
+
     private var digitStrip: LinearLayout? = null
 
     internal fun hideDigitStrip() {
@@ -865,6 +896,7 @@ class CleverKeysService : InputMethodService(),
         digitStrip = null
         (strip.parent as? ViewGroup)?.removeView(strip)
         _scrollView?.visibility = View.VISIBLE
+        review?.sync()
     }
 
     internal fun showDigitStrip() {
@@ -924,6 +956,7 @@ class CleverKeysService : InputMethodService(),
         }
         digitStrip = strip
         scroll.visibility = View.INVISIBLE
+        review?.sync()
         top.addView(strip, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
@@ -942,6 +975,7 @@ class CleverKeysService : InputMethodService(),
     }
 
     override fun onWindowHidden() {
+        stopReview()
         hideDigitStrip()
         super.onWindowHidden()
     }
@@ -954,6 +988,7 @@ class CleverKeysService : InputMethodService(),
         candidatesStart: Int,
         candidatesEnd: Int
     ) {
+        if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) review?.changed(false)
         if (newSelStart != newSelEnd) hideDigitStrip()
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (oldSelStart >= 0 && oldSelEnd >= 0 &&
@@ -987,6 +1022,7 @@ class CleverKeysService : InputMethodService(),
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        stopReview()
         hideDigitStrip()
         if (::_suggestionHandler.isInitialized) _suggestionHandler.dismissStartupWords()
         _clipboardSuggestions?.stop()

@@ -1,0 +1,151 @@
+package tribixbite.cleverkeys
+
+import java.io.DataInputStream
+import java.io.InputStream
+import java.util.zip.CRC32
+import java.util.zip.GZIPInputStream
+
+internal enum class ReviewKind { COMMA, SPELLING, CAPITAL, DELETE }
+
+internal data class ReviewEdit(val start: Int, val old: String, val replacement: String, val kind: ReviewKind)
+
+internal data class ReviewText(val text: String, val start: Int, val end: Int) {
+    fun edit(changes: List<ReviewEdit>): ReviewText {
+        val sorted = changes.sortedBy { it.start }
+        val out = StringBuilder()
+        var at = 0
+        for (e in sorted) {
+            require(e.start >= at && text.startsWith(e.old, e.start))
+            out.append(text, at, e.start).append(e.replacement)
+            at = e.start + e.old.length
+        }
+        out.append(text, at, text.length)
+        fun map(pos: Int): Int {
+            var delta = 0
+            for (e in sorted) {
+                if (pos <= e.start) break
+                if (pos < e.start + e.old.length) return e.start + delta + minOf(pos - e.start, e.replacement.length)
+                delta += e.replacement.length - e.old.length
+            }
+            return pos + delta
+        }
+        return ReviewText(out.toString(), map(start), map(end))
+    }
+}
+
+internal data class ReviewScope(val offset: Int, val text: String, val beginsSentence: Boolean) {
+    companion object {
+        const val MAX = 16384
+        private val stop = Regex("""(?:[.!?…]+[”’»"')\]]*(?=\s|$)|[\r\n]+)""")
+        private val abbreviation = Regex("""(?i)(?:^|\s)(?:np|tj|m\.in|prof|ul|im|dr|mgr|inż|godz|ok|art|ust|nr|św|tzn)\.$""")
+        fun parts(value: String): List<IntRange> {
+            val result = ArrayList<IntRange>()
+            var at = 0
+            for (m in stop.findAll(value)) {
+                val end = m.range.last + 1
+                if (m.value == "." && abbreviation.containsMatchIn(value.substring(maxOf(at, end - 14), end))) continue
+                result.add(at until end)
+                at = end
+            }
+            if (at < value.length) result.add(at until value.length)
+            return result
+        }
+
+        fun of(doc: ReviewText, all: Boolean, automatic: Boolean): ReviewScope? {
+            val value = doc.text
+            if (value.isBlank() || value.length > MAX) return null
+            val a = minOf(doc.start, doc.end)
+            val b = maxOf(doc.start, doc.end)
+            if (a < 0 || b > value.length) return null
+            if (a != b) {
+                if (automatic) return null
+                return ReviewScope(a, value.substring(a, b), value.take(a).trimEnd().lastOrNull()?.let { it in ".!?…" } != false)
+            }
+            if (all) return ReviewScope(0, value, true)
+            val upto = if (a == 0) value.length else a
+            val ranges = parts(value)
+            val range = ranges.lastOrNull { r ->
+                r.first < upto && value.substring(r.first, minOf(upto, r.last + 1)).isNotBlank() &&
+                    (!automatic || (r.last < upto && value[r.last] in ".!?…\n\r”’»\"')]"))
+            } ?: return null
+            return ReviewScope(range.first, value.substring(range), true)
+        }
+    }
+}
+
+/** Models fitted on UD Polish-LFG only. Scoring never touches an editor. */
+internal class PolishReview private constructor(private val data: ByteArray, private val pairs: Set<Int>) {
+    companion object {
+        private const val N = 131072
+        private val letters = Regex("[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]+")
+        private val duplicates = Regex("(?<=[\\p{L}]),(,+)(?= |$)")
+        private val address = Regex("""(?i)https?://|www\.|@|\S+\.\S+""")
+        fun load(input: InputStream): PolishReview = DataInputStream(GZIPInputStream(input)).use { stream ->
+            val bytes = ByteArray(2*N)
+            stream.readFully(bytes)
+            val pairs = HashSet<Int>()
+            repeat(10135) { pairs.add(stream.readInt()) }
+            require(stream.read() == -1 && pairs.size == 10135)
+            PolishReview(bytes, pairs)
+        }
+    }
+
+    private fun hash(s: String) = CRC32().apply { update(s.toByteArray()) }.value.toInt()
+
+    private fun score(ws: List<String>, i: Int, w: String, ending: Boolean): Int {
+        val offset = if (ending) N else 0
+        fun weight(key: String) = data[offset + (hash(key) and (N - 1))].toInt()
+        var value = weight("bias") + weight("w$w") + weight("s" + w.takeLast(3)) +
+            weight("f" + w.last()) + weight("p" + minOf(i, 6)) + weight("n" + minOf(ws.lastIndex - i, 5))
+        for (j in -3..3) {
+            if (j == 0 || i+j !in ws.indices) continue
+            val v = ws[i+j]
+            for (key in listOf("${j}w$v", "${j}s"+v.takeLast(2), "${j}t"+v.takeLast(3))) {
+                value += weight(key)
+                if (j == 1 || j == -1) value += weight("$key|$w") + weight("$key|" + w.last())
+            }
+        }
+        if (i > 0 && i < ws.lastIndex) value += weight("lr"+ws[i-1]+"|"+ws[i+1])
+        return value
+    }
+
+    fun suggest(scope: ReviewScope): List<ReviewEdit> {
+        val changes = ArrayList<ReviewEdit>()
+        for (range in ReviewScope.parts(scope.text)) {
+            if (Thread.currentThread().isInterrupted) return emptyList()
+            val s = scope.text.substring(range)
+            if (address.containsMatchIn(s)) continue
+            val ms = letters.findAll(s).toList()
+            val ws = ms.map { it.value.lowercase() }
+            val base = scope.offset + range.first
+            for (d in duplicates.findAll(s)) {
+                val g = d.groups[1]!!
+                changes.add(ReviewEdit(base+g.range.first, g.value, "", ReviewKind.DELETE))
+            }
+            for ((i,m) in ms.withIndex()) {
+                if (Thread.currentThread().isInterrupted) return emptyList()
+                val w = ws[i]
+                if (w != m.value || w.length > 48) continue
+                val at = base+m.range.first
+                if (i == 0) {
+                    if ((range.first > 0 || scope.beginsSentence) && s.take(m.range.first).isBlank())
+                        changes.add(ReviewEdit(at, w.take(1), w.take(1).uppercase(), ReviewKind.CAPITAL))
+                    continue
+                }
+                val gap = s.substring(ms[i-1].range.last+1, m.range.first)
+                if (gap != " " && gap != ", ") continue
+                if (gap == " " && score(ws, i, w, false) >= 12)
+                    changes.add(ReviewEdit(at-1, "", ",", ReviewKind.COMMA))
+                if (w.length < 3 || w.last() !in "aąeę") continue
+                val plain = w.dropLast(1) + if (w.last() in "aą") "a" else "e"
+                if (hash(plain) !in pairs) continue
+                val v = score(ws, i, plain, true)
+                if (kotlin.math.abs(v) < 47) continue
+                val target = if (v > 0) (if (plain.last() == 'a') "ą" else "ę") else plain.last().toString()
+                if (w.takeLast(1) != target)
+                    changes.add(ReviewEdit(at+w.lastIndex, w.takeLast(1), target, ReviewKind.SPELLING))
+            }
+        }
+        return changes.sortedBy { it.start }
+    }
+}
