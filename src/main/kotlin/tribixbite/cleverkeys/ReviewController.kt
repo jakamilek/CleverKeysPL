@@ -23,7 +23,8 @@ internal class ReviewController(
     private val mode: () -> Int,
     private val connection: () -> InputConnection?,
     private val updated: (InputConnection) -> Unit,
-    dark: Boolean
+    dark: Boolean,
+    backdrop: Int
 ) {
     companion object {
         fun allowed(info: EditorInfo): Boolean =
@@ -99,14 +100,17 @@ internal class ReviewController(
         }
     }
     private fun message(id: Int) = Toast.makeText(context,id,Toast.LENGTH_SHORT).show()
+    // Cover the full reserved strip width, including the rounded corners and margins.
+    private val slot = FrameLayout(context).apply { setBackgroundColor(backdrop) }
     private val layout = View.OnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> sync() }
     private val attach = object: View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) { shown() }
-        override fun onViewDetachedFromWindow(v: View) { button.visibility = View.GONE; active = false; cancel() }
+        override fun onViewDetachedFromWindow(v: View) { slot.visibility = View.GONE; active = false; cancel() }
     }
     init {
         val m = (4*context.resources.displayMetrics.density).toInt()
-        top.addView(button,FrameLayout.LayoutParams(width-2*m,-1,Gravity.LEFT).apply {
+        top.addView(slot,FrameLayout.LayoutParams(width,-1,Gravity.LEFT))
+        slot.addView(button,FrameLayout.LayoutParams(-1,-1).apply {
             setMargins(m,m,m,m)
         })
         state()
@@ -118,7 +122,7 @@ internal class ReviewController(
     fun sync() {
         if (closed) return
         val visible = strip.parent === top && strip.visibility == View.VISIBLE && mode()!=0
-        button.visibility = if (visible) View.VISIBLE else View.GONE
+        slot.visibility = if (visible) View.VISIBLE else View.GONE
         val lp = strip.layoutParams as? FrameLayout.LayoutParams ?: return
         val margin = if (visible) width else 0
         if (lp.leftMargin != margin) {
@@ -148,7 +152,7 @@ internal class ReviewController(
         undo = null
         strip.removeOnLayoutChangeListener(layout)
         strip.removeOnAttachStateChangeListener(attach)
-        top.removeView(button)
+        top.removeView(slot)
         (strip.layoutParams as? FrameLayout.LayoutParams)?.let {
             it.leftMargin = 0
             strip.layoutParams = it
@@ -202,9 +206,10 @@ internal class ReviewController(
         }
         if (!open && doc.text.isEmpty() && snapshot == null) retryInitialRead()
         snapshot = doc
-        val saved = pending?.takeIf { doc.text.startsWith(it.text,it.offset) }
+        val saved = pending?.takeIf { doc.text.startsWith(it.text,it.offset) &&
+            (it.offset+it.text.length == doc.text.length || doc.text.getOrNull(it.offset+it.text.length)?.isWhitespace() == true) }
         val scope = when {
-            !open -> ReviewScope.completed(doc)
+            !open -> ReviewScope.paused(doc)
             !all && doc.start == doc.end && saved != null -> saved
             else -> ReviewScope.of(doc,all,false)
         }
@@ -239,7 +244,7 @@ internal class ReviewController(
                         panel.show(top,scope,result.second,{
                             if (dismissed.size >= 24) dismissed.remove(dismissed.first())
                             dismissed.add(scope)
-                            if (all) ReviewScope.parts(scope.text,true).takeLast(24).forEach {
+                            if (all) ReviewScope.parts(scope.text).takeLast(24).forEach {
                                 if (dismissed.size >= 24) dismissed.remove(dismissed.first())
                                 dismissed.add(ReviewScope(scope.offset+it.first, scope.text.substring(it),true))
                             }

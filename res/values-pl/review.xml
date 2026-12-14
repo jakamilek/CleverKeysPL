@@ -1,10 +1,10 @@
 <resources>
     <string name="review_si">SI</string>
     <string name="review_title">Korekta SI</string>
-    <string name="review_settings">Dotknij SI, aby sprawdzić zdanie lub zaznaczenie. Przytrzymaj, aby sprawdzić całe pole. Korekta działa offline. Wyłącz automatyczne przecinki, jeśli chcesz zatwierdzać każdy z nich.</string>
+    <string name="review_settings">Dotknij SI, aby sprawdzić zdanie lub zaznaczenie. Przytrzymaj, aby sprawdzić całe pole. Korekta działa offline. W trybie automatycznym po 300 ms przerwy sprawdza też zdanie bez kropki. Wyłącz automatyczne przecinki, jeśli chcesz zatwierdzać każdy z nich.</string>
     <string name="review_off">Wyłączona</string>
     <string name="review_manual">Na żądanie</string>
-    <string name="review_auto">Po zakończeniu zdania</string>
+    <string name="review_auto">Po krótkiej pauzie w pisaniu</string>
     <string name="review_idle">Sprawdź zdanie lub zaznaczenie. Przytrzymaj, aby sprawdzić cały tekst.</string>
     <string name="review_undo">Cofnij</string>
     <string name="review_busy">Sprawdzam</string>

@@ -851,6 +851,22 @@ class SwipeAutocapCommitTest {
         verify(exactly = 1) { ic.endBatchEdit() }
     }
 
+    @Test fun reviewDuringPauseIncludesUnfinishedSentenceWithoutAddingAPeriod() {
+        val model = reviewModel()
+        val prefix = "Rozmawiam z moją żoną. "
+        for (start in listOf("",prefix)) for (tail in listOf(""," ",".")) {
+            val value = start+"Szybkość jest dobra a interpunkcja całkiem dobra"+tail
+            val doc = ReviewText(value,value.length,value.length)
+            val scope = ReviewScope.paused(doc)!!
+            val hit = model.latest(scope,emptySet())!!
+            val fixed = doc.edit(hit.second)
+            assertWithMessage(value).that(fixed.text).isEqualTo(value.replace("dobra a","dobra, a"))
+            assertWithMessage("fixed").that(model.latest(ReviewScope.paused(fixed)!!,emptySet())).isNull()
+            assertWithMessage("selection").that(ReviewScope.paused(doc.copy(start=0))).isNull()
+        }
+        assertWithMessage("blank").that(ReviewScope.paused(ReviewText(" ",1,1))).isNull()
+    }
+
     @Test fun reviewSignalSurvivesLaterSentencesAndClearsAfterManualFix() {
         val model = reviewModel()
         fun completed(s: String) = ReviewScope.completed(ReviewText(s,s.length,s.length))

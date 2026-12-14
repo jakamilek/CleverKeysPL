@@ -1,10 +1,10 @@
 <resources>
     <string name="review_si">AI</string>
     <string name="review_title">Polish AI review</string>
-    <string name="review_settings">Tap to review the sentence or selection. Hold for the entire field. Review runs offline. Turn off automatic commas to approve every insertion.</string>
+    <string name="review_settings">Tap to review the sentence or selection. Hold for the entire field. Review runs offline. Automatic review includes unfinished sentences after a 300 ms pause. Turn off automatic commas to approve every insertion.</string>
     <string name="review_off">Off</string>
     <string name="review_manual">On demand</string>
-    <string name="review_auto">After each sentence</string>
+    <string name="review_auto">After a short typing pause</string>
     <string name="review_idle">Review sentence or selection. Hold for entire text.</string>
     <string name="review_undo">Undo</string>
     <string name="review_busy">Checking</string>

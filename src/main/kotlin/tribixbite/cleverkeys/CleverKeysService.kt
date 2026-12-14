@@ -781,6 +781,9 @@ class CleverKeysService : InputMethodService(),
                     return if (language == "pl" && currentInputEditorInfo === session &&
                         currentInputConnection === initial && ReviewController.allowed(info)) cfg.polish_review_mode else 0
                 }
+                val palette = _keyboardView.getTheme()
+                val backdrop = (palette.suggestionBackgroundColor.takeIf { it != 0 }
+                    ?: palette.colorKeyboardBackground.takeIf { it != 0 } ?: Color.DKGRAY) or Color.BLACK
                 review = ReviewController(host,strip,::reviewMode,
                     { if (reviewMode() != 0) initial else null },
                     {
@@ -789,7 +792,7 @@ class CleverKeysService : InputMethodService(),
                         _suggestionHandler.onEditorCursorChanged()
                         _suggestionBar?.clearSuggestions()
                     }, (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                        android.content.res.Configuration.UI_MODE_NIGHT_YES)
+                        android.content.res.Configuration.UI_MODE_NIGHT_YES, backdrop)
                 host.post { review?.shown() }
             }
             _keyeventhandler.onEditorTextMutation = {

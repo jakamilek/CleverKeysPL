@@ -51,6 +51,9 @@ internal data class ReviewScope(val offset: Int, val text: String, val beginsSen
             return result
         }
 
+        // Use the entire current snapshot, including the unfinished sentence.
+        fun paused(doc: ReviewText): ReviewScope? = of(doc,all = true,automatic = true)
+
         fun completed(doc: ReviewText): ReviewScope? {
             if (doc.start != doc.end || doc.start !in 0..doc.text.length || doc.text.length > MAX) return null
             val end = parts(doc.text, true).lastOrNull()?.last ?: return null
@@ -116,10 +119,10 @@ internal class PolishReview private constructor(private val data: ByteArray, pri
     }
 
     /** Prefer the newest unresolved sentence without losing earlier suggestions. */
-    fun latest(completed: ReviewScope, ignored: Set<ReviewScope>): Pair<ReviewScope,List<ReviewEdit>>? {
-        for (r in ReviewScope.parts(completed.text,true).asReversed()) {
+    fun latest(document: ReviewScope, ignored: Set<ReviewScope>): Pair<ReviewScope,List<ReviewEdit>>? {
+        for (r in ReviewScope.parts(document.text).asReversed()) {
             if (Thread.currentThread().isInterrupted) return null
-            val part = ReviewScope(completed.offset+r.first,completed.text.substring(r),true)
+            val part = ReviewScope(document.offset+r.first,document.text.substring(r),r.first > 0 || document.beginsSentence)
             if (part in ignored || part.text.isBlank()) continue
             val edits = suggest(part)
             if (edits.isNotEmpty()) return part to edits
