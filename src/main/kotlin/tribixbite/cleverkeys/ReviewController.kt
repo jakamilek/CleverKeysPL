@@ -46,6 +46,7 @@ internal class ReviewController(
     private var editing = false
     private var task: Future<*>? = null
     private var undo: Pair<ReviewText,ReviewText>? = null
+    private var checkedClean: ReviewScope? = null
     private var pending: ReviewScope? = null
     private val dismissed = LinkedHashSet<ReviewScope>()
     private val automatic = Runnable { checkText(false,false) }
@@ -112,6 +113,7 @@ internal class ReviewController(
         closed = true
         cancel()
         dismissed.clear()
+        checkedClean = null
         pending = null
         undo = null
         strip.removeOnLayoutChangeListener(layout)
@@ -148,7 +150,7 @@ internal class ReviewController(
         val saved = pending?.takeIf { doc.text.startsWith(it.text,it.offset) }
         val scope = if (!all && doc.start == doc.end && saved != null && open) saved
             else ReviewScope.of(doc,all,!open)
-        if (scope == null || scope.text.isBlank() || (!open && scope in dismissed)) {
+        if (scope == null || scope.text.isBlank() || (!open && (scope in dismissed || scope == checkedClean))) {
             pending = null
             state()
             if (open) message(R.string.review_none)
@@ -169,6 +171,7 @@ internal class ReviewController(
                 if (closed || id != revision || !button.isShown || ic !== connection()) return@post
                 if (ReviewEditor.read(ic) != doc) { state(); return@post }
                 if (result.isNullOrEmpty()) {
+                    if (result != null) checkedClean = scope
                     pending = null
                     state()
                     if (open) message(if (result==null) R.string.review_unavailable else R.string.review_none)

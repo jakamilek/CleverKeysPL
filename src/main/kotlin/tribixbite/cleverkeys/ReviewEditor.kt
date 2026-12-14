@@ -31,6 +31,8 @@ internal object ReviewEditor {
         var written = false
         var moved = false
         try {
+            // A composing span would take precedence over our verified selection.
+            if (!ic.finishComposingText() || read(ic) != old) return false
             if (!ic.setSelection(left, end)) return false
             moved = true
             val selected = ic.getSelectedText(InputConnection.GET_TEXT_WITH_STYLES) ?: return false

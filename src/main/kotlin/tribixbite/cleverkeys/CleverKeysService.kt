@@ -774,10 +774,11 @@ class CleverKeysService : InputMethodService(),
             val initial = currentInputConnection
             val session = currentInputEditorInfo
             if (host != null && strip != null && initial != null && session != null &&
-                cfg.word_prediction_enabled && cfg.primary_language.startsWith("pl") &&
+                cfg.word_prediction_enabled &&
                 cfg.polish_review_mode != 0 && ReviewController.allowed(info)) {
                 fun reviewMode(): Int {
-                    return if (currentInputEditorInfo === session &&
+                    val language = predCoordinator?.getDictionaryManager()?.getCurrentLanguage() ?: cfg.primary_language
+                    return if (language == "pl" && currentInputEditorInfo === session &&
                         currentInputConnection === initial && ReviewController.allowed(info)) cfg.polish_review_mode else 0
                 }
                 review = ReviewController(host,strip,::reviewMode,
