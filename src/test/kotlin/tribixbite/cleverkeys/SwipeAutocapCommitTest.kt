@@ -821,6 +821,36 @@ class SwipeAutocapCommitTest {
             .isEqualTo("Wiem, że tak.")
     }
 
+    @Test fun reviewReplacesExactRangeWithoutIntermediateSelection() {
+        val old = ReviewText("Wiem że tak.",12,12)
+        val new = ReviewText("Wiem, że tak.",13,13)
+        val edit = ReviewEditor.range(old.text,new.text)
+        assertWithMessage("insertion").that(edit).isEqualTo(ReviewEditor.Range(4,4,","))
+        assertWithMessage("undo").that(ReviewEditor.range(new.text,old.text))
+            .isEqualTo(ReviewEditor.Range(4,5,""))
+        every { ic.replaceText(4,4,",",1,null) } returns true
+        assertWithMessage("sent").that(ReviewEditor.replace(ic,edit,new)).isTrue()
+        verify(exactly = 1) { ic.replaceText(4,4,",",1,null) }
+        verify(exactly = 1) { ic.setSelection(13,13) }
+        verify(exactly = 0) { ic.getSelectedText(any()) }
+        verify(exactly = 1) { ic.endBatchEdit() }
+        assertWithMessage("buffered").that(ReviewEditor.status(old,new,old)).isEqualTo(ReviewEditor.Status.WAIT)
+        assertWithMessage("unavailable").that(ReviewEditor.status(old,new,null)).isEqualTo(ReviewEditor.Status.WAIT)
+        assertWithMessage("applied").that(ReviewEditor.status(old,new,new)).isEqualTo(ReviewEditor.Status.APPLIED)
+        assertWithMessage("new typing").that(ReviewEditor.status(old,new,old.copy(text="Inne.")))
+            .isEqualTo(ReviewEditor.Status.CONFLICT)
+    }
+
+    @Test fun reviewRejectedCommandDoesNotMoveCursor() {
+        every { ic.replaceText(any(),any(),any(),any(),any()) } returns false
+        val new = ReviewText("Moją",4,4)
+        val range = ReviewEditor.range("Moja",new.text)
+        assertWithMessage("letter").that(range).isEqualTo(ReviewEditor.Range(3,4,"ą"))
+        assertWithMessage("refused").that(ReviewEditor.replace(ic,range,new)).isFalse()
+        verify(exactly = 0) { ic.setSelection(any(),any()) }
+        verify(exactly = 1) { ic.endBatchEdit() }
+    }
+
     @Test fun reviewSignalSurvivesLaterSentencesAndClearsAfterManualFix() {
         val model = reviewModel()
         fun completed(s: String) = ReviewScope.completed(ReviewText(s,s.length,s.length))

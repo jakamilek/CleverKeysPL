@@ -18,4 +18,5 @@
     <string name="review_unavailable">Review unavailable for this text.</string>
     <string name="review_stale">Check the text again. The edit could not be verified.</string>
     <string name="review_none">No suggestions</string>
+    <string name="review_unconfirmed">The app did not confirm the edit. Check the text before retrying.</string>
 </resources>

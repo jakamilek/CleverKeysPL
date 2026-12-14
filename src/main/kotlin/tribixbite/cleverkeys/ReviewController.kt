@@ -49,7 +49,25 @@ internal class ReviewController(
     private var checkedClean: ReviewScope? = null
     private var pending: ReviewScope? = null
     private val dismissed = LinkedHashSet<ReviewScope>()
-    private val automatic = Runnable { checkText(false,false) }
+    private var retries = 0
+    private val automatic = Runnable {
+        if (!closed && !editing && mode()==2) checkText(false,false)
+    }
+    private fun retryInitialRead() {
+        if (retries++ < 3 && !closed && mode()==2) {
+            handler.removeCallbacks(automatic)
+            handler.postDelayed(automatic,240)
+        }
+    }
+
+    fun shown() {
+        sync()
+        if (!closed && !editing && mode()==2 && snapshot == null && undo == null) {
+            retries = 0
+            handler.removeCallbacks(automatic)
+            handler.postDelayed(automatic,180)
+        }
+    }
     private val width = (48*context.resources.displayMetrics.density).toInt()
     private val idle = "#20252D"
     private var snapshot: ReviewText? = null
@@ -83,7 +101,7 @@ internal class ReviewController(
     private fun message(id: Int) = Toast.makeText(context,id,Toast.LENGTH_SHORT).show()
     private val layout = View.OnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> sync() }
     private val attach = object: View.OnAttachStateChangeListener {
-        override fun onViewAttachedToWindow(v: View) { sync() }
+        override fun onViewAttachedToWindow(v: View) { shown() }
         override fun onViewDetachedFromWindow(v: View) { button.visibility = View.GONE; active = false; cancel() }
     }
     init {
@@ -114,6 +132,7 @@ internal class ReviewController(
 
     private fun cancel() {
         revision++
+        editing = false
         handler.removeCallbacksAndMessages(null)
         task?.cancel(true)
         task = null
@@ -137,7 +156,14 @@ internal class ReviewController(
     }
 
     fun samePosition() {
-        if (closed || editing || !active || (snapshot == null && undo == null)) return
+        if (closed || editing || !active) return
+        if (snapshot == null && undo == null) {
+            if (mode()==2) {
+                handler.removeCallbacks(automatic)
+                handler.postDelayed(automatic,300)
+            }
+            return
+        }
         handler.removeCallbacks(verify)
         handler.postDelayed(verify,220)
     }
@@ -146,6 +172,7 @@ internal class ReviewController(
         if (closed || editing) return
         cancel()
         snapshot = null
+        retries = 0
         if (mutation) undo = null
         if (undo != null) {
             state("#19754C",R.string.review_undo)
@@ -159,16 +186,21 @@ internal class ReviewController(
     }
 
     private fun checkText(open: Boolean, all: Boolean) {
-        if (closed || !button.isShown || mode()==0) return
+        if (closed || editing || mode()==0) return
+        if (!button.isShown) {
+            if (!open) retryInitialRead()
+            return
+        }
         cancel()
-        val ic = connection() ?: return
+        val ic = connection() ?: run { if (!open) retryInitialRead(); return }
         val doc = ReviewEditor.read(ic)
         if (doc == null) {
             pending = null
             state()
-            if (open) message(R.string.review_unavailable)
+            if (open) message(R.string.review_unavailable) else retryInitialRead()
             return
         }
+        if (!open && doc.text.isEmpty() && snapshot == null) retryInitialRead()
         snapshot = doc
         val saved = pending?.takeIf { doc.text.startsWith(it.text,it.offset) }
         val scope = when {
@@ -240,17 +272,40 @@ internal class ReviewController(
         cancel()
         editing = true
         pending = null
-        try {
-            if (ic !== connection() || !ReviewEditor.apply(ic,before,after)) {
-                message(R.string.review_stale)
-                return
-            }
-            snapshot = after
-            updated(ic)
-            undo = if (reverting) null else before to after
-        } finally {
+        val id = revision
+        state("#225CBA", R.string.review_busy)
+        fun finish(error: Int?) {
             editing = false
-            if (undo != null) state("#19754C",R.string.review_undo) else state()
+            if (error != null) {
+                undo = null
+                message(error)
+                changed(true)
+            } else {
+                if (undo != null) state("#19754C",R.string.review_undo) else state()
+            }
         }
+        if (ic !== connection() || !ReviewEditor.submit(ic,before,after)) {
+            finish(R.string.review_stale)
+            return
+        }
+        fun confirm(attempt: Int) {
+            if (closed || id != revision) return
+            if (ic !== connection()) { finish(R.string.review_stale); return }
+            val observed = ReviewEditor.read(ic)
+            when (ReviewEditor.status(before,after,observed)) {
+                ReviewEditor.Status.APPLIED -> {
+                    snapshot = observed
+                    undo = if (reverting) null else before to after
+                    finish(null)
+                    updated(ic)
+                }
+                ReviewEditor.Status.CONFLICT -> finish(R.string.review_stale)
+                ReviewEditor.Status.WAIT -> {
+                    if (attempt < 3) handler.postDelayed({ confirm(attempt+1) },80L)
+                    else finish(R.string.review_unconfirmed)
+                }
+            }
+        }
+        handler.post { confirm(0) }
     }
 }

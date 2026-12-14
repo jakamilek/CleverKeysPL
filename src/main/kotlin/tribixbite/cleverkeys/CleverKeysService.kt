@@ -790,7 +790,7 @@ class CleverKeysService : InputMethodService(),
                         _suggestionBar?.clearSuggestions()
                     }, (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                         android.content.res.Configuration.UI_MODE_NIGHT_YES)
-                host.post { review?.sync() }
+                host.post { review?.shown() }
             }
             _keyeventhandler.onEditorTextMutation = {
                 review?.changed(true)
@@ -973,6 +973,11 @@ class CleverKeysService : InputMethodService(),
     override fun onUpdateEditorToolType(toolType: Int) {
         hideDigitStrip()
         super.onUpdateEditorToolType(toolType)
+    }
+
+    override fun onWindowShown() {
+        super.onWindowShown()
+        review?.shown()
     }
 
     override fun onWindowHidden() {
