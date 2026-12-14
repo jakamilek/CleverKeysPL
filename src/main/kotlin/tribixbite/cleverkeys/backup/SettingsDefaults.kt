@@ -274,6 +274,7 @@ internal val SETTINGS_DEFAULTS: Map<String, PrefValue> = mapOf(
     "polish_case_ranking" to PrefValue.Bool(false),
     "polish_context_level" to PrefValue.IntV(2),
     "polish_context_caps" to PrefValue.Bool(true),
+    "polish_review_mode" to PrefValue.IntV(1),
     "polish_auto_comma" to PrefValue.Bool(false),
     "swipe_context_rescoring" to PrefValue.Bool(Defaults.SWIPE_CONTEXT_RESCORING),
     "swipe_debug_detailed_logging" to PrefValue.Bool(Defaults.SWIPE_DEBUG_DETAILED_LOGGING),
