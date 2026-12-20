@@ -4,6 +4,7 @@ import tribixbite.cleverkeys.swipe.geometric.ArrayBackedDictionary
 import tribixbite.cleverkeys.swipe.geometric.SwipeKey
 import tribixbite.cleverkeys.swipe.geometric.TracePoint
 import tribixbite.cleverkeys.swipe.shortPolishHint
+import tribixbite.cleverkeys.swipe.PolishSpelling
 import android.os.Handler
 import android.view.inputmethod.ExtractedText
 import android.view.inputmethod.ExtractedTextRequest
@@ -1268,6 +1269,54 @@ class SwipeAutocapCommitTest {
         check(barWords.take(3) == listOf("pi", "poi", "po")) { barWords.toString() }
         check(barWords.count { it == "po" } == 1 && barWords.size == barScores.size)
         verify(exactly = 1) { ic.commitText("pi ", 1) }
+    }
+
+    @Test fun spellingPathsRespectDictionaryAmbiguityAndGeometry() {
+        val keys = ArrayList<SwipeKey>()
+        listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").forEachIndexed { row, labels ->
+            labels.forEachIndexed { col, ch ->
+                keys.add(SwipeKey(keys.size, ch.toString(), (col+0.5f+row*0.5f)/10f,
+                    (row+0.5f)/4f, 0.1f, 0.25f, row, col, true))
+            }
+        }
+        val words = arrayOf("który","pomóc","honor","które","rzeka","rzeką","król","Krul",
+            "może","morze","mój","kuchnia","żaba","rzecz","mówić")
+        val index = checkNotNull(PolishSpelling.build(ArrayBackedDictionary("pl",1L,words),keys))
+        fun suggest(typed: String, rivals: List<String> = emptyList(), blocked: Set<String> = emptySet()): String? {
+            val stroke = typed.mapIndexed { i,ch ->
+                val key = keys.single { it.label.single() == ch }
+                TracePoint(key.cx*1000f,key.cy*400f,i*30L)
+            }
+            return index.suggest(stroke,1000f,400f,rivals,blocked)
+        }
+        check(suggest("ktury",listOf("knury","kryty")) == "który")
+        check(suggest("pomuc",listOf("polic")) == "pomóc")
+        check(suggest("chonor") == "honor")
+        check(suggest("kuhnia") == "kuchnia")
+        check(suggest("rzaba") == "żaba")
+        check(suggest("zecz") == "rzecz")
+        check(suggest("ktory",listOf("który")) == null)
+        check(suggest("ktury",listOf("ktury")) == null)
+        check(suggest("ktury",blocked=PolishSpelling.protectedPaths(listOf("Ktuury" to 10))) == null)
+        for (blocked in listOf("morze","krul","zeka","muj")) check(suggest(blocked) == null)
+        check(PolishSpelling.build(ArrayBackedDictionary("en",2L,words),keys) == null)
+        check(PolishSpelling.build(ArrayBackedDictionary("pl",2L,words),keys.drop(1)) == null)
+    }
+
+    @Test fun spellingOfferPreservesTheAutomaticCommitAndSecondChoice() {
+        val (h,info) = liveFixture()
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.swipe_engine_mode = "polish_hybrid"
+        every { predictor.isInDictionary("który",false) } returns true
+        every { predictor.isWordDisabled("który") } returns false
+        every { ic.commitText(any(),any()) } returns true
+        h.handleSwipePredictionResults(listOf("knury","kryty","jogurty"),listOf(220,170,110),
+            ic,info,resources,false,false,inputCoordinator,shortPolishHint="który")
+        check(barWords.take(3) == listOf("knury","kryty","który")) { barWords.toString() }
+        check(barWords.size == barScores.size && barWords.size == barMetas.size)
+        verify(exactly = 1) { ic.commitText("knury ",1) }
+        verify(exactly = 1) { ic.commitText(any(),any()) }
     }
 
     @Test fun polishShortStrokeCanOfferButNotCommitNeighbouringWords() {

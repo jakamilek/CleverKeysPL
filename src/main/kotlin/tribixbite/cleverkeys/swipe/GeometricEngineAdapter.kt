@@ -121,6 +121,7 @@ class GeometricEngineAdapter(
 
     private val tasks = PredictionTaskRunner()
     private var hybrid: PolishHybrid? = null
+    private val spelling = PolishSpellingCache()
     private var stopped = false
 
     @Synchronized
@@ -230,6 +231,7 @@ class GeometricEngineAdapter(
     private class DictMemo(
         val sourceId: String,
         val cases: PolishCaseIndex?,
+        val protectedSpellings: Set<String>,
         val base: GeometricDictionary,
         val dictionary: GeometricDictionary,
         val ordinals: Lazy<Map<String, Int>>,
@@ -433,7 +435,11 @@ class GeometricEngineAdapter(
                     val cases = memo.cases
                     val hint = if (memo.dictionary.language == "pl" &&
                         Config.globalConfig().swipe_engine_mode == "polish_hybrid") {
+                        // Both hints use one display-only slot. Never wait for the index.
                         shortPolishHint(trace, frameWidthPx, frameHeightPx, mapped.geometry.keys, memo.base)
+                            ?: spelling.current(memo.base, mapped.geometry.keys)?.suggest(
+                                trace, frameWidthPx, frameHeightPx, ranked.words, memo.protectedSpellings
+                            )
                     } else null
                     if (ranked !== base) displayed.copy(
                         shortPolishHint = hint,
@@ -492,7 +498,7 @@ class GeometricEngineAdapter(
                 val mapped = geometryFor(keyboard, params, frameWidthPx, frameHeightPx)
                     ?: return@submitBackground
                 val memo = dictionaryFor(language) ?: return@submitBackground
-                hybridFor(memo)
+                if (hybridFor(memo) != null) spelling.current(memo.base, mapped.geometry.keys)
                 val warm = engineFor().warmUp(mapped.geometry, memo.dictionary)
                 if (BuildConfig.ENABLE_VERBOSE_LOGGING) {
                     Log.d(
@@ -514,6 +520,7 @@ class GeometricEngineAdapter(
     fun shutdown() {
         synchronized(this) {
             stopped = true
+            spelling.close()
             hybrid?.close()
             hybrid = null
         }
@@ -775,7 +782,8 @@ class GeometricEngineAdapter(
         val userPreferences = UserJoinerPreference.build(
             userWords, UserJoinerPreference::joinerFree, { ordinals.value.containsKey(it) }
         )
-        val built = DictMemo(sourceId, cases, base, merged, ordinals, pairingBaseFrequencies, userPreferences)
+        val protectedSpellings = if (lang == "pl") PolishSpelling.protectedPaths(userWords) else emptySet()
+        val built = DictMemo(sourceId, cases, protectedSpellings, base, merged, ordinals, pairingBaseFrequencies, userPreferences)
         dictionaryMemos[lang] = built
         return built
     }

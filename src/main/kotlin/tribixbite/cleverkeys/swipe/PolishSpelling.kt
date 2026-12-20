@@ -1,0 +1,254 @@
+package tribixbite.cleverkeys.swipe
+
+import tribixbite.cleverkeys.swipe.geometric.*
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import kotlin.math.*
+
+/** Only immutable dictionary and key data enter the builder. Never schedule a trace. */
+internal class PolishSpellingCache : AutoCloseable {
+    private val worker = Executors.newSingleThreadExecutor { job ->
+        Thread(job, "PolishSpelling").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+    }
+    private var job: Future<*>? = null
+    private var source: GeometricDictionary? = null
+    private var layout: List<SwipeKey>? = null
+    private var generation = 0L
+    private var ready: PolishSpelling? = null
+
+    @Synchronized
+    fun current(base: GeometricDictionary, keys: List<SwipeKey>): PolishSpelling? {
+        if (worker.isShutdown || base.language != "pl") return null
+        if (source === base && layout == keys) return ready
+        job?.cancel(true)
+        val token = ++generation
+        source = base
+        layout = keys
+        ready = null
+        job = worker.submit {
+            val result = PolishSpelling.build(base, keys)
+            synchronized(this) { if (token == generation) ready = result }
+        }
+        return null
+    }
+
+    @Synchronized
+    override fun close() {
+        generation++
+        job?.cancel(true)
+        worker.shutdownNow()
+        ready = null
+        source = null
+        layout = null
+    }
+}
+
+/** An alternative for the display slot only. Scores never enter hybrid voting. */
+internal class PolishSpelling private constructor(
+    private val x: FloatArray, private val y: FloatArray,
+    private val w: Float, private val h: Float
+) {
+    companion object {
+        private const val N = 32
+        private const val GAP = 0.05f
+        private const val SCALE = 16f
+
+        private fun fold(word: String): String? {
+            if (word.length !in 2..48) return null
+            val out = StringBuilder(word.length)
+            for (c in word) {
+                val lower = c.lowercaseChar()
+                val j = "ąćęłńóśźż".indexOf(lower)
+                val key = if (j >= 0) "acelnoszz"[j] else lower
+                if (key !in 'a'..'z') return null
+                out.append(key)
+            }
+            return out.toString()
+        }
+
+        private fun collapse(keys: String): String = buildString(keys.length) {
+            for (c in keys) if (lastOrNull() != c) append(c)
+        }
+
+        fun protectedPaths(words: List<Pair<String, Int>>): Set<String> =
+            words.mapNotNullTo(HashSet()) { fold(it.first)?.let(::collapse) }
+
+        fun build(base: GeometricDictionary, keys: List<SwipeKey>): PolishSpelling? {
+            if (base.language != "pl" || base.size > 400_000) return null
+            val letters = keys.filter { it.isLetterNode }.sortedBy { it.label.lowercase() }
+            if (letters.size != 26 || letters.indices.any {
+                    letters[it].label.singleOrNull()?.lowercaseChar() != 'a' + it }) return null
+            val w = letters[0].w
+            val h = letters[0].h
+            if (w <= 0f || h <= 0f) return null
+            val xs = FloatArray(26) { letters[it].cx / w }
+            val ys = FloatArray(26) { letters[it].cy / h }
+            if (xs.any { it !in 0f..15.9f } || ys.any { it !in 0f..15.9f }) return null
+            val index = PolishSpelling(xs,ys,w,h)
+            // Empty values veto ambiguous matches. Delete ordinary spellings in a
+            // second pass so we never store a duplicate full dictionary.
+            val variants = HashMap<String, String>()
+            for (i in 0 until base.size) {
+                if (i % 512 == 0 && Thread.currentThread().isInterrupted) return null
+                val word = base.word(i)
+                if (word.length !in 3..48 || !word.all { it.isLowerCase() }) continue
+                var keysOfWord: String? = null
+                for (j in word.indices) {
+                    var take = 1
+                    val replacement = when (word[j]) {
+                        'ó' -> "u"
+                        'ż' -> "rz"
+                        'r' -> if (word.getOrNull(j+1) == 'z') { take = 2; "z" } else continue
+                        'c' -> if (word.getOrNull(j+1) == 'h') { take = 2; "h" } else continue
+                        'h' -> if (word.getOrNull(j-1) != 'c') "ch" else continue
+                        else -> continue
+                    }
+                    val raw = keysOfWord ?: fold(word) ?: break
+                    keysOfWord = raw
+                    val path = collapse(raw.replaceRange(j,j+take,replacement))
+                    if (path.length !in 4..48) continue
+                    val old = variants[path]
+                    variants[path] = if (old == null || old == word) word else ""
+                    if (variants.size > 100_000) return null
+                }
+            }
+            for (i in 0 until base.size) {
+                if (i % 512 == 0 && Thread.currentThread().isInterrupted) return null
+                val word = base.word(i)
+                if (word.length >= 4) fold(word)?.let { variants.remove(collapse(it)) }
+            }
+            for ((path,word) in variants) {
+                if (Thread.currentThread().isInterrupted) return null
+                val line = index.line(path)
+                val packed = ByteArray(2*N) { (line.samples[it]*SCALE).roundToInt().toByte() }
+                index.groups[(path.first()-'a')*26+(path.last()-'a')].add(Entry(path,word,line.length,packed))
+            }
+            for (group in index.groups) group.sortBy { it.length }
+            return index
+        }
+    }
+
+    private class Entry(val path: String, val word: String, val length: Float, val points: ByteArray)
+    private val groups = Array(26*26) { ArrayList<Entry>() }
+    private class Line(val length: Float, val samples: FloatArray)
+    private val sampler = GesturePreprocessor(GeometricEngineConfig())
+
+    private fun line(path: String): Line {
+        val coords = FloatArray(2*path.length)
+        for (i in path.indices) {
+            val k = path[i]-'a'
+            coords[2*i] = x[k]
+            coords[2*i+1] = y[k]
+        }
+        return sample(coords)
+    }
+
+    private fun sample(points: FloatArray): Line {
+        var length = 0f
+        for (i in 2 until points.size step 2) {
+            val dx = points[i]-points[i-2]
+            val dy = points[i+1]-points[i-1]
+            length += sqrt(dx*dx+dy*dy)
+        }
+        return Line(length,sampler.resampleArcLength(points,N))
+    }
+
+    private fun nearest(u: Float, v: Float): IntArray {
+        var first = -1
+        var second = -1
+        var one = Float.POSITIVE_INFINITY
+        var two = one
+        for (i in x.indices) {
+            val dx = x[i]-u
+            val dy = y[i]-v
+            val d = dx*dx+dy*dy
+            if (d < one) {
+                two = one
+                second = first
+                one = d
+                first = i
+            } else if (d < two) {
+                two = d
+                second = i
+            }
+        }
+        return intArrayOf(first,second)
+    }
+
+    private fun lengthCost(a: Float, b: Float): Float {
+        val z = ln(a/b)
+        return 4f*z*z
+    }
+
+    private fun ordinaryCost(raw: Line, other: Line): Float {
+        var sum = 0f
+        for (i in 0 until 2*N step 2) {
+            val dx = raw.samples[i]-other.samples[i]
+            val dy = raw.samples[i+1]-other.samples[i+1]
+            sum += sqrt(dx*dx+dy*dy)
+        }
+        return lengthCost(raw.length,other.length)+2f*sum*sum/(N*N)
+    }
+
+    fun suggest(points: List<TracePoint>, width: Float, height: Float, ordinary: List<String>,
+                blocked: Set<String>): String? {
+        if (points.size !in 3..2048 || width <= 0f || height <= 0f) return null
+        val coords = FloatArray(points.size*2)
+        for (i in points.indices) {
+            coords[2*i] = points[i].x/(w*width)
+            coords[2*i+1] = points[i].y/(h*height)
+        }
+        val raw = sample(coords)
+        if (raw.length !in 2.5f..140f) return null
+        var best = 0.45f
+        for (i in 0 until minOf(ordinary.size,12)) {
+            val path = fold(ordinary[i])?.let(::collapse) ?: continue
+            if (path.length < 2) continue
+            best = minOf(best,ordinaryCost(raw,line(path))-0.20f)
+            if (best <= 0f) return null
+        }
+        val starts = nearest(coords[0],coords[1])
+        val ends = nearest(coords[coords.size-2],coords.last())
+        var next = Float.POSITIVE_INFINITY
+        var winner: Entry? = null
+        var scored = 0
+        for (a in starts) for (b in ends) {
+            if (a < 0 || b < 0) return null
+            val group = groups[a*26+b]
+            // Length alone excludes paths outside this interval even at 0.45 + GAP.
+            val low = raw.length*0.70f
+            val high = raw.length*1.43f
+            var lo = 0
+            var hi = group.size
+            while (lo < hi) {
+                val mid = (lo+hi) ushr 1
+                if (group[mid].length < low) lo = mid+1 else hi = mid
+            }
+            for (j in lo until group.size) {
+                val entry = group[j]
+                if (entry.length > high) break
+                val penalty = lengthCost(raw.length,entry.length)
+                if (penalty > best+GAP) continue
+                if (++scored > 1200 || Thread.currentThread().isInterrupted) return null
+                val bound = N*sqrt((best+GAP-penalty)*0.5f)
+                var sum = 0f
+                for (i in 0 until 2*N step 2) {
+                    val dx = raw.samples[i]-(entry.points[i].toInt() and 255)/SCALE
+                    val dy = raw.samples[i+1]-(entry.points[i+1].toInt() and 255)/SCALE
+                    sum += sqrt(dx*dx+dy*dy)
+                    if (sum > bound) break
+                }
+                if (sum > bound) continue
+                val cost = penalty+2f*sum*sum/(N*N)
+                if (cost < best) {
+                    if (winner != null && winner.word != entry.word) next = minOf(next,best)
+                    best = cost
+                    winner = entry
+                } else if (winner?.word != entry.word) next = minOf(next,cost)
+            }
+        }
+        val result = winner ?: return null
+        if (result.word.isEmpty() || result.path in blocked || next-best < GAP) return null
+        return result.word
+    }
+}
