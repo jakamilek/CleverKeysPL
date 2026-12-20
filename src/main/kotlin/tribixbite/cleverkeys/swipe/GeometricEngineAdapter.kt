@@ -431,7 +431,7 @@ class GeometricEngineAdapter(
                     )
                     // A timeout or an empty native response returns base by identity.
                     val cases = memo.cases
-                    val hint = if (memo.dictionary.language == "pl" && displayed.words.isNotEmpty() &&
+                    val hint = if (memo.dictionary.language == "pl" &&
                         Config.globalConfig().swipe_engine_mode == "polish_hybrid") {
                         shortPolishHint(trace, frameWidthPx, frameHeightPx, mapped.geometry.keys, memo.base)
                     } else null

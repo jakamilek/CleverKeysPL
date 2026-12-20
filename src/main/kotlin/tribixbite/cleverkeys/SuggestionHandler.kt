@@ -1298,7 +1298,30 @@ class SuggestionHandler(
             return
         }
 
+        val shortHint = shortPolishHint?.takeIf { word ->
+            !passwordField && !shiftLocked && !config.herbert_live_enabled &&
+                config.swipe_engine_mode == "polish_hybrid" && activeLanguageCode() == "pl" &&
+                ic != null && editorInfo != null && completionFieldAllowed(editorInfo) &&
+                EditorSpacingPolicy.allowsAutomaticSpacing(editorInfo, false) &&
+                !EditorSpacingPolicy.keepPeriodAttached(editorInfo) &&
+                predictionCoordinator.getWordPredictor()?.let {
+                    !it.isWordDisabled(word) && it.isInDictionary(word, false)
+                } == true
+        }
         if (predictions.isNullOrEmpty()) {
+            // A shifted one-key stroke can miss both endpoint buckets. Offer an
+            // append-only chip, never a correction of the preceding swipe.
+            if (shortHint != null && contextTracker.getCurrentWordLength() == 0) {
+                val upper = shiftActive || Autocapitalisation.shouldCapitalizeAtCursor(
+                    ic, editorInfo, config.autocapitalisation,
+                    allowAdjacentNumericPeriod = config.auto_space_before_suggestion,
+                    options = config.edit_behavior ?: EditBehaviorOptions())
+                val form = if (upper) shortHint.replaceFirstChar { it.uppercaseChar() } else shortHint
+                suggestionBar?.resetScrollPosition()
+                suggestionBar?.setSuggestionsWithScores(listOf(form), listOf(0),
+                    listOf(SuggestionMeta(SuggestionOrigin.NEXT_WORD, preserveExactCase = true)))
+                return
+            }
             sendDebugLog("SWIPE: engine returned no candidates — bar cleared\n")
             suggestionBar?.clearSuggestions()
             return
@@ -1654,22 +1677,17 @@ class SuggestionHandler(
                     }
 
                     // The chosen word and the SI evidence have already been recorded.
-            // Keep the first two positions, language alignment and explicit casing.
-            if (shortPolishHint != null && topLanguage == "pl" && !passwordField &&
-                barLanguages == null && !shiftLocked && !config.herbert_live_enabled &&
-                barWords.isNotEmpty() && barWords.size == barScores.size && barWords.size == barMetas.size &&
-                barWords.take(3).none { it.equals(shortPolishHint, ignoreCase = true) }) {
-                predictionCoordinator.getWordPredictor()?.let { predictor ->
-                    if (!predictor.isWordDisabled(shortPolishHint) && predictor.isInDictionary(shortPolishHint, false)) {
-                        val existing = barWords.firstOrNull { it.equals(shortPolishHint, ignoreCase = true) }
+                    // Keep the first two positions and any existing provenance.
+                    if (shortHint != null && topLanguage == "pl" && barLanguages == null &&
+                        barWords.isNotEmpty() && barWords.size == barScores.size && barWords.size == barMetas.size &&
+                        barWords.take(3).none { it.equals(shortHint, ignoreCase = true) }) {
+                        val existing = barWords.firstOrNull { it.equals(shortHint, ignoreCase = true) }
                         val form = existing ?: if (shiftActive || autocapAtCursor)
-                            shortPolishHint.replaceFirstChar { it.uppercaseChar() } else shortPolishHint
+                            shortHint.replaceFirstChar { it.uppercaseChar() } else shortHint
                         PolishSuggestionOrder.move(form, minOf(2, barWords.size), barWords, barScores, barMetas)
                     }
-                }
-            }
 
-            // Re-display the augmented+transformed correction list (D1: possessives persist in
+                    // Re-display the augmented+transformed correction list (D1: possessives persist in
                     // the final swipe bar).
                     bar.setSuggestionsWithScores(barWords, barScores, barMetas)
 

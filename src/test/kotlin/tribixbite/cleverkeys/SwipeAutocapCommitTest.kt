@@ -1238,6 +1238,38 @@ class SwipeAutocapCommitTest {
             .that(searchText.toString()).isEqualTo("3.bowie ")
     }
 
+    @Test fun shortHintIsOptionalAndNeverReplacesThePreviousSwipeOnAnEmptyResult() {
+        val (h, info) = liveFixture()
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.swipe_engine_mode = "polish_hybrid"
+        every { predictor.isInDictionary("po", false) } returns true
+        every { predictor.isWordDisabled("po") } returns false
+        h.handleSwipePredictionResults(emptyList(), emptyList(), ic, info, resources,
+            false, false, inputCoordinator, shortPolishHint = "po")
+        check(barWords == listOf("po") && barMetas.single().origin == SuggestionOrigin.NEXT_WORD)
+        verify(exactly = 0) { ic.commitText(any(), any()) }
+        every { predictor.isWordDisabled("po") } returns true
+        h.handleSwipePredictionResults(emptyList(), emptyList(), ic, info, resources,
+            false, false, inputCoordinator, shortPolishHint = "po")
+        verify { bar.clearSuggestions() }
+    }
+
+    @Test fun shortHintLeavesTheFirstTwoAndTheCommitUnchanged() {
+        val (h, info) = liveFixture()
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.swipe_engine_mode = "polish_hybrid"
+        every { predictor.isInDictionary("po", false) } returns true
+        every { predictor.isWordDisabled("po") } returns false
+        every { ic.commitText(any(), any()) } returns true
+        h.handleSwipePredictionResults(listOf("pi", "poi", "oko", "po"), listOf(200, 150, 100, 50),
+            ic, info, resources, false, false, inputCoordinator, shortPolishHint = "po")
+        check(barWords.take(3) == listOf("pi", "poi", "po")) { barWords.toString() }
+        check(barWords.count { it == "po" } == 1 && barWords.size == barScores.size)
+        verify(exactly = 1) { ic.commitText("pi ", 1) }
+    }
+
     @Test fun polishShortStrokeCanOfferButNotCommitNeighbouringWords() {
         val keys = ArrayList<SwipeKey>()
         listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").forEachIndexed { row, labels ->
