@@ -41,6 +41,26 @@ internal class TinyPolishModel private constructor(private val data: ByteArray) 
         }
     }
 
+    // Same trained features for either ending, omitting position and length
+    // priors. Require a two-logit lead to overturn the original order.
+    fun preferEnding(ctx: List<String>, word: String, other: String): Boolean {
+        if (ctx.isEmpty() || !candidate.matches(word) || !candidate.matches(other)) return false
+        val scorer = Scorer(data, 0, R)
+        val a = ctx.last()
+        val b = ctx.getOrNull(ctx.size - 2).orEmpty()
+        return lexical(scorer, a, b, other) - lexical(scorer, a, b, word) >= 32
+    }
+
+    private fun lexical(scorer: Scorer, a: String, b: String, w: String): Int {
+        val e = w.takeLast(2)
+        val u = a.takeLast(2)
+        return with(scorer) {
+            value("w$w") + value("e$e") + value("f" + w.takeLast(3)) + value("g" + w.lastOrNull()) +
+                value("a$a $w") + value("b$b $w") + value("c$a $e") + value("k$a " + w.lastOrNull()) +
+                value("m$u $e") + value("p$b $a $w") + value("z$u " + w.lastOrNull())
+        }
+    }
+
     fun rank(ctx: List<String>, words: List<String>): Int {
         if (ctx.isEmpty() || words.size < 3 || !candidate.matches(words.first())) return 0
         val scorer = Scorer(data, 0, R)
@@ -54,14 +74,8 @@ internal class TinyPolishModel private constructor(private val data: ByteArray) 
         for (j in 0 until minOf(WIDTH, words.size)) {
             val w = words[j].lowercase()
             val same = if (SwipeSurfaceVariants.foldPolish(w) == base) 1 else 0
-            val e = w.takeLast(2)
-            val u = a.takeLast(2)
-            val score = with(scorer) {
-                value("r$j") + value("l$j/" + minOf(10, w.length)) + value("d$j/$same") +
-                    value("w$w") + value("e$e") + value("f" + w.takeLast(3)) + value("g" + w.lastOrNull()) +
-                    value("a$a $w") + value("b$b $w") + value("c$a $e") + value("k$a " + w.lastOrNull()) +
-                    value("m$u $e") + value("p$b $a $w") + value("z$u " + w.lastOrNull())
-            }
+            val score = scorer.value("r$j") + scorer.value("l$j/" + minOf(10, w.length)) +
+                scorer.value("d$j/$same") + lexical(scorer, a, b, w)
             val weight = exp(score / 16.0)
             total += weight
             if (j < 3) front += weight

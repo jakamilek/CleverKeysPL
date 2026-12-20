@@ -1318,8 +1318,12 @@ class SuggestionHandler(
                     options = config.edit_behavior ?: EditBehaviorOptions())
                 val form = if (upper) shortHint.replaceFirstChar { it.uppercaseChar() } else shortHint
                 suggestionBar?.resetScrollPosition()
-                suggestionBar?.setSuggestionsWithScores(listOf(form), listOf(0),
-                    listOf(SuggestionMeta(SuggestionOrigin.NEXT_WORD, preserveExactCase = true)))
+                val other = predictionCoordinator.getWordPredictor()?.let {
+                    PolishSuggestionOrder.counterpart(form, it)
+                }
+                val offers = listOfNotNull(form, other)
+                suggestionBar?.setSuggestionsWithScores(offers, List(offers.size) { 0 },
+                    List(offers.size) { SuggestionMeta(SuggestionOrigin.NEXT_WORD, preserveExactCase = true) })
                 return
             }
             sendDebugLog("SWIPE: engine returned no candidates — bar cleared\n")
@@ -1375,11 +1379,13 @@ class SuggestionHandler(
             !autocapAtCursor && learnedSlate.promotedIndex == null && learnedSlate.languages == null &&
             learnedSlate.words == predictions && learnedSlate.words.size == learnedSlate.scores.size)
             tinyFor(editorInfo) else null
+        var endingContext = emptyList<String>()
         val tinyIndex = if (tiny != null && ic != null) runCatching {
             val prefix = ic.getTextBeforeCursor(512, 0)?.toString() ?: return@runCatching 0
             if (SmartAutoSpace.continuesUrl(prefix) || !ic.getSelectedText(0).isNullOrEmpty() ||
                 ic.getTextAfterCursor(1, 0)?.isEmpty() != true) return@runCatching 0
-            val index = tiny.rank(TinyPolishModel.tokens(prefix), learnedSlate.words)
+            endingContext = TinyPolishModel.tokens(prefix)
+            val index = tiny.rank(endingContext, learnedSlate.words)
             if (index > 0 && predictionCoordinator.getWordPredictor()
                     ?.isWordDisabled(learnedSlate.words[index]) == false) index else 0
         }.getOrDefault(0) else 0
@@ -1505,6 +1511,15 @@ class SuggestionHandler(
                     wanted
                 } else null
             } else null
+            if (contextualWord == null && tinyIndex == 0 && polishField && tiny != null &&
+                endingContext.isNotEmpty() && leader == learnedSlate.words.firstOrNull()) {
+                predictionCoordinator.getWordPredictor()?.let { predictor ->
+                    val other = PolishSuggestionOrder.counterpart(leader, predictor)
+                    if (other != null && tiny.preferEnding(endingContext, leader, other)) {
+                        PolishSuggestionOrder.front(other, barWords, barScores, barMetas)
+                    }
+                }
+            }
 
             suggestionBar?.let { bar ->
                 bar.setShowDebugScores(config.swipe_show_debug_scores)
@@ -1677,7 +1692,7 @@ class SuggestionHandler(
                     }
 
                     // The chosen word and the SI evidence have already been recorded.
-                    // Keep the first two positions and any existing provenance.
+                    // A single hint normally takes slot three. Pairs are grouped below.
                     if (shortHint != null && topLanguage == "pl" && barLanguages == null &&
                         barWords.isNotEmpty() && barWords.size == barScores.size && barWords.size == barMetas.size &&
                         barWords.take(3).none { it.equals(shortHint, ignoreCase = true) }) {
@@ -1685,6 +1700,21 @@ class SuggestionHandler(
                         val form = existing ?: if (shiftActive || autocapAtCursor)
                             shortHint.replaceFirstChar { it.uppercaseChar() } else shortHint
                         PolishSuggestionOrder.move(form, minOf(2, barWords.size), barWords, barScores, barMetas)
+                    }
+
+                    if (topLanguage == "pl" && barLanguages?.all { it == "pl" } != false &&
+                        !passwordField && !config.herbert_live_enabled && config.swipe_engine_mode == "polish_hybrid" &&
+                        editorInfo != null && completionFieldAllowed(editorInfo) &&
+                        EditorSpacingPolicy.allowsAutomaticSpacing(editorInfo, false) &&
+                        !EditorSpacingPolicy.keepPeriodAttached(editorInfo)) {
+                        predictionCoordinator.getWordPredictor()?.let { predictor ->
+                            val visibleHint = shortHint?.let { hint ->
+                                barWords.take(3).firstOrNull { it.equals(hint, true) }
+                            }
+                            PolishSuggestionOrder.pairStrip(barWords, barScores, barMetas, predictor, visibleHint) { a, b ->
+                                tiny?.preferEnding(endingContext, a, b) == true
+                            }
+                        }
                     }
 
                     // Re-display the augmented+transformed correction list (D1: possessives persist in

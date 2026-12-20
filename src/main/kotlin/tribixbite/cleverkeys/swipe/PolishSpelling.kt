@@ -1,5 +1,6 @@
 package tribixbite.cleverkeys.swipe
 
+import tribixbite.cleverkeys.PolishSuggestionOrder
 import tribixbite.cleverkeys.swipe.geometric.*
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -108,7 +109,13 @@ internal class PolishSpelling private constructor(
                     val path = collapse(raw.replaceRange(j,j+take,replacement))
                     if (path.length !in 4..48) continue
                     val old = variants[path]
-                    variants[path] = if (old == null || old == word) word else ""
+                    // Base iteration is in descending frequency. Keep the more common
+                    // form for a pure ending pair. A third distinct form still vetoes it.
+                    variants[path] = when {
+                        old == null || old == word -> word
+                        old.isNotEmpty() && PolishSuggestionOrder.ending(old) == word -> old
+                        else -> ""
+                    }
                     if (variants.size > 100_000) return null
                 }
             }

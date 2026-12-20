@@ -35,6 +35,49 @@ internal object PolishSuggestionOrder {
         metas.add(target, meta)
     }
 
+    // The counterpart must be an exact enabled word, never an inferred inflection.
+    fun ending(word: String): String? {
+        if (word.length !in 3..48 || !word.all { it.isLetter() }) return null
+        val last = word.last()
+        val other = when (last.lowercaseChar()) {
+            'a' -> 'ą'
+            'ą' -> 'a'
+            'e' -> 'ę'
+            'ę' -> 'e'
+            else -> return null
+        }
+        return word.dropLast(1) + if (last.isUpperCase()) other.uppercaseChar() else other
+    }
+
+    fun counterpart(word: String, predictor: Predictor): String? {
+        val other = ending(word) ?: return null
+        val key = other.lowercase()
+        return other.takeIf { predictor.isInDictionary(key, false) && !predictor.isWordDisabled(key) }
+    }
+
+    // Final display pass, after the commit and SI evidence. A paired spelling
+    // hint needs both free slots. An existing pair at the front takes priority.
+    fun pairStrip(words: MutableList<String>, scores: MutableList<Int>, metas: MutableList<SuggestionMeta>,
+                  predictor: Predictor, hint: String?, preferOther: (String, String) -> Boolean) {
+        if (words.isEmpty() || words.size != scores.size || words.size != metas.size) return
+        fun place(form: String, index: Int) {
+            val actual = words.firstOrNull { it.equals(form, true) } ?: form
+            move(actual, index, words, scores, metas)
+        }
+        val front = words.first()
+        counterpart(front, predictor)?.let {
+            place(it, 1)
+            return
+        }
+        val spelling = hint?.takeIf { !it.equals(front, true) && counterpart(it, predictor) != null }
+        val base = spelling ?: words.getOrNull(1) ?: return
+        val other = counterpart(base, predictor) ?: return
+        if (other.equals(front, true) || predictor.isWordDisabled(base.lowercase())) return
+        val swap = preferOther(base.lowercase(), other.lowercase())
+        place(if (swap) other else base, 1)
+        place(if (swap) base else other, 2)
+    }
+
     private val families = listOf("aą", "cć", "eę", "lł", "nń", "oó", "sś", "zżź")
 
     // Bounded fallback for spellings such as drze / drżę. Never scan the dictionary

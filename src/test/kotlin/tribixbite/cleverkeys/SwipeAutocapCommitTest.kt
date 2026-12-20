@@ -1280,7 +1280,8 @@ class SwipeAutocapCommitTest {
             }
         }
         val words = arrayOf("który","pomóc","honor","które","rzeka","rzeką","król","Krul",
-            "może","morze","mój","kuchnia","żaba","rzecz","mówić")
+            "może","morze","mój","kuchnia","żaba","żabą","rzecz","mówić",
+            "która","którą","żona","żoną","żonka","żonką","żónka")
         val index = checkNotNull(PolishSpelling.build(ArrayBackedDictionary("pl",1L,words),keys))
         fun suggest(typed: String, rivals: List<String> = emptyList(), blocked: Set<String> = emptySet()): String? {
             val stroke = typed.mapIndexed { i,ch ->
@@ -1293,14 +1294,66 @@ class SwipeAutocapCommitTest {
         check(suggest("pomuc",listOf("polic")) == "pomóc")
         check(suggest("chonor") == "honor")
         check(suggest("kuhnia") == "kuchnia")
-        check(suggest("rzaba") == "żaba")
+        check(suggest("rzaba",listOf("raba","raga","rdzenna")) == "żaba")
+        check(suggest("rzaba",blocked=setOf("rzaba")) == null)
+        check(suggest("ktura") == "która")
+        check(suggest("rzona") == "żona")
+        check(suggest("rzonka") == null) // Third form differs outside the ending.
+        check(suggest("zeka") == "rzeka")
         check(suggest("zecz") == "rzecz")
         check(suggest("ktory",listOf("który")) == null)
         check(suggest("ktury",listOf("ktury")) == null)
         check(suggest("ktury",blocked=PolishSpelling.protectedPaths(listOf("Ktuury" to 10))) == null)
-        for (blocked in listOf("morze","krul","zeka","muj")) check(suggest(blocked) == null)
+        for (blocked in listOf("morze","krul","muj")) check(suggest(blocked) == null)
         check(PolishSpelling.build(ArrayBackedDictionary("en",2L,words),keys) == null)
         check(PolishSpelling.build(ArrayBackedDictionary("pl",2L,words),keys.drop(1)) == null)
+    }
+
+    @Test fun pairedSpellingUsesTwoSlotsWithoutChangingTheGestureCommit() {
+        val (h,info) = liveFixture(contextText = "To jest ")
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.swipe_engine_mode = "polish_hybrid"
+        every { predictor.isInDictionary(any(),false) } answers { firstArg<String>() in setOf("żaba","żabą") }
+        every { predictor.isWordDisabled(any()) } returns false
+        every { ic.commitText(any(),any()) } returns true
+        h.handleSwipePredictionResults(listOf("raba","raga","rdzenna"),listOf(220,170,110),
+            ic,info,resources,false,false,inputCoordinator,shortPolishHint="żaba")
+        check(barWords.take(3) == listOf("raba","żaba","żabą")) { barWords.toString() }
+        check(barWords.size == barScores.size && barWords.size == barMetas.size)
+        verify(exactly = 1) { ic.commitText("raba ",1) }
+        verify(exactly = 1) { ic.commitText(any(),any()) }
+    }
+
+    @Test fun endingPairsFollowTheFirstOrSecondCandidateAndRespectDisabledWords() {
+        val enabled = setOf("która","którą","pisze","piszę","chce","chcę","żaba","żabą")
+        every { predictor.isInDictionary(any(),false) } answers { firstArg<String>() in enabled }
+        every { predictor.isWordDisabled(any()) } returns false
+        fun strip(vararg source: String): List<String> {
+            val words = source.toMutableList()
+            val scores = source.indices.map { 20-it }.toMutableList()
+            val metas = source.map { SuggestionMeta(SuggestionOrigin.DICTIONARY_PREFIX, preserveExactCase = true) }.toMutableList()
+            PolishSuggestionOrder.pairStrip(words,scores,metas,predictor,null) { _,_ -> false }
+            check(words.size == scores.size && words.size == metas.size)
+            source.forEachIndexed { i,w -> check(scores[words.indexOf(w)] == 20-i) }
+            return words
+        }
+        check(strip("która","kot","którą") == listOf("która","którą","kot"))
+        check(strip("kot","którą","dom","która").take(3) == listOf("kot","którą","która"))
+        check(strip("Piszę","dom")[1] == "Pisze")
+        check(strip("chce","kot")[1] == "chcę")
+        check(strip("żabę","dom") == listOf("żabę","dom"))
+        every { predictor.isWordDisabled("którą") } returns true
+        check(strip("która","dom") == listOf("która","dom"))
+    }
+
+    @Test fun endingModelComparesFormsWithoutTheDecoderPositionPrior() {
+        val model = tinyModel()
+        check(model.preferEnding(listOf("dziewczyna",",","z"),"która","którą"))
+        check(model.preferEnding(listOf("się","z"),"żaba","żabą"))
+        check(model.preferEnding(listOf("ja"),"pisze","piszę"))
+        check(!model.preferEnding(listOf("to","jest"),"żaba","żabą"))
+        check(!model.preferEnding(emptyList(),"która","którą"))
     }
 
     @Test fun spellingOfferPreservesTheAutomaticCommitAndSecondChoice() {
