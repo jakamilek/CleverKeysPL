@@ -42,3 +42,8 @@ print('Paths:', len(aliases), 'existing:', len(known.intersection(aliases)),
 for keys, candidates in sorted(aliases.items()):
     if keys not in known and len(candidates) == 1 and len(keys) >= 4:
         print(keys, next(iter(candidates)))
+# The phone also indexes ambiguous paths as vetoes. They cannot be offered.
+if '--with-veto' in sys.argv[2:]:
+    for keys, candidates in sorted(aliases.items()):
+        if keys not in known and len(candidates) > 1 and len(keys) >= 4:
+            print(keys, '-')
