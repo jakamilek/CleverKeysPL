@@ -406,7 +406,14 @@ class GeometricEngineAdapter(
                         trace, frameWidthPx, frameHeightPx, mapped.geometry, memo.dictionary
                     )
                     val parallel = hybridFor(memo)?.start(request)
-                    val base = engineFor().decode(request)
+                    // Keep the neural vote independent. Only geometric matching sees the
+                    // bounded adjustment, including interior turns before resampling.
+                    val adjusted = if (memo.dictionary.language == "pl" &&
+                        Config.globalConfig().swipe_engine_mode == "polish_hybrid") {
+                        widenPolishTrace(trace, frameWidthPx, mapped.geometry.meanKeyWidth)
+                    } else trace
+                    val base = engineFor().decode(if (adjusted === trace) request else
+                        GeometricSwipeRequest(adjusted, frameWidthPx, frameHeightPx, mapped.geometry, memo.dictionary))
                     val ranked = if (parallel == null) base else try {
                         // Only the decode worker waits. Late native results have no callback.
                         PolishHybridRank.combine(base, parallel.get(20, TimeUnit.MILLISECONDS))
@@ -824,5 +831,34 @@ class GeometricEngineAdapter(
             }
         }
         return UserDictionarySnapshot.mergeWithCustom(custom, userDictionary)
+    }
+}
+
+/** Wide gestures stopping short at BOTH edges of a ten-column layout.
+ * The centre stays fixed. Never mutate the trace shared with OpenSwipe.
+ */
+internal fun widenPolishTrace(
+    trace: List<TracePoint>, width: Float, keyFraction: Float
+): List<TracePoint> {
+    if (trace.size < 3 || width <= 0f || !width.isFinite() || keyFraction !in 0.095f..0.105f) return trace
+    val unit = width / 10f
+    var left = 10f
+    var right = 0f
+    for (p in trace) {
+        val x = p.x / unit
+        if (x !in 1.23f..8.77f) return trace
+        left = minOf(left, x)
+        right = maxOf(right, x)
+    }
+    val span = right - left
+    if (span <= 5.2f || left > 2.65f || right < 7.35f) return trace
+    val gain = 0.22f * unit * ((span - 5.2f) / 0.8f).coerceAtMost(1f)
+    val dl = gain * ((left - 0.7f) / 0.9f).coerceAtMost(1f)
+    val dr = gain * ((9.3f - right) / 0.9f).coerceAtMost(1f)
+    return trace.map { p ->
+        val x = p.x / unit
+        val shift = dr * ((x - 6f) / 2f).coerceIn(0f, 1f) -
+            dl * ((4f - x) / 2f).coerceIn(0f, 1f)
+        if (shift == 0f) p else TracePoint(p.x + shift, p.y, p.tMillis)
     }
 }

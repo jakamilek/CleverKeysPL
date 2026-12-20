@@ -1234,6 +1234,24 @@ class SwipeAutocapCommitTest {
             .that(searchText.toString()).isEqualTo("3.bowie ")
     }
 
+    @Test fun polishWideTracePreservesCentreTimingAndOriginalPoints() {
+        fun path(vararg xs: Int) = xs.mapIndexed { i, x ->
+            tribixbite.cleverkeys.swipe.geometric.TracePoint(x.toFloat(), 150f, i.toLong())
+        }
+        fun widen(xs: List<tribixbite.cleverkeys.swipe.geometric.TracePoint>, key: Float = 0.1f) =
+            tribixbite.cleverkeys.swipe.widenPolishTrace(xs, 1000f, key)
+        val raw = path(500, 200, 500, 800, 400)
+        val result = widen(raw)
+        check(result[1].x in 177.99f..178.01f && result[3].x in 821.99f..822.01f)
+        check(raw[1].x == 200f && raw[3].x == 800f)
+        check(result[2] === raw[2])
+        check(result.indices.all { result[it].tMillis == raw[it].tMillis && result[it].y == raw[it].y })
+        for (control in listOf(path(100, 500, 900), path(200, 500, 600), path(200, 500, 900))) {
+            check(widen(control) === control)
+        }
+        check(widen(raw, 0.07f) === raw)
+    }
+
     // ------------------------------------------------------------------ reflection
 
     private fun Any.setField(name: String, value: Any?) {
