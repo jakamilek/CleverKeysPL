@@ -1,5 +1,9 @@
 package tribixbite.cleverkeys
 
+import tribixbite.cleverkeys.swipe.geometric.ArrayBackedDictionary
+import tribixbite.cleverkeys.swipe.geometric.SwipeKey
+import tribixbite.cleverkeys.swipe.geometric.TracePoint
+import tribixbite.cleverkeys.swipe.shortPolishHint
 import android.os.Handler
 import android.view.inputmethod.ExtractedText
 import android.view.inputmethod.ExtractedTextRequest
@@ -1232,6 +1236,34 @@ class SwipeAutocapCommitTest {
         swipe(capSentencesField().apply { imeOptions = EditorInfo.IME_ACTION_SEARCH })
         assertWithMessage("search keeps a swipe adjacent to the period and preserves lowercase")
             .that(searchText.toString()).isEqualTo("3.bowie ")
+    }
+
+    @Test fun polishShortStrokeCanOfferButNotCommitNeighbouringWords() {
+        val keys = ArrayList<SwipeKey>()
+        listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").forEachIndexed { row, labels ->
+            labels.forEachIndexed { col, ch ->
+                keys.add(SwipeKey(keys.size, ch.toString(), (col + 0.5f + row*0.5f)/10f,
+                    (row+0.5f)/4f, 0.1f, 0.25f, row, col, true))
+            }
+        }
+        val words = arrayOf("za","po","są","ty","we","ok","aż","pi","poi","ou")
+        fun hint(start: Int, end: Int, duration: Long = 110L, bend: Float = 0f, lang: String = "pl"): String? {
+            val stroke = listOf(TracePoint(start.toFloat(),50f,1000L),
+                TracePoint((start+end)/2f,50f+bend,1000L+duration/2),
+                TracePoint(end.toFloat(),50f,1000L+duration))
+            return shortPolishHint(stroke,1000f,400f,keys,ArrayBackedDictionary(lang,1L,words))
+        }
+        check(hint(950,750) == "po")
+        check(hint(850,750) == "po")
+        check(hint(850,650) == "po")
+        check(hint(950,650) == "po")
+        check(hint(450,650) == "ty")
+        check(hint(950,850) == null)
+        check(hint(850,650,350L) == null)
+        check(hint(850,650,0L) == null)
+        check(hint(950,750,bend=60f) == null)
+        check(hint(950,750,lang="en") == null)
+        check(hint(950,150) == null)
     }
 
     @Test fun polishWideTracePreservesCentreTimingAndOriginalPoints() {

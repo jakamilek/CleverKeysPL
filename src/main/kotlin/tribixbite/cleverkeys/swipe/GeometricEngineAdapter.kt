@@ -431,7 +431,12 @@ class GeometricEngineAdapter(
                     )
                     // A timeout or an empty native response returns base by identity.
                     val cases = memo.cases
+                    val hint = if (memo.dictionary.language == "pl" && displayed.words.isNotEmpty() &&
+                        Config.globalConfig().swipe_engine_mode == "polish_hybrid") {
+                        shortPolishHint(trace, frameWidthPx, frameHeightPx, mapped.geometry.keys, memo.base)
+                    } else null
                     if (ranked !== base) displayed.copy(
+                        shortPolishHint = hint,
                         combinedPolish = true,
                         reviewScores = ranked.words.take(10).mapIndexed { index, word ->
                             val position = base.words.indexOf(word)
@@ -439,7 +444,7 @@ class GeometricEngineAdapter(
                                 ranked.scores[index],base.scores.getOrNull(position) ?: 0)
                         }.toMap(),
                         polishCasePicker = if (cases == null) null else cases::pickAtCursor
-                    ) else displayed
+                    ) else if (hint == null) displayed else displayed.copy(shortPolishHint = hint)
                 }
                 postIfNewest(generation, result, onResult)
             } catch (e: InterruptedException) {
@@ -861,4 +866,78 @@ internal fun widenPolishTrace(
             dl * ((4f - x) / 2f).coerceIn(0f, 1f)
         if (shift == 0f) p else TracePoint(p.x + shift, p.y, p.tMillis)
     }
+}
+
+// A display-only alternative for straight strokes over neighbouring keys.
+// No trace is kept, and no score goes back into the decoder or review model.
+internal fun shortPolishHint(
+    points: List<TracePoint>, width: Float, height: Float, keys: List<SwipeKey>,
+    dictionary: GeometricDictionary
+): String? {
+    if (points.size < 3 || width <= 0f || height <= 0f || dictionary.language != "pl") return null
+    val first = points.first()
+    val last = points.last()
+    val dx = (last.x - first.x) / width
+    val dy = (last.y - first.y) / height
+    if (kotlin.math.abs(dx) > 0.39f || kotlin.math.abs(dy) > 0.85f) return null
+    val letters = arrayOfNulls<SwipeKey>(26)
+    for (key in keys) {
+        if (!key.isLetterNode) continue
+        val ch = key.label.singleOrNull()?.lowercaseChar() ?: continue
+        if (ch in 'a'..'z') letters[ch - 'a'] = key
+    }
+    if (letters.any { it == null }) return null
+    val ref = letters[0] ?: return null
+    if (ref.w !in 0.09f..0.11f || ref.h <= 0f) return null
+    val u = width * ref.w
+    val v = height * ref.h
+    val x = (last.x-first.x)/u
+    val y = (last.y-first.y)/v
+    val length = kotlin.math.sqrt(x*x+y*y)
+    if (length !in 0.70f..3.45f) return null
+    var prev = 0f
+    for (point in points) {
+        val px = (point.x-first.x)/u
+        val py = (point.y-first.y)/v
+        val along = (px*x + py*y)/length
+        if (along !in -0.18f..(length+0.18f) || along < prev-0.26f ||
+            kotlin.math.abs(px*y-py*x) > 0.30f*length) return null
+        prev = maxOf(prev,along)
+    }
+    val elapsed = last.tMillis - first.tMillis
+    // Time only expands the outer limit. Missing or implausible timestamps
+    // cannot grant extra tolerance, nor disable ordinary one-key overshoot.
+    val fast = first.tMillis > 0L && elapsed in 25L..400L && length*1000f/elapsed.toFloat() >= 12f
+    val maxEnd = if (fast) 2.25f else 1.38f
+    fun keyFor(c: Char): SwipeKey? {
+        val i = "ąćęłńóśźż".indexOf(c)
+        val letter = if (i < 0) c else "acelnoszz"[i]
+        return if (letter in 'a'..'z') letters[letter-'a'] else null
+    }
+    var best: String? = null
+    var cost = Float.POSITIVE_INFINITY
+    for (i in 0 until minOf(dictionary.size,256)) {
+        val word = dictionary.word(i)
+        if (word.length != 2 || !word[0].isLowerCase() || !word[1].isLowerCase()) continue
+        val a = keyFor(word[0]) ?: continue
+        val b = keyFor(word[1]) ?: continue
+        val ax = (b.cx-a.cx)/ref.w
+        val ay = (b.cy-a.cy)/ref.h
+        val span = kotlin.math.sqrt(ax*ax+ay*ay)
+        if (span !in 0.75f..1.55f || ax*x+ay*y < 0.92f*span*length) continue
+        val sx = (first.x/width-a.cx)/ref.w
+        val sy = (first.y/height-a.cy)/ref.h
+        val start = (sx*ax+sy*ay)/span
+        val end = ((sx+x)*ax+(sy+y)*ay)/span-span
+        if (start !in -0.36f..1.30f || end !in 0.45f..maxEnd) continue
+        val side1 = kotlin.math.abs(sx*ay-sy*ax)/span
+        val side2 = kotlin.math.abs((sx+x)*ay-(sy+y)*ax)/span
+        if (maxOf(side1,side2) > 0.45f) continue
+        val score = side1+side2 + kotlin.math.abs(start)*0.45f + end*0.25f + i*0.001f
+        if (score < cost) {
+            cost = score
+            best = word
+        }
+    }
+    return best
 }

@@ -478,7 +478,8 @@ class InputCoordinator(
         polishForms: Map<String, List<String>> = emptyMap(),
         polishCasePicker: PolishCasePicker? = null,
         combinedPolish: Boolean = false,
-        reviewScores: Map<String, SwipeEvidence> = emptyMap()
+        reviewScores: Map<String, SwipeEvidence> = emptyMap(),
+        shortPolishHint: String? = null
     ) {
         if (closed) return
         // Keep the fields in sync with the request-carried state (single source of truth for the
@@ -494,7 +495,7 @@ class InputCoordinator(
         }
         delegate.handleSwipePredictionResults(
             predictions, scores, ic, editorInfo, resources, shiftActive, shiftLocked, this, origin,
-            languages, polishForms, polishCasePicker, combinedPolish, reviewScores
+            languages, polishForms, polishCasePicker, combinedPolish, reviewScores, shortPolishHint
         )
     }
 
@@ -729,7 +730,8 @@ class InputCoordinator(
                     SuggestionOrigin.forRoutedEngine(SwipeEngineRouter.Engine.GEOMETRIC),
                     polishCasePicker = result.polishCasePicker,
                     combinedPolish = result.combinedPolish,
-                    reviewScores = result.reviewScores
+                    reviewScores = result.reviewScores,
+                    shortPolishHint = result.shortPolishHint
                 )
             } else if (BuildConfig.ENABLE_VERBOSE_LOGGING) {
                 android.util.Log.d(TAG, "Dropping geometric decode: input field changed since swipe")

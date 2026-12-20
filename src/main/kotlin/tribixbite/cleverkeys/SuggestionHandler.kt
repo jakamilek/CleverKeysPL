@@ -1277,7 +1277,8 @@ class SuggestionHandler(
         polishForms: Map<String, List<String>> = emptyMap(),
         polishCasePicker: PolishCasePicker? = null,
         combinedPolish: Boolean = false,
-        reviewScores: Map<String, SwipeEvidence> = emptyMap()
+        reviewScores: Map<String, SwipeEvidence> = emptyMap(),
+        shortPolishHint: String? = null
     ) {
         // Swipe results replace whatever the bar shows — any next-word display state ends here,
         structuredCompletionOffer = null
@@ -1652,7 +1653,23 @@ class SuggestionHandler(
                         }
                     }
 
-                    // Re-display the augmented+transformed correction list (D1: possessives persist in
+                    // The chosen word and the SI evidence have already been recorded.
+            // Keep the first two positions, language alignment and explicit casing.
+            if (shortPolishHint != null && topLanguage == "pl" && !passwordField &&
+                barLanguages == null && !shiftLocked && !config.herbert_live_enabled &&
+                barWords.isNotEmpty() && barWords.size == barScores.size && barWords.size == barMetas.size &&
+                barWords.take(3).none { it.equals(shortPolishHint, ignoreCase = true) }) {
+                predictionCoordinator.getWordPredictor()?.let { predictor ->
+                    if (!predictor.isWordDisabled(shortPolishHint) && predictor.isInDictionary(shortPolishHint, false)) {
+                        val existing = barWords.firstOrNull { it.equals(shortPolishHint, ignoreCase = true) }
+                        val form = existing ?: if (shiftActive || autocapAtCursor)
+                            shortPolishHint.replaceFirstChar { it.uppercaseChar() } else shortPolishHint
+                        PolishSuggestionOrder.move(form, minOf(2, barWords.size), barWords, barScores, barMetas)
+                    }
+                }
+            }
+
+            // Re-display the augmented+transformed correction list (D1: possessives persist in
                     // the final swipe bar).
                     bar.setSuggestionsWithScores(barWords, barScores, barMetas)
 
