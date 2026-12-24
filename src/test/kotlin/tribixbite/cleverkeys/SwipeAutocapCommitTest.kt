@@ -1057,6 +1057,7 @@ class SwipeAutocapCommitTest {
         val (h,info) = liveFixture(contextText = "Która ")
         config.herbert_live_enabled = false
         config.autocapitalisation = true
+        config.word_prediction_enabled = true
         val words = mutableListOf("jest","będzie")
         h.finishNextWords(words,listOf("Która"),info,appended = true)
         check(words == listOf("jest","będzie"))
@@ -1069,10 +1070,39 @@ class SwipeAutocapCommitTest {
         check(protectedWords.single() == "hasło")
     }
 
+    @Test fun nextWordTapDoesNotReuseCaseFromPreviousWord() {
+        val (h,info) = liveFixture(contextText = "Która ")
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        every { contextTracker.getCurrentWord() } returns "Która"
+        every { contextTracker.getCharsToDeleteForPrediction() } returns (0 to 0)
+        every { bar.getMetaForSuggestion("jest") } returns SuggestionMeta(SuggestionOrigin.NEXT_WORD)
+        every { ic.commitText(any(),any()) } returns true
+        h.onSuggestionSelected("jest",ic,info,resources,isManualSelection = true)
+        verify(exactly = 1) { ic.commitText("jest ",1) }
+        verify(exactly = 0) { ic.deleteSurroundingText(any(),any()) }
+    }
+
+    @Test fun standaloneSuggestionsFollowSentenceStartAndRespectAutoCapsSetting() {
+        val (h,info) = liveFixture(contextText = "Koniec. ")
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        info.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.getCursorCapsMode(any()) } returns InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        for (auto in listOf(false,true)) {
+            config.autocapitalisation = auto
+            val words = mutableListOf("kiedy","gdzie")
+            h.finishNextWords(words,emptyList(),info,appended = false)
+            check(words == if (auto) listOf("Kiedy","Gdzie") else listOf("kiedy","gdzie"))
+        }
+    }
+
     @Test fun nextWordsAfterStreetTitleUseTheActualEditorContext() {
         val (h,info) = liveFixture(contextText = "przy ul. św. ")
         config.herbert_live_enabled = false
         config.autocapitalisation = true
+        config.word_prediction_enabled = true
         every { ic.getSelectedText(any()) } returns null
         for (appended in listOf(false,true)) {
             val words = mutableListOf("mikołaja","anny")

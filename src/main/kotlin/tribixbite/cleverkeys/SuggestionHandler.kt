@@ -766,8 +766,10 @@ class SuggestionHandler(
                         suggestionBar?.isShowingMessage() == true ||
                         !startupMatches(session, live)) return@result
                     nextWordSuggestionsActive = true
-                    suggestionBar?.setSuggestionsWithScores(words, words.indices.map { words.size - it },
-                        words.map { SuggestionMeta(SuggestionOrigin.NEXT_WORD) })
+                    val visible = words.toMutableList()
+                    finishNextWords(visible, emptyList(), session.info, appended = false)
+                    suggestionBar?.setSuggestionsWithScores(visible, visible.indices.map { visible.size - it },
+                        visible.map { SuggestionMeta(SuggestionOrigin.NEXT_WORD) })
                 }
             }
         }
@@ -1547,7 +1549,6 @@ class SuggestionHandler(
                 barLanguages?.all { it == "pl" } != false
             val caseMode = PolishStripCase.mode(shiftLocked,
                 shiftActive || autocapAtCursor || (preferTitle && !streetTitle), streetTitle)
-            if (polishStrip) PolishStripCase.finish(barWords,caseMode,provider,committed = true)
             suggestionBar?.let { bar ->
                 bar.setShowDebugScores(config.swipe_show_debug_scores)
                 bar.setShowOriginMarkers(config.suggestion_provenance_markers)
