@@ -853,9 +853,9 @@ class KeyEventHandler(
         }
         val typedDot = if (text == " " && !isKeyRepeat && config.smart_punctuation &&
             learningHooks?.polishProse(editor) == true) learningHooks?.polishTypedToken()?.takeIf { word ->
-            PolishAbbreviation.automatic(word) && runCatching {
-                val left = conn.getTextBeforeCursor(word.length+1,0)?.toString().orEmpty()
-                left.endsWith(word) && (left.length == word.length || left.dropLast(word.length).last().isWhitespace()) &&
+            PolishAbbreviation.eligible(word) && runCatching {
+                val left = conn.getTextBeforeCursor(48,0)?.toString() ?: return@runCatching false
+                PolishAbbreviation.typedPeriod(left,word) &&
                     conn.getSelectedText(0).isNullOrEmpty() && conn.getTextAfterCursor(1,0)?.isEmpty() == true
             }.getOrDefault(false)
         } else null

@@ -1741,6 +1741,17 @@ class SuggestionHandler(
                             barMetas[1] = barMetas[1].copy(preserveExactCase = true)
                         }
                     }
+                    // A completed swipe bypasses prefix predictions. Present the actual
+                    // spelling first, with its alternative as a replacement, not a next word.
+                    if (committedWord != null && (committedWord == "ul" || committedWord == "Ul") &&
+                        topLanguage == "pl" && barLanguages == null && !passwordField && polishProse(editorInfo) &&
+                        barWords.isNotEmpty() && barWords.size == barScores.size && barWords.size == barMetas.size) {
+                        val dotted = "$committedWord."
+                        val usedDot = ic != null && keyeventhandler.dotLength(ic,committedWord) == committedWord.length + 2
+                        PolishSuggestionOrder.front(if (usedDot) dotted else committedWord,barWords,barScores,barMetas)
+                        PolishSuggestionOrder.move(if (usedDot) committedWord else dotted,1,barWords,barScores,barMetas)
+                        barMetas[1] = barMetas[1].copy(preserveExactCase = true)
+                    }
                     // Re-display the augmented+transformed correction list (D1: possessives persist in
                     // the final swipe bar).
                     bar.setSuggestionsWithScores(barWords, barScores, barMetas)
@@ -2354,10 +2365,13 @@ class SuggestionHandler(
                 )
                 val insertMode: String
                 val addDot = trailingSpaceMode == SmartAutoSpace.TrailingSpaceMode.TRAILING_SPACE &&
-                    !isRawPrediction && config.smart_punctuation && PolishAbbreviation.automatic(capitalizedWord) &&
+                    !isRawPrediction && config.smart_punctuation && PolishAbbreviation.eligible(capitalizedWord) &&
+                    !(capitalizedWord == "ul" && isManualSelection &&
+                        (replacedSwipeWord == "ul" || currentWord == "ul")) &&
                     polishProse(editorInfo) && runCatching {
                         val left = inputConnection.getTextBeforeCursor(64,0)?.toString() ?: return@runCatching false
                         (left.isEmpty() || left.last().isWhitespace() || needsSpaceBefore) &&
+                            PolishAbbreviation.addPeriod(capitalizedWord,left) &&
                             !SmartAutoSpace.continuesUrl(left) && inputConnection.getSelectedText(0).isNullOrEmpty() &&
                             inputConnection.getTextAfterCursor(1,0)?.isEmpty() == true
                     }.getOrDefault(false)
@@ -3003,6 +3017,16 @@ class SuggestionHandler(
         info != null && PolishAbbreviation.field(info) && completionFieldAllowed(info) &&
             activeLanguageCode() == "pl"
 
+    private fun streetChoicesAtCursor(ic: InputConnection?, info: EditorInfo?, partial: String): List<String>? {
+        if ((partial != "ul" && partial != "Ul") || ic == null || !polishProse(info) ||
+            contextTracker.getCurrentWordSuffix().isNotEmpty()) return null
+        return runCatching {
+            if (!ic.getSelectedText(0).isNullOrEmpty() || ic.getTextAfterCursor(1,0)?.isEmpty() != true)
+                return null
+            PolishAbbreviation.streetChoices(partial, ic.getTextBeforeCursor(48,0)?.toString().orEmpty())
+        }.getOrNull()
+    }
+
     override fun polishTypedToken(): String? = pendingTypedWord?.takeIf {
         it == contextTracker.getCurrentWord() && contextTracker.getCurrentWordSuffix().isEmpty() &&
             pendingJoinerStem == null
@@ -3449,6 +3473,10 @@ class SuggestionHandler(
                     contextTracker.setLastCommitSource(PredictionSource.USER_TYPED_TAP)
                     // W5: this word is now typed-but-unlearned until something completes it.
                     pendingTypedWord = contextTracker.getCurrentWord()
+                    streetChoicesAtCursor(ic,editorInfo,partial)?.let { choices ->
+                        suggestionBar?.setSuggestionsWithScores(choices,listOf(0,0),
+                            List(2) { SuggestionMeta(SuggestionOrigin.DICTIONARY_PREFIX,preserveExactCase = true) })
+                    }
                     updatePredictionsForCurrentWord()
                 }
                 // W7 (audit 2026-09-26): an apostrophe/hyphen INSIDE a word ("don'", "co-") does not
@@ -4114,13 +4142,20 @@ class SuggestionHandler(
                             if (live != null && typingLanguage == "pl" && suffixAtSubmit.isEmpty() &&
                                 polishProse(live.second) && finalWords.size == finalScores.size && finalWords.size == finalMetas.size) {
                                 val prefix = PolishAbbreviation.prefix(live.first,live.second,partial)
-                                val compound = PolishAbbreviation.compound(partial)
+                                val streetChoices = streetChoicesAtCursor(live.first,live.second,partial)
+                                val compound = if (partial == "ul" || partial == "Ul") streetChoices?.firstOrNull()
+                                    else PolishAbbreviation.compound(partial)
                                 if (compound != null || (prefix != null && PolishAbbreviation.canFinish(prefix) &&
                                     (config.edit_behavior ?: EditBehaviorOptions()).showCaseVariants)) {
                                     val w = finalWords.toMutableList()
                                     val s = finalScores.toMutableList()
                                     val m = finalMetas.toMutableList()
-                                    if (compound != null) {
+                                    if (streetChoices != null) {
+                                        streetChoices.forEachIndexed { index, form ->
+                                            PolishSuggestionOrder.move(form,index,w,s,m)
+                                            m[index] = m[index].copy(preserveExactCase = true)
+                                        }
+                                    } else if (compound != null) {
                                         PolishSuggestionOrder.move(compound,minOf(1,w.size),w,s,m)
                                     } else if (w.firstOrNull()?.startsWith(partial,true) == true) {
                                         PolishAbbreviation.offerCase(w,s,m,

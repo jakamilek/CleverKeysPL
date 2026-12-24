@@ -798,6 +798,71 @@ class SwipeAutocapCommitTest {
         }
     }
 
+    @Test fun streetAbbreviationRequiresAnAddressCueForAutomaticPunctuation() {
+        for (prefix in listOf("Czy np. Anna mieszka przy ", "Przy ", "Pismo z ", "od ", "do\u00a0")) {
+            check(PolishAbbreviation.typedPeriod(prefix+"ul","ul"))
+            check(PolishAbbreviation.streetChoices("ul",prefix+"ul") == listOf("ul.","ul"))
+            check(ReviewScope.parts(prefix+"ul. Mysiej?").size == 1)
+        }
+        for (prefix in listOf("To był ", "Na ", "W ", "Zbudowałem ", "Daleko ", "nieprzy ", "przy\n")) {
+            check(!PolishAbbreviation.typedPeriod(prefix+"ul","ul"))
+            check(PolishAbbreviation.streetChoices("ul",prefix+"ul") == listOf("ul","ul."))
+        }
+        check(PolishAbbreviation.streetChoices("ul","abc@ul") == null)
+        check(!PolishAbbreviation.typedPeriod("przy https://ul","ul"))
+        check(!PolishAbbreviation.typedPeriod("przy ul.","ul"))
+        check(ReviewScope.parts("To był ul. Potem zniknął.").size == 2)
+    }
+
+    @Test fun addressSwipeCommitsOneDotAndOffersThePlainWord() {
+        val (h,info) = liveFixture(contextText = "Czy np. Anna mieszka przy ")
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.smart_punctuation = true
+        val keys = mockk<KeyEventHandler>(relaxed = true)
+        h.setField("keyeventhandler",keys)
+        every { keys.dotLength(ic,"ul") } returns 4
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.commitText(any(),any()) } returns true
+        h.handleSwipePredictionResults(listOf("ul","uł","ule"),listOf(220,170,110),
+            ic,info,resources,false,false,inputCoordinator)
+        verify(exactly = 1) { ic.commitText("ul. ",1) }
+        verify(exactly = 1) { ic.commitText(any(),any()) }
+        verify(exactly = 1) { keys.rememberDot(ic,"ul",any()) }
+        check(barWords.take(2) == listOf("ul.","ul")) { barWords.toString() }
+        check(barWords.size == barMetas.size && barWords.size == barScores.size)
+    }
+
+    @Test fun plainHiveSwipeKeepsTheNounAndOffersTheAbbreviation() {
+        val (h,info) = liveFixture(contextText = "To był ")
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.smart_punctuation = true
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.commitText(any(),any()) } returns true
+        h.handleSwipePredictionResults(listOf("ul","uł","ule"),listOf(220,170,110),
+            ic,info,resources,false,false,inputCoordinator)
+        verify(exactly = 1) { ic.commitText("ul ",1) }
+        check(barWords.take(2) == listOf("ul","ul.")) { barWords.toString() }
+    }
+
+    @Test fun selectingStreetSuggestionReplacesThePartialOnce() {
+        var buffer = "Czy np. Anna mieszka przy ul"
+        val (h,info) = liveFixture(contextText = buffer)
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.smart_punctuation = true
+        every { contextTracker.wasLastInputSwipe() } returns false
+        every { contextTracker.getCharsToDeleteForPrediction() } returns (2 to 0)
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.getTextBeforeCursor(any(),any()) } answers { buffer.takeLast(firstArg<Int>()) }
+        every { ic.deleteSurroundingText(2,0) } answers { buffer = buffer.dropLast(2); true }
+        every { ic.commitText(any(),any()) } answers { buffer += firstArg<CharSequence>().toString(); true }
+        h.onSuggestionSelected("ul.",ic,info,resources,isManualSelection=true)
+        check(buffer == "Czy np. Anna mieszka przy ul. ") { buffer }
+        verify(exactly = 1) { ic.commitText(any(),any()) }
+    }
+
     @Test fun abbreviationBoundariesAndAddressesStayDistinct() {
         for (word in listOf("np","dot","itp","itd","tj","tzn","tzw","godz")) {
             check(PolishAbbreviation.automatic(word))

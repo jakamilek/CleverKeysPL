@@ -24,6 +24,27 @@ internal object PolishAbbreviation {
     fun automatic(word: String) = word in automatic ||
         (word != "Dot" && word.replaceFirstChar { it.lowercaseChar() } in automatic)
 
+    // The noun "ul" would be inflected after these prepositions (ulu/ula/ulem).
+    // Avoid accusative contexts such as "na ul" which can refer to a beehive.
+    private val street = Regex("""(?i)(?:^|[\s(„«"])(?:przy|do|od|z|ze)[ \t\u00a0\u202f]*\z""")
+    fun streetContext(left: String): Boolean = street.containsMatchIn(left.takeLast(48))
+    fun eligible(word: String) = automatic(word) || word == "ul"
+
+    fun addPeriod(word: String, left: String): Boolean =
+        automatic(word) || (word == "ul" && streetContext(left))
+
+    fun typedPeriod(before: String, word: String): Boolean {
+        if (!before.endsWith(word)) return false
+        val left = before.dropLast(word.length)
+        return (left.isEmpty() || left.last().isWhitespace()) && addPeriod(word,left)
+    }
+
+    fun streetPrefix(before: String): Boolean {
+        if (key(before) != "ul") return false
+        val left = before.trimEnd(' ', '\t', '\u00a0', '\u202f').dropLast(3)
+        return left.lastOrNull()?.isWhitespace() == true && streetContext(left)
+    }
+
     fun key(before: String): String? {
         val tail = before.takeLast(24).trimEnd(' ', '\t', '\u00a0', '\u202f')
         if (!tail.endsWith('.') || before.endsWith('\n') || before.endsWith('\r')) return null
@@ -52,6 +73,7 @@ internal object PolishAbbreviation {
 
     fun internalPeriod(before: String, rest: String): Boolean {
         val k = key(before) ?: return false
+        if (k == "ul" && streetPrefix(before)) return true
         return !((k in open || k in setOf("ul","im","ust","ok","min","nr","dr","mgr","p.n.e","n.e")) &&
             rest.trimStart(' ', '\t').firstOrNull()?.isUpperCase() == true)
     }
@@ -64,8 +86,16 @@ internal object PolishAbbreviation {
         "min" -> "m.in."
         "pne" -> "p.n.e."
         "dot" -> "dot."
-        "ul","im","ust","art","ok","inż" -> "$partial."
+        "ul","Ul","im","ust","art","ok","inż" -> "$partial."
         else -> null
+    }
+
+    fun streetChoices(partial: String, before: String): List<String>? {
+        if (partial != "ul" && partial != "Ul") return null
+        if (!before.endsWith(partial)) return null
+        val left = before.dropLast(partial.length)
+        if (left.isNotEmpty() && !left.last().isWhitespace()) return null
+        return if (addPeriod(partial,left)) listOf("$partial.",partial) else listOf(partial,"$partial.")
     }
 
     fun offerCase(list: MutableList<String>, scores: MutableList<Int>, metas: MutableList<SuggestionMeta>,
