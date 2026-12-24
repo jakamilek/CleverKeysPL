@@ -37,7 +37,7 @@ internal data class ReviewText(val text: String, val start: Int, val end: Int) {
 internal data class ReviewScope(val offset: Int, val text: String, val beginsSentence: Boolean) {
     companion object {
         const val MAX = 16384
-        private val stop = Regex("""(?:[.!?…]+[”’»"')\]]*(?=\s|$)|[\r\n]+)""")
+        private val stop = Regex("""(?:[.!?…]+[”’»"')\]]*(?=[\s\u00a0\u202f]|$)|[\r\n]+)""")
         fun parts(value: String, completedOnly: Boolean = false): List<IntRange> {
             val result = ArrayList<IntRange>()
             var at = 0

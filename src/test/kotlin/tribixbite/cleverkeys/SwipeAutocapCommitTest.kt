@@ -802,7 +802,8 @@ class SwipeAutocapCommitTest {
         for (prefix in listOf("Czy np. Anna mieszka przy ", "Przy ", "Pismo z ", "od ", "do\u00a0")) {
             check(PolishAbbreviation.typedPeriod(prefix+"ul","ul"))
             check(PolishAbbreviation.streetChoices("ul",prefix+"ul") == listOf("ul.","ul"))
-            check(ReviewScope.parts(prefix+"ul. Mysiej?").size == 1)
+            check(ReviewScope.parts(prefix+"ul. Mysiej?").size == 1) { prefix }
+            check(ReviewScope.parts(prefix+"ul.\u202fMysiej?").size == 1) { prefix }
         }
         for (prefix in listOf("To był ", "Na ", "W ", "Zbudowałem ", "Daleko ", "nieprzy ", "przy\n")) {
             check(!PolishAbbreviation.typedPeriod(prefix+"ul","ul"))

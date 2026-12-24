@@ -12,7 +12,7 @@ internal object PolishAbbreviation {
     private val multi = setOf("m.in","p.n.e","n.e","p.o")
     private val known = automatic + multi + setOf("prof","ul","im","dr","mgr","inż","ok","art","ust","nr",
         "św","ds","poz","zob","tel","al","str","min")
-    private val token = Regex("""(?:^|[\s(„«"])([\p{L}.]{1,10})\.$""")
+    private val token = Regex("""(?:^|[\s\u00a0\u202f(„«"])([\p{L}.]{1,10})\.$""")
     private val words = Regex("""\p{L}+""")
 
     fun field(info: EditorInfo?): Boolean = info != null &&
@@ -26,7 +26,7 @@ internal object PolishAbbreviation {
 
     // The noun "ul" would be inflected after these prepositions (ulu/ula/ulem).
     // Avoid accusative contexts such as "na ul" which can refer to a beehive.
-    private val street = Regex("""(?i)(?:^|[\s(„«"])(?:przy|do|od|z|ze)[ \t\u00a0\u202f]*\z""")
+    private val street = Regex("""(?i)(?:^|[\s\u00a0\u202f(„«"])(?:przy|do|od|z|ze)[ \t\u00a0\u202f]*\z""")
     fun streetContext(left: String): Boolean = street.containsMatchIn(left.takeLast(48))
     fun eligible(word: String) = automatic(word) || word == "ul"
 
@@ -75,7 +75,7 @@ internal object PolishAbbreviation {
         val k = key(before) ?: return false
         if (k == "ul" && streetPrefix(before)) return true
         return !((k in open || k in setOf("ul","im","ust","ok","min","nr","dr","mgr","p.n.e","n.e")) &&
-            rest.trimStart(' ', '\t').firstOrNull()?.isUpperCase() == true)
+            rest.trimStart(' ', '\t', '\u00a0', '\u202f').firstOrNull()?.isUpperCase() == true)
     }
 
     // Only mask whole tokens for the address check, preserving real links elsewhere.
