@@ -1,0 +1,22 @@
+name: Polish abbreviation audit
+on:
+  push:
+    branches: [research/polish-review-v5]
+    paths:
+      - 'scripts/pl_tiny_context/abbreviations54.py'
+      - '.github/workflows/pl-abbreviation-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Inventory SGJP abbreviation tags without changing the app
+        run: |
+          curl -fsS --retry 2 --max-time 100 https://download.sgjp.pl/morfeusz/20261213/sgjp-20261213.tab.gz -o "$RUNNER_TEMP/sgjp.gz"
+          sha256sum "$RUNNER_TEMP/sgjp.gz"
+          python3 scripts/pl_tiny_context/abbreviations54.py --sgjp "$RUNNER_TEMP/sgjp.gz"
