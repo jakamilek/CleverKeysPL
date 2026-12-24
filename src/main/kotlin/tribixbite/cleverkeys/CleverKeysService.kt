@@ -446,6 +446,7 @@ class CleverKeysService : InputMethodService(),
         _predictionCoordinator = _graph.predictionCoordinator
         _inputCoordinator = _graph.inputCoordinator
         _suggestionHandler = _graph.suggestionHandler
+        _suggestionHandler.capsLockProvider = { _keyboardView.isShiftLocked() }
         // Learning-system audit 2026-09-26 (W2/W5): the #110 backspace undos and Enter / the IME
         // action are only visible to KeyEventHandler; route them to the learn-funnel owner.
         _keyeventhandler.learningHooks = _suggestionHandler

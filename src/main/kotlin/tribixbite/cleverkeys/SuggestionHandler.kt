@@ -524,6 +524,9 @@ class SuggestionHandler(
     private var pendingHerbertFallback: (() -> Unit)? = null
     private var cancelPendingHerbert: (() -> Unit)? = null
     internal var liveEditorProvider: (() -> Pair<InputConnection?, EditorInfo?>)? = null
+    // Read only on the main thread. A consumed one-shot Shift must not leak
+    // into the next word. The gesture itself uses its captured modifiers.
+    internal var capsLockProvider: (() -> Boolean)? = null
 
     // A short-lived editor bookmark, never logged or persisted. A suffix match alone is
     // insufficient: another field or another occurrence of the same word must not undo it.
@@ -1540,6 +1543,11 @@ class SuggestionHandler(
                 showAlternative = pairedCase,
                 lowerIsKnown = streetTitle && leader.lowercase() in casedPredictions)
 
+            val polishStrip = topLanguage == "pl" && !passwordField && polishProse(editorInfo) &&
+                barLanguages?.all { it == "pl" } != false
+            val caseMode = PolishStripCase.mode(shiftLocked,
+                shiftActive || autocapAtCursor || (preferTitle && !streetTitle), streetTitle)
+            if (polishStrip) PolishStripCase.finish(barWords,caseMode,provider,committed = true)
             suggestionBar?.let { bar ->
                 bar.setShowDebugScores(config.swipe_show_debug_scores)
                 bar.setShowOriginMarkers(config.suggestion_provenance_markers)
@@ -1746,7 +1754,6 @@ class SuggestionHandler(
                             barMetas[1] = barMetas[1].copy(preserveExactCase = true)
                         }
                     }
-                    if (streetTitle) PolishAbbreviation.streetAlternates(barWords)
                     // A completed swipe bypasses prefix predictions. Present the actual
                     // spelling first, with its alternative as a replacement, not a next word.
                     if (committedWord != null && PolishAbbreviation.offerPeriod(committedWord,abbreviationPrefix) &&
@@ -1759,6 +1766,7 @@ class SuggestionHandler(
                         PolishSuggestionOrder.move(if (preferDot) committedWord else dotted,1,barWords,barScores,barMetas)
                         barMetas[1] = barMetas[1].copy(preserveExactCase = true)
                     }
+                    if (polishStrip) PolishStripCase.finish(barWords,caseMode,provider,committed = true)
                     // Re-display the augmented+transformed correction list (D1: possessives persist in
                     // the final swipe bar).
                     bar.setSuggestionsWithScores(barWords, barScores, barMetas)
@@ -1922,9 +1930,7 @@ class SuggestionHandler(
                 // the live content — abort if anything replaced it while queued.
                 if (bar.contentGeneration() != generationAtSubmit) return@post
                 if (editorPredictionRevision != revisionAtSubmit || isPasswordMode) return@post
-                if (nextStreetContext(contextWords,editorInfo)) {
-                    PolishAbbreviation.streetAlternates(appendWords,keepFirstPair = false)
-                }
+                finishNextWords(appendWords, contextWords, editorInfo, appended = true)
                 barWords.addAll(appendWords)
                 barScores.addAll(appendScores)
                 barMetas.addAll(appendMetas)
@@ -1933,12 +1939,28 @@ class SuggestionHandler(
         }
     }
 
-    private fun nextStreetContext(words: List<String>, info: EditorInfo?): Boolean {
-        if (words.lastOrNull()?.trimEnd('.')?.equals("ul",true) != true ||
-            !config.autocapitalisation || config.herbert_live_enabled || !polishProse(info)) return false
-        val live = liveEditorProvider?.invoke() ?: return false
-        if (live.second !== info) return false
-        return PolishAbbreviation.prefix(live.first,info)?.let { PolishAbbreviation.afterStreet(it) } == true
+    // A next-word chip inserts at a different cursor position from a swipe correction.
+    // On the append path, avoid another editor read for ordinary words.
+    internal fun finishNextWords(words: MutableList<String>, contextWords: List<String>,
+                                info: EditorInfo?, appended: Boolean) {
+        if (info == null || !polishProse(info) || words.isEmpty()) return
+        val locked = capsLockProvider?.invoke() == true
+        val probe = !locked && config.autocapitalisation && (!appended ||
+            PolishAbbreviation.keepStreetCase(contextWords.lastOrNull().orEmpty().trimEnd('.').lowercase()))
+        val live = if (probe) liveEditorProvider?.invoke()?.takeIf { it.second === info } else null
+        val prefix = live?.let { PolishAbbreviation.prefix(it.first,info) }
+        val street = prefix != null && !config.herbert_live_enabled && PolishAbbreviation.afterStreet(prefix)
+        val initial = when {
+            live == null -> false
+            prefix != null -> !config.herbert_live_enabled && config.polish_tiny_v3 &&
+                PolishAbbreviation.newSentence(prefix,TinyPolishRuntime.boundaries)
+            appended -> false
+            else -> Autocapitalisation.shouldCapitalizeAtCursor(live.first,info,config.autocapitalisation,
+                allowAdjacentNumericPeriod = config.auto_space_before_suggestion,
+                options = config.edit_behavior ?: EditBehaviorOptions())
+        }
+        PolishStripCase.finish(words, PolishStripCase.mode(locked,initial,street),
+            predictionCoordinator.getDictionaryManager()?.getLanguageIntelligenceProvider("pl"))
     }
 
     /**
@@ -2359,7 +2381,8 @@ class SuggestionHandler(
                 val currentWord = contextTracker.getCurrentWord()
                 // Swipe casing already accounts for explicit Shift and the live sentence boundary.
                 // A tracked partial belongs to the preceding word on this path.
-                val shouldCapitalize = !isSwipeAutoInsert && currentWord.firstOrNull()?.isUpperCase() == true
+                val shouldCapitalize = !isSwipeAutoInsert && !wasNextWordSelection &&
+                    currentWord.firstOrNull()?.isUpperCase() == true
                 val capitalizedWord = if (!preserveExactCase && shouldCapitalize && processedWord.isNotEmpty()) {
                     processedWord.replaceFirstChar {
                         if (it.isLowerCase()) it.titlecase(java.util.Locale.getDefault()) else it.toString()
@@ -2619,9 +2642,8 @@ class SuggestionHandler(
                     nextWordSuggestionsActive = true
                     bar.setShowDebugScores(config.swipe_show_debug_scores)
                     bar.setShowOriginMarkers(config.suggestion_provenance_markers)
-                    val visible = if (nextStreetContext(contextWords,editorInfo))
-                        displayWords.toMutableList().also { PolishAbbreviation.streetAlternates(it,keepFirstPair = false) }
-                        else displayWords
+                    val visible = displayWords.toMutableList()
+                    finishNextWords(visible, contextWords, editorInfo, appended = false)
                     bar.setSuggestionsWithScores(visible, scores, metas)
                 }
             }
@@ -4191,31 +4213,31 @@ class SuggestionHandler(
                                 val streetTitle = config.autocapitalisation && !config.herbert_live_enabled &&
                                     PolishAbbreviation.streetName(prefix,finalWords.firstOrNull().orEmpty())
                                 val showVariants = (config.edit_behavior ?: EditBehaviorOptions()).showCaseVariants
-                                if (compound != null || streetTitle ||
-                                    (prefix != null && PolishAbbreviation.canFinish(prefix) && showVariants)) {
-                                    val w = finalWords.toMutableList()
-                                    val s = finalScores.toMutableList()
-                                    val m = finalMetas.toMutableList()
-                                    if (streetChoices != null) {
-                                        streetChoices.forEachIndexed { index, form ->
-                                            PolishSuggestionOrder.move(form,index,w,s,m)
-                                            m[index] = m[index].copy(preserveExactCase = true)
-                                        }
-                                    } else if (compound != null) {
-                                        PolishSuggestionOrder.move(compound,minOf(1,w.size),w,s,m)
-                                    } else if (w.firstOrNull()?.startsWith(partial,true) == true) {
-                                        PolishAbbreviation.offerCase(w,s,m,
-                                            predictionCoordinator.getDictionaryManager()?.getLanguageIntelligenceProvider("pl"),
-                                            streetTitle || (config.autocapitalisation && config.polish_tiny_v3 &&
-                                                !config.herbert_live_enabled &&
-                                                PolishAbbreviation.newSentence(prefix.orEmpty(),TinyPolishRuntime.boundaries)),
-                                            shouldCapitalize, showAlternative = showVariants,
-                                            lowerIsKnown = streetTitle && w.first().lowercase() in prediction.words)
+                                val paired = prefix != null && PolishAbbreviation.canFinish(prefix) && showVariants
+                                val initial = paired && config.autocapitalisation && config.polish_tiny_v3 &&
+                                    !config.herbert_live_enabled &&
+                                    PolishAbbreviation.newSentence(prefix.orEmpty(),TinyPolishRuntime.boundaries)
+                                val provider = predictionCoordinator.getDictionaryManager()?.getLanguageIntelligenceProvider("pl")
+                                val w = finalWords.toMutableList()
+                                val s = finalScores.toMutableList()
+                                val m = finalMetas.toMutableList()
+                                if (streetChoices != null) {
+                                    streetChoices.forEachIndexed { index, form ->
+                                        PolishSuggestionOrder.move(form,index,w,s,m)
+                                        m[index] = m[index].copy(preserveExactCase = true)
                                     }
-                                    if (streetTitle) PolishAbbreviation.streetAlternates(w)
-                                    bar.setSuggestionsWithScores(w,s,m)
-                                    return@post
+                                } else if (compound != null) {
+                                    PolishSuggestionOrder.move(compound,minOf(1,w.size),w,s,m)
+                                } else if ((streetTitle || paired) && w.firstOrNull()?.startsWith(partial,true) == true) {
+                                    PolishAbbreviation.offerCase(w,s,m,provider,streetTitle || initial,
+                                        shouldCapitalize, showAlternative = showVariants,
+                                        lowerIsKnown = streetTitle && w.first().lowercase() in prediction.words)
                                 }
+                                val mode = PolishStripCase.mode(capsLockProvider?.invoke() == true,
+                                    shouldCapitalize || initial,streetTitle)
+                                PolishStripCase.finish(w,mode,provider)
+                                bar.setSuggestionsWithScores(w,s,m)
+                                return@post
                             }
                             bar.setSuggestionsWithScores(finalWords, finalScores, finalMetas)
                         }

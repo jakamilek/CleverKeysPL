@@ -1013,12 +1013,80 @@ class SwipeAutocapCommitTest {
         check(buffer == left+"Dawnej ") { buffer }
     }
 
+    @Test fun sentenceSwipeFinishesAllAlternativesAndCommitsOnlyOnce() {
+        val (h,info) = liveFixture(contextText = "Koniec. ")
+        config.herbert_live_enabled = false
+        config.autocapitalisation = true
+        config.word_prediction_enabled = true
+        config.swipe_engine_mode = "polish_hybrid"
+        info.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.getCursorCapsMode(any()) } returns InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        every { predictor.isInDictionary(any(),false) } answers { firstArg<String>() == "którą" }
+        every { predictor.isWordDisabled(any()) } returns false
+        every { ic.commitText(any(),any()) } returns true
+        h.handleSwipePredictionResults(listOf("która","kiedy","gdzie"),listOf(220,170,110),
+            ic,info,resources,false,false,inputCoordinator)
+        check(barWords.take(4) == listOf("Która","Którą","Kiedy","Gdzie")) { barWords.toString() }
+        check(barWords.size == barScores.size && barWords.size == barMetas.size)
+        verify(exactly = 1) { ic.commitText("Która ",1) }
+        verify(exactly = 1) { ic.commitText(any(),any()) }
+    }
+
+    @Test fun lateAlternativesRespectExplicitChoicesAndSpecialChips() {
+        val words = mutableListOf("Wróciłem","wróciłem","wróciłam","Łódź","łódź","eBay","III","ul.","raw:test")
+        PolishStripCase.finish(words,PolishStripCase.Mode.INITIAL,committed = true)
+        check(words == listOf("Wróciłem","wróciłem","Wróciłam","Łódź","łódź","eBay","III","ul.","raw:test"))
+        val shifted = mutableListOf("która","którą","kiedy","gdzie")
+        PolishStripCase.finish(shifted,PolishStripCase.mode(false,true,false))
+        check(shifted == listOf("Która","Którą","Kiedy","Gdzie"))
+        PolishStripCase.finish(shifted,PolishStripCase.mode(true,true,true))
+        check(shifted == listOf("KTÓRA","KTÓRĄ","KIEDY","GDZIE"))
+    }
+
+    @Test fun nameMetadataAppliesToLaterWordsWithoutSpreadingToNeighbours() {
+        val provider = LanguageIntelligenceProvider(IntelligencePackageInfo("pl",5,null),setOf("capitalization"),
+            mapOf("annę" to LanguageIntelligence("annę",null,
+                CapitalizationInfo("Annę",listOf(SurfaceVariant("Annę","title"))),null)))
+        val words = mutableListOf("Tomek","widzi","annę","jutro")
+        PolishStripCase.finish(words,PolishStripCase.Mode.ORDINARY,provider,committed = true)
+        check(words == listOf("Tomek","widzi","Annę","jutro"))
+    }
+
+    @Test fun nextWordHasItsOwnCaseEvenOnTheSameStrip() {
+        val (h,info) = liveFixture(contextText = "Która ")
+        config.herbert_live_enabled = false
+        config.autocapitalisation = true
+        val words = mutableListOf("jest","będzie")
+        h.finishNextWords(words,listOf("Która"),info,appended = true)
+        check(words == listOf("jest","będzie"))
+        h.capsLockProvider = { true }
+        h.finishNextWords(words,listOf("Która"),info,appended = true)
+        check(words == listOf("JEST","BĘDZIE"))
+        info.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        val protectedWords = mutableListOf("hasło")
+        h.finishNextWords(protectedWords,listOf("Która"),info,appended = true)
+        check(protectedWords.single() == "hasło")
+    }
+
+    @Test fun nextWordsAfterStreetTitleUseTheActualEditorContext() {
+        val (h,info) = liveFixture(contextText = "przy ul. św. ")
+        config.herbert_live_enabled = false
+        config.autocapitalisation = true
+        every { ic.getSelectedText(any()) } returns null
+        for (appended in listOf(false,true)) {
+            val words = mutableListOf("mikołaja","anny")
+            h.finishNextWords(words,listOf("ul","św"),info,appended)
+            check(words == listOf("Mikołaja","Anny")) { words.toString() }
+        }
+    }
+
     @Test fun addressStripPreservesAcronymsTitlesAndTheExplicitLowercaseChoice() {
         val list = mutableListOf("Długiej","długiej","dawnej","gen","św","III","eBay","ks","ul")
-        PolishAbbreviation.streetAlternates(list)
+        PolishStripCase.finish(list,PolishStripCase.Mode.STREET,committed = true)
         check(list == listOf("Długiej","długiej","Dawnej","gen","św","III","eBay","ks","ul"))
         val next = mutableListOf("ciasnej","dawnej","gen")
-        PolishAbbreviation.streetAlternates(next,keepFirstPair = false)
+        PolishStripCase.finish(next,PolishStripCase.Mode.STREET)
         check(next == listOf("Ciasnej","Dawnej","gen"))
     }
 

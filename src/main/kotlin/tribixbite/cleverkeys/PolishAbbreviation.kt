@@ -139,20 +139,7 @@ internal object PolishAbbreviation {
         return if (addPeriod(partial,left)) listOf("$partial.",partial) else listOf(partial,"$partial.")
     }
 
-    // Apply the same street spelling to tap targets below the leader. Preserve
-    // the explicit lowercase alternative, acronyms, mixed case and titles.
-    fun streetAlternates(list: MutableList<String>, keepFirstPair: Boolean = true) {
-        val first = list.firstOrNull() ?: return
-        val shown = list.toHashSet()
-        for (i in (if (keepFirstPair) 1 else 0) until list.size) {
-            val word = list[i]
-            if ((keepFirstPair && first.equals(word,true)) || word.length !in 2..48 ||
-                !word.all { it.isLetter() && it.isLowerCase() } || word in titles ||
-                word in known) continue
-            val title = word.replaceFirstChar { it.uppercaseChar() }
-            if (shown.add(title)) list[i] = title
-        }
-    }
+    fun keepStreetCase(word: String) = word in titles || word in known
 
     fun offerCase(list: MutableList<String>, scores: MutableList<Int>, metas: MutableList<SuggestionMeta>,
                   provider: LanguageIntelligenceProvider?, preferUpper: Boolean, manual: Boolean,
