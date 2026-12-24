@@ -798,6 +798,65 @@ class SwipeAutocapCommitTest {
         }
     }
 
+    @Test fun streetNameSwipeAndManualCaseReplacementUseOnlyOneWord() {
+        var buffer = "Czy np. Anna mieszka przy ul. "
+        val (h,info) = liveFixture(contextText = buffer)
+        config.autocapitalisation = true
+        config.polish_tiny_v3 = false
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.edit_behavior = EditBehaviorOptions(showCaseVariants = true)
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.getTextBeforeCursor(any(),any()) } answers { buffer.takeLast(firstArg<Int>()) }
+        every { ic.commitText(any(),any()) } answers { buffer += firstArg<CharSequence>().toString(); true }
+        every { ic.deleteSurroundingText(any(),0) } answers { buffer = buffer.dropLast(firstArg<Int>()); true }
+        h.handleSwipePredictionResults(listOf("mysiej","mniej","myśli"),listOf(220,170,110),
+            ic,info,resources,false,false,inputCoordinator)
+        check(buffer == "Czy np. Anna mieszka przy ul. Mysiej ") { buffer }
+        check(barWords.take(2) == listOf("Mysiej","mysiej")) { barWords.toString() }
+        check(barWords.size == barMetas.size && barWords.size == barScores.size)
+        check(barMetas[1].preserveExactCase)
+        every { contextTracker.wasLastInputSwipe() } returns false
+        every { contextTracker.getLastCommitSource() } returns PredictionSource.SWIPE
+        every { contextTracker.getLastAutoInsertedWord() } returns "Mysiej"
+        h.onSuggestionSelected("mysiej",ic,info,resources,isManualSelection=true)
+        check(buffer == "Czy np. Anna mieszka przy ul. mysiej ") { buffer }
+        verify(exactly = 1) { ic.deleteSurroundingText(7,0) }
+    }
+
+    @Test fun streetTitleDoesNotDependOnTinyOrOnDisplayingCasePairs() {
+        val (h,info) = liveFixture(contextText = "Adres: ul. ")
+        config.autocapitalisation = true
+        config.word_prediction_enabled = true
+        config.herbert_live_enabled = false
+        config.polish_tiny_v3 = false
+        config.edit_behavior = EditBehaviorOptions(showCaseVariants = false)
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.commitText(any(),any()) } returns true
+        h.handleSwipePredictionResults(listOf("leśnej","lesie","las"),listOf(220,170,110),
+            ic,info,resources,false,false,inputCoordinator)
+        verify(exactly = 1) { ic.commitText("Leśnej ",1) }
+    }
+
+    @Test fun streetPrefixesAreBoundedAndTitlesRemainLowercase() {
+        for (prefix in listOf("przy ul. ","Adres: ul. ","Ul.\u00a0","ul. gen. ","ul. św. ","ul. dr ")) {
+            check(PolishAbbreviation.streetName(prefix,"mysiej")) { prefix }
+            val text = prefix + "mysiej "
+            val doc = ReviewText(text,text.length,text.length)
+            val edit = checkNotNull(PolishAbbreviation.typedStreetEdit(doc,"mysiej"))
+            check(edit.text == prefix+"Mysiej " && edit.start == doc.start && edit.end == doc.end)
+            check(PolishAbbreviation.typedStreetEdit(doc.copy(start=0),"mysiej") == null)
+            check(PolishAbbreviation.typedStreetEdit(doc,"innej") == null)
+        }
+        for (word in listOf("gen","św","ks","prof","dr","płk","3","III","AGD","eBay"))
+            check(!PolishAbbreviation.streetName("przy ul. ",word))
+        for (prefix in listOf("W ","Obok np. ","ul. Mysiej ","adres@ul. ","ul.\n","https://ul. ","król. "))
+            check(!PolishAbbreviation.streetName(prefix,"mysiej"))
+        check(ReviewScope.parts("Mieszkam przy ul. gen. Maczka.").size == 1)
+        check(ReviewScope.parts("Mieszkam przy ul. św. Jana.").size == 1)
+        check(ReviewScope.parts("To był ul. Potem zniknął.").size == 2)
+    }
+
     @Test fun streetAbbreviationRequiresAnAddressCueForAutomaticPunctuation() {
         for (prefix in listOf("Czy np. Anna mieszka przy ", "Przy ", "Pismo z ", "od ", "do\u00a0")) {
             check(PolishAbbreviation.typedPeriod(prefix+"ul","ul"))

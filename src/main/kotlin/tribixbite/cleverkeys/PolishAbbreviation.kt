@@ -45,6 +45,36 @@ internal object PolishAbbreviation {
         return left.lastOrNull()?.isWhitespace() == true && streetContext(left)
     }
 
+    // A name can follow ul. directly or a title such as ul. gen. or ul. św.
+    // These are title abbreviations, not a list of street names.
+    private val titles = setOf("gen","św","ks","prof","dr","płk","ppłk","mjr","kpt",
+        "por","ppor","bp","abp","kard","bł","inż","marsz","adm","plut","sierż","prym")
+    private val address = Regex("""(?i)(?:^|[\s\u00a0\u202f(„«"])ul\.([ \t\u00a0\u202f]+[\p{L}]{1,6}\.?)?[ \t\u00a0\u202f]*\z""")
+
+    fun afterStreet(before: String): Boolean {
+        val match = address.find(before.takeLast(48)) ?: return false
+        val title = match.groupValues[1].trim().lowercase()
+        return title.isEmpty() || (title.removeSuffix(".") in titles &&
+            (title.endsWith('.') || title == "dr" || title == "bp"))
+    }
+
+    fun streetName(before: String?, word: String): Boolean =
+        before != null && word.length in 2..48 && word.all { it.isLetter() } &&
+            (word == word.lowercase() || word.drop(1).all { it.isLowerCase() }) &&
+            word.lowercase() !in titles && afterStreet(before)
+
+    // Only the just-completed token, at the end of the field. ReviewEditor
+    // verifies the editor snapshot again before changing a single character.
+    fun typedStreetEdit(old: ReviewText, word: String): ReviewText? {
+        if (old.start != old.end || old.end != old.text.length || !old.text.endsWith("$word ") ||
+            word.firstOrNull()?.isLowerCase() != true) return null
+        val at = old.end - word.length - 1
+        if (at <= 0 || !old.text[at-1].isWhitespace() ||
+            !streetName(old.text.substring(maxOf(0,at-48),at),word)) return null
+        val value = old.text.replaceRange(at,at+1,word.first().uppercaseChar().toString())
+        return ReviewText(value,old.start,old.end)
+    }
+
     fun key(before: String): String? {
         val tail = before.takeLast(24).trimEnd(' ', '\t', '\u00a0', '\u202f')
         if (!tail.endsWith('.') || before.endsWith('\n') || before.endsWith('\r')) return null
@@ -57,7 +87,7 @@ internal object PolishAbbreviation {
             val text = ic.getTextBeforeCursor(192 + partial.length, 0)?.toString() ?: return null
             if (!text.endsWith(partial)) return null
             val left = text.dropLast(partial.length)
-            if (key(left) == null || !ic.getSelectedText(0).isNullOrEmpty() ||
+            if ((key(left) == null && !afterStreet(left)) || !ic.getSelectedText(0).isNullOrEmpty() ||
                 ic.getTextAfterCursor(1,0)?.isEmpty() != true) return null
             left
         }.getOrNull()
@@ -72,8 +102,9 @@ internal object PolishAbbreviation {
     }
 
     fun internalPeriod(before: String, rest: String): Boolean {
+        if (afterStreet(before) && (key(before) != "ul" || streetPrefix(before) ||
+                before.trim().equals("ul.",true) || before.trimEnd().endsWith(": ul.",true))) return true
         val k = key(before) ?: return false
-        if (k == "ul" && streetPrefix(before)) return true
         return !((k in open || k in setOf("ul","im","ust","ok","min","nr","dr","mgr","p.n.e","n.e")) &&
             rest.trimStart(' ', '\t', '\u00a0', '\u202f').firstOrNull()?.isUpperCase() == true)
     }
@@ -99,7 +130,8 @@ internal object PolishAbbreviation {
     }
 
     fun offerCase(list: MutableList<String>, scores: MutableList<Int>, metas: MutableList<SuggestionMeta>,
-                  provider: LanguageIntelligenceProvider?, preferUpper: Boolean, manual: Boolean) {
+                  provider: LanguageIntelligenceProvider?, preferUpper: Boolean, manual: Boolean,
+                  showAlternative: Boolean = true, lowerIsKnown: Boolean = false) {
         if (list.isEmpty() || list.size != scores.size || list.size != metas.size) return
         val word = list.first()
         if (word.length !in 2..48 || !word.all { it.isLetter() }) return
@@ -110,7 +142,7 @@ internal object PolishAbbreviation {
         val variants = entry?.capitalization?.variants?.map { it.surface }.orEmpty()
         // Never derive a lowercase spelling from a name alone.
         val ordinary = if (variants.isNotEmpty()) lower in variants
-            else (entry?.canonicalForm ?: word) == lower
+            else (entry?.canonicalForm ?: if (lowerIsKnown) lower else word) == lower
         if (!ordinary) {
             if (title in variants || entry?.canonicalForm == title) {
                 for (i in list.lastIndex downTo 0) if (list[i] == lower) {
@@ -123,6 +155,7 @@ internal object PolishAbbreviation {
         }
         val upper = if (manual) word == title else preferUpper || word == title
         PolishSuggestionOrder.front(if (upper) title else lower,list,scores,metas)
+        if (!showAlternative) return
         PolishSuggestionOrder.move(if (upper) lower else title,1,list,scores,metas)
         metas[1] = metas[1].copy(preserveExactCase = true)
     }
