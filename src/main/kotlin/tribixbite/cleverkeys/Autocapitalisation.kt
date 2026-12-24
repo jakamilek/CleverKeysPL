@@ -127,10 +127,11 @@ class Autocapitalisation(
 
     private val delayed_callback = Runnable {
         if (shouldUpdateCapsMode && ic != null) {
-            shouldEnableShift = if (enabled && capsMode == InputType.TYPE_TEXT_FLAG_CAP_SENTENCES &&
-                polishProse?.invoke(editorInfo) == true && PolishAbbreviation.prefix(ic,editorInfo) != null)
-                false else shouldCapitalizeAtCursor(ic, editorInfo, enabled,
-                options = Config.globalConfig().edit_behavior ?: EditBehaviorOptions())
+            val prefix = if (enabled && capsMode == InputType.TYPE_TEXT_FLAG_CAP_SENTENCES &&
+                polishProse?.invoke(editorInfo) == true) PolishAbbreviation.prefix(ic,editorInfo) else null
+            shouldEnableShift = if (prefix != null) PolishAbbreviation.startsSentence(prefix,editorInfo)
+                else shouldCapitalizeAtCursor(ic, editorInfo, enabled,
+                    options = Config.globalConfig().edit_behavior ?: EditBehaviorOptions())
             vlog { "AUTOCAP callback: enabled=$enabled, shouldEnableShift=$shouldEnableShift" }
             shouldUpdateCapsMode = false
         }
@@ -174,7 +175,7 @@ class Autocapitalisation(
 
     private fun is_trigger_character(c: Char): Boolean {
         return when (c) {
-            ' ', '.', '!', '?', '\n' -> true
+            ' ', '.', '!', '?', '…', '\n' -> true
             else -> false
         }
     }

@@ -306,6 +306,23 @@ class AutocapitalisationTest {
         verify { mockCallback.update_shift_state(false, any()) }
     }
 
+    @Test fun polishReplyAndEllipsisUseTheLiveEditorWhenTypingByHand() {
+        enableAutocap()
+        autocap.polishProse = { true }
+        every { mockIc.getSelectedText(any()) } returns null
+        every { mockIc.getTextAfterCursor(any(),any()) } returns ""
+        for ((text, expected) in listOf("Teraz jest ok. " to true, "Będę za ok. " to false,
+                "No... " to true, "No… " to true, "Zapytaj np. " to false)) {
+            every { mockIc.getTextBeforeCursor(any(),any()) } returns text
+            every { mockIc.getCursorCapsMode(any()) } returns
+                (if (expected) 0 else InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+            clearMocks(mockCallback,answers = false)
+            autocap.typed(if (text.contains('…')) "…" else ".")
+            runCapturedCallback()
+            verify(exactly = 1) { mockCallback.update_shift_state(expected,any()) }
+        }
+    }
+
     @Test fun `ordinary period uses live Android rules when editor caps are stale`() {
         enableAutocap()
         every { mockIc.getTextBeforeCursor(any(), any()) } returns "To łódź. "

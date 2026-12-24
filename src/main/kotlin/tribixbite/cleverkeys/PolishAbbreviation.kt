@@ -91,21 +91,53 @@ internal object PolishAbbreviation {
         return token.find(tail)?.groupValues?.get(1)?.lowercase()?.takeIf { it in known }
     }
 
+    // The following word isn't available when Shift is latched. Prefer a new
+    // sentence for a standalone reply or a predicate ("jest ok."), otherwise
+    // keep the approximation reading ("za ok. godzinę"). No sentence list.
+    private val predicateCues = setOf("jest","są","jestem","jesteś","jesteśmy","jesteście",
+        "był","była","było","byli","były","będzie","będą","być","wszystko")
+
+    private fun reply(before: String): Boolean {
+        if (key(before) != "ok") return false
+        val left = before.trimEnd().dropLast(3).trimEnd(' ', '\t', '\u00a0', '\u202f')
+        if (left.isEmpty() || left.last() in ".!?…\n\r") return true
+        return left.takeLastWhile { it.isLetter() }.lowercase() in predicateCues
+    }
+
+    private fun ellipsis(before: String): Boolean {
+        val end = before.trimEnd(' ', '\t', '\u00a0', '\u202f')
+        val stem = when {
+            end.endsWith('…') -> end.dropLast(1)
+            end.endsWith("...") -> end.dropLast(3)
+            else -> return false
+        }.takeLastWhile { !it.isWhitespace() }
+        return !SmartAutoSpace.continuesUrl(stem) && stem.none { it in "@/\\_=" }
+    }
+
+    fun startsSentence(before: String, info: EditorInfo?, allowAdjacent: Boolean = false): Boolean {
+        if (info == null || (info.inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) == 0 ||
+            (!allowAdjacent && before.lastOrNull()?.isWhitespace() != true)) return false
+        return ellipsis(before) || reply(before)
+    }
+
     fun prefix(ic: InputConnection?, info: EditorInfo?, partial: String = ""): String? {
         if (ic == null || !field(info)) return null
         return runCatching {
             val text = ic.getTextBeforeCursor(192 + partial.length, 0)?.toString() ?: return null
             if (!text.endsWith(partial)) return null
             val left = text.dropLast(partial.length)
-            if ((key(left) == null && !afterStreet(left)) || !ic.getSelectedText(0).isNullOrEmpty() ||
+            if ((key(left) == null && !afterStreet(left) && !ellipsis(left)) || !ic.getSelectedText(0).isNullOrEmpty() ||
                 ic.getTextAfterCursor(1,0)?.isEmpty() != true) return null
             left
         }.getOrNull()
     }
 
-    fun canFinish(before: String) = key(before) in open
+    fun canFinish(before: String): Boolean {
+        val abbreviation = key(before)
+        return abbreviation in open || abbreviation == "ok" || ellipsis(before)
+    }
     fun newSentence(before: String, model: ReviewV5?): Boolean {
-        if (model == null || !canFinish(before)) return false
+        if (model == null || key(before) !in open) return false
         val body = before.trimEnd().dropLast(1).takeLastWhile { it !in ".?!…\r\n" }
         val context = words.findAll(body.lowercase()).map { it.value }.toList().takeLast(10)
         return model.terminal(context) != null

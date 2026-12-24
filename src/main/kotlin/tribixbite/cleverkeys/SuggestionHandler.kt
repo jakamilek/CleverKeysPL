@@ -1310,6 +1310,13 @@ class SuggestionHandler(
             return
         }
 
+        fun initialForSwipe(prefix: String?): Boolean = if (prefix != null) {
+            config.autocapitalisation && PolishAbbreviation.startsSentence(
+                prefix, editorInfo, allowAdjacent = config.auto_space_before_suggestion)
+        } else Autocapitalisation.shouldCapitalizeAtCursor(ic, editorInfo, config.autocapitalisation,
+            allowAdjacentNumericPeriod = config.auto_space_before_suggestion,
+            options = config.edit_behavior ?: EditBehaviorOptions())
+
         val shortHint = shortPolishHint?.takeIf { word ->
             !passwordField && !shiftLocked && !config.herbert_live_enabled &&
                 config.swipe_engine_mode == "polish_hybrid" && activeLanguageCode() == "pl" &&
@@ -1324,10 +1331,7 @@ class SuggestionHandler(
             // A shifted one-key stroke can miss both endpoint buckets. Offer an
             // append-only chip, never a correction of the preceding swipe.
             if (shortHint != null && contextTracker.getCurrentWordLength() == 0) {
-                val upper = shiftActive || Autocapitalisation.shouldCapitalizeAtCursor(
-                    ic, editorInfo, config.autocapitalisation,
-                    allowAdjacentNumericPeriod = config.auto_space_before_suggestion,
-                    options = config.edit_behavior ?: EditBehaviorOptions())
+                val upper = shiftActive || initialForSwipe(PolishAbbreviation.prefix(ic,editorInfo))
                 val form = if (upper) shortHint.replaceFirstChar { it.uppercaseChar() } else shortHint
                 suggestionBar?.resetScrollPosition()
                 val other = predictionCoordinator.getWordPredictor()?.let {
@@ -1362,10 +1366,7 @@ class SuggestionHandler(
             ?.applyUserWordCaseToList(predictions) ?: predictions
         val abbreviationPrefix = if (!passwordField && !shiftLocked && polishProse(editorInfo))
             PolishAbbreviation.prefix(ic,editorInfo) else null
-        val autocapAtCursor = !shiftActive && !shiftLocked && abbreviationPrefix == null &&
-            Autocapitalisation.shouldCapitalizeAtCursor(ic, editorInfo, config.autocapitalisation,
-                allowAdjacentNumericPeriod = config.auto_space_before_suggestion,
-                options = config.edit_behavior ?: EditBehaviorOptions())
+        val autocapAtCursor = !shiftActive && !shiftLocked && initialForSwipe(abbreviationPrefix)
         val transformedPredictions = casedPredictions.map {
             applyShiftTransformation(it, shiftActive || autocapAtCursor, shiftLocked)
         }
@@ -1550,7 +1551,7 @@ class SuggestionHandler(
             if (streetTitle || pairedCase || nameOnly) PolishAbbreviation.offerCase(
                 barWords,barScores,barMetas,provider,preferTitle,shiftActive,
                 showAlternative = pairedCase,
-                lowerIsKnown = streetTitle && leader.lowercase() in casedPredictions)
+                lowerIsKnown = (streetTitle || pairedCase) && leader.lowercase() in casedPredictions)
 
             val polishStrip = topLanguage == "pl" && !passwordField && polishProse(editorInfo) &&
                 barLanguages?.all { it == "pl" } != false
@@ -1960,8 +1961,9 @@ class SuggestionHandler(
         val street = prefix != null && !config.herbert_live_enabled && PolishAbbreviation.afterStreet(prefix)
         val initial = when {
             live == null -> false
-            prefix != null -> !config.herbert_live_enabled && config.polish_tiny_v3 &&
-                PolishAbbreviation.newSentence(prefix,TinyPolishRuntime.boundaries)
+            prefix != null -> PolishAbbreviation.startsSentence(prefix, info, config.auto_space_before_suggestion) ||
+                (!config.herbert_live_enabled && config.polish_tiny_v3 &&
+                    PolishAbbreviation.newSentence(prefix,TinyPolishRuntime.boundaries))
             appended -> false
             else -> Autocapitalisation.shouldCapitalizeAtCursor(live.first,info,config.autocapitalisation,
                 allowAdjacentNumericPeriod = config.auto_space_before_suggestion,
@@ -3819,8 +3821,11 @@ class SuggestionHandler(
                     // learned-context window resets so recordSequence never learns
                     // bigrams spanning a sentence boundary (noise for both context
                     // boosting and next-word generation).
-                    if ((text[0] == '.' && !(polishProse(editorInfo) &&
-                            PolishAbbreviation.prefix(ic,editorInfo) != null)) || text[0] == '?' || text[0] == '!') {
+                    val internalDot = text[0] == '.' && polishProse(editorInfo) &&
+                        PolishAbbreviation.prefix(ic,editorInfo)?.let {
+                            !PolishAbbreviation.startsSentence(it,editorInfo,allowAdjacent = true)
+                        } == true
+                    if ((text[0] == '.' && !internalDot) || text[0] in "?!…") {
                         predictionCoordinator.getWordPredictor()?.onSentenceBoundary()
                         // No word can answer a swipe undo across a sentence end; a kept re-swipe settles.
                         swipeOffer = swipeOffer ?: noteSwipeCorrectionBoundary(editorInfo)
@@ -4238,7 +4243,7 @@ class SuggestionHandler(
                                 } else if ((streetTitle || paired) && w.firstOrNull()?.startsWith(partial,true) == true) {
                                     PolishAbbreviation.offerCase(w,s,m,provider,streetTitle || initial,
                                         shouldCapitalize, showAlternative = showVariants,
-                                        lowerIsKnown = streetTitle && w.first().lowercase() in prediction.words)
+                                        lowerIsKnown = (streetTitle || paired) && w.first().lowercase() in prediction.words)
                                 }
                                 val mode = PolishStripCase.mode(capsLockProvider?.invoke() == true,
                                     shouldCapitalize || initial,streetTitle)

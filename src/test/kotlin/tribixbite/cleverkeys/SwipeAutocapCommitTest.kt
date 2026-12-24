@@ -1261,6 +1261,62 @@ class SwipeAutocapCommitTest {
         check(!PolishAbbreviation.newSentence("Zapytaj np. ",model))
     }
 
+    @Test fun okIsAmbiguousWithoutChangingTheAutomaticDotList() {
+        val info = capSentencesField()
+        check(!PolishAbbreviation.automatic("ok"))
+        for (text in listOf("Teraz jest ok. ","OK. ","Już było Ok. ","Wszystko ok. ","No... ","No… ")) {
+            check(PolishAbbreviation.startsSentence(text,info)) { text }
+            check(!PolishAbbreviation.startsSentence(text,noCapsField()))
+        }
+        for (text in listOf("Za ok. ","Potrzebuję ok. ","Zapytaj np. ","ul. ","3.4 ","No.. ",
+            "https://example.pl/... ","www.example.pl... ","nazwa@example.pl… ")) {
+            check(!PolishAbbreviation.startsSentence(text,info)) { text }
+        }
+        check(!PolishAbbreviation.startsSentence("No...",info))
+        check(PolishAbbreviation.startsSentence("No...",info,allowAdjacent = true))
+    }
+
+    private fun pauseSwipe(before: String, word: String, expected: String, alternative: String?,
+                           editorCaps: Int = 0, auto: Boolean = true) {
+        val (h,info) = liveFixture(contextText = before)
+        config.herbert_live_enabled = false
+        config.polish_tiny_v3 = false
+        config.autocapitalisation = auto
+        config.word_prediction_enabled = true
+        config.edit_behavior = EditBehaviorOptions(showCaseVariants = alternative != null)
+        info.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.getCursorCapsMode(any()) } returns editorCaps
+        every { ic.commitText(any(),any()) } returns true
+        h.handleSwipePredictionResults(listOf(word,"dalej","jutro"),listOf(220,170,110),
+            ic,info,resources,false,false,inputCoordinator)
+        val space = if (before.last().isWhitespace()) "" else " "
+        verify(exactly = 1) { ic.commitText("$space$expected ",1) }
+        check(barWords.first() == expected) { barWords.toString() }
+        if (alternative != null) {
+            check(barWords[1] == alternative && barMetas[1].preserveExactCase) { barWords.toString() }
+        } else check(barWords.count { it.equals(expected,true) } == 1)
+        check(barScores.size == barWords.size && barMetas.size == barWords.size)
+        val next = mutableListOf(word)
+        h.finishNextWords(next,emptyList(),info,appended = false)
+        check(next.single() == expected) { next.toString() }
+    }
+
+    @Test fun replyOkStartsANewSentenceAndKeepsLowercaseWithinReach() =
+        pauseSwipe("Teraz jest ok. ","co","Co","co")
+
+    @Test fun approximationOverridesStaleCapsAndOffersTitleCase() =
+        pauseSwipe("Będę za ok. ","godzinę","godzinę","Godzinę",InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+
+    @Test fun threePeriodsCanStartANewSentenceBeforeTheSwipeAddsASpace() =
+        pauseSwipe("Nie wiem...","ciekawe","Ciekawe","ciekawe")
+
+    @Test fun ellipsisWorksWithoutCasePairsOrTiny() =
+        pauseSwipe("Nie wiem… ","ciekawe","Ciekawe",null)
+
+    @Test fun ellipsisRespectsDisabledAutoCaps() =
+        pauseSwipe("Nie wiem... ","ciekawe","ciekawe",null,auto = false)
+
     @Test fun abbreviationCanOverrideStaleCapsAndKeepCaseCorrectionNextToSwipe() {
         val (h,info) = liveFixture(contextText = "Papier, długopisy itp. ")
         config.herbert_live_enabled = false
