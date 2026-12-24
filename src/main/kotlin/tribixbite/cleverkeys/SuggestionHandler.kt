@@ -1348,7 +1348,9 @@ class SuggestionHandler(
         // wins; this is NOT proper-noun casing. Pinned by SwipeAutocapCommitTest.
         val casedPredictions = predictionCoordinator.getWordPredictor()
             ?.applyUserWordCaseToList(predictions) ?: predictions
-        val autocapAtCursor = !shiftActive && !shiftLocked &&
+        val abbreviationPrefix = if (!passwordField && !shiftLocked && polishProse(editorInfo))
+            PolishAbbreviation.prefix(ic,editorInfo) else null
+        val autocapAtCursor = !shiftActive && !shiftLocked && abbreviationPrefix == null &&
             Autocapitalisation.shouldCapitalizeAtCursor(ic, editorInfo, config.autocapitalisation,
                 allowAdjacentNumericPeriod = config.auto_space_before_suggestion,
                 options = config.edit_behavior ?: EditBehaviorOptions())
@@ -1520,6 +1522,18 @@ class SuggestionHandler(
                     }
                 }
             }
+
+            val pairedCase = abbreviationPrefix != null && PolishAbbreviation.canFinish(abbreviationPrefix) &&
+                topLanguage == "pl" && barLanguages == null && !config.herbert_live_enabled &&
+                (config.edit_behavior ?: EditBehaviorOptions()).showCaseVariants
+            val preferTitle = pairedCase && config.autocapitalisation && config.polish_tiny_v3 &&
+                PolishAbbreviation.newSentence(abbreviationPrefix.orEmpty(),TinyPolishRuntime.boundaries)
+            val nameOnly = if (abbreviationPrefix != null && topLanguage == "pl" && barLanguages == null &&
+                !shiftLocked && !config.herbert_live_enabled && leader.isNotEmpty())
+                provider?.lookup(leader)?.capitalization?.variants?.singleOrNull()?.surface?.let {
+                    it.firstOrNull()?.isUpperCase() == true && it.equals(leader,true)
+                } == true else false
+            if (pairedCase || nameOnly) PolishAbbreviation.offerCase(barWords,barScores,barMetas,provider,preferTitle,shiftActive)
 
             suggestionBar?.let { bar ->
                 bar.setShowDebugScores(config.swipe_show_debug_scores)
@@ -1717,6 +1731,16 @@ class SuggestionHandler(
                         }
                     }
 
+                    if (pairedCase && barWords.firstOrNull() == topPrediction) {
+                        // Move the existing alternate back beside the committed word.
+                        val other = if (topPrediction.first().isUpperCase()) topPrediction.lowercase()
+                            else topPrediction.replaceFirstChar { it.uppercaseChar() }
+                        if (other != topPrediction && other in barWords && barWords.size == barMetas.size &&
+                            barWords.size == barScores.size) {
+                            PolishSuggestionOrder.move(other,1,barWords,barScores,barMetas)
+                            barMetas[1] = barMetas[1].copy(preserveExactCase = true)
+                        }
+                    }
                     // Re-display the augmented+transformed correction list (D1: possessives persist in
                     // the final swipe bar).
                     bar.setSuggestionsWithScores(barWords, barScores, barMetas)
@@ -2155,6 +2179,8 @@ class SuggestionHandler(
 
                     val before = inputConnection.getTextBeforeCursor(rejectedWord.length + 2, 0)?.toString()
                     val deleteCount = SmartAutoSpace.committedWordDeleteCount(before, rejectedWord)
+                        ?: (if (before == "$rejectedWord. ") keyeventhandler.dotLength(inputConnection,rejectedWord)
+                            ?.takeIf { it == rejectedWord.length + 2 } else null)
                         ?: if (inTermuxApp && before == null) {
                             rejectedWord.length + if (hasEditor && config.auto_space_after_suggestion) 1 else 0
                         } else {
@@ -2327,6 +2353,15 @@ class SuggestionHandler(
                     hasSpaceAfter = hasSpaceAfter
                 )
                 val insertMode: String
+                val addDot = trailingSpaceMode == SmartAutoSpace.TrailingSpaceMode.TRAILING_SPACE &&
+                    !isRawPrediction && config.smart_punctuation && PolishAbbreviation.automatic(capitalizedWord) &&
+                    polishProse(editorInfo) && runCatching {
+                        val left = inputConnection.getTextBeforeCursor(64,0)?.toString() ?: return@runCatching false
+                        (left.isEmpty() || left.last().isWhitespace() || needsSpaceBefore) &&
+                            !SmartAutoSpace.continuesUrl(left) && inputConnection.getSelectedText(0).isNullOrEmpty() &&
+                            inputConnection.getTextAfterCursor(1,0)?.isEmpty() == true
+                    }.getOrDefault(false)
+                val writtenWord = if (addDot) "$capitalizedWord." else capitalizedWord
                 val textToInsert = when (trailingSpaceMode) {
                     SmartAutoSpace.TrailingSpaceMode.NO_SPACE_USER_DISABLED -> {
                         // Preference or field policy disables trailing space for both swipe and tap
@@ -2341,7 +2376,7 @@ class SuggestionHandler(
                     SmartAutoSpace.TrailingSpaceMode.TRAILING_SPACE -> {
                         // Normal apps (incl. Termux when user opts in) or swipe: Insert word with trailing space
                         insertMode = "NORMAL/SWIPE MODE (needsSpaceBefore=$needsSpaceBefore, isSwipe=$isSwipeAutoInsert, capitalize=$shouldCapitalize)"
-                        if (needsSpaceBefore) " $capitalizedWord " else "$capitalizedWord "
+                        if (needsSpaceBefore) " $writtenWord " else "$writtenWord "
                     }
                 }
                 vlog { "$insertMode: textToInsert len=${textToInsert.length}" }
@@ -2365,6 +2400,7 @@ class SuggestionHandler(
                     !inPasswordField && !inTermuxApp && !isRawPrediction && automaticSpacing &&
                     !hasSpaceAfter && capitalizedWord == word) tinyFor(editorInfo) else null
                 val comma = when {
+                    addDot -> null
                     manualModel != null -> PolishComma.insert(inputConnection, capitalizedWord,
                         textToInsert, config.polish_context_level, preCommitCursorPos, manualModel)
                     allowPolishComma && !isManualSelection && automaticSpacing &&
@@ -2383,10 +2419,12 @@ class SuggestionHandler(
                     }
                 }
                 keyeventhandler.noteEditorTextMutation(inputConnection)
+                if (accepted && addDot) keyeventhandler.rememberDot(inputConnection,capitalizedWord,
+                    if (preCommitCursorPos < 0) -1 else preCommitCursorPos + textToInsert.length)
                 comma?.undo?.let { keyeventhandler.rememberPolishComma(it) }
 
                 if (isSwipeAutoInsert && accepted && automaticSpacing && config.auto_space_after_suggestion) {
-                    keyeventhandler.expectNextWordBoundary(inputConnection, capitalizedWord)
+                    keyeventhandler.expectNextWordBoundary(inputConnection, writtenWord)
                 }
                 if (addedTrailingSpace) {
                     contextTracker.markAutoSpacePending(
@@ -2961,6 +2999,15 @@ class SuggestionHandler(
     }
 
     /** The active dictionary language — the scope of the personal dictionary and the correction store. */
+    override fun polishProse(info: EditorInfo?): Boolean =
+        info != null && PolishAbbreviation.field(info) && completionFieldAllowed(info) &&
+            activeLanguageCode() == "pl"
+
+    override fun polishTypedToken(): String? = pendingTypedWord?.takeIf {
+        it == contextTracker.getCurrentWord() && contextTracker.getCurrentWordSuffix().isEmpty() &&
+            pendingJoinerStem == null
+    }
+
     private fun activeLanguageCode(): String =
         predictionCoordinator.getDictionaryManager()?.getCurrentLanguage() ?: "en"
 
@@ -3675,7 +3722,8 @@ class SuggestionHandler(
                     // learned-context window resets so recordSequence never learns
                     // bigrams spanning a sentence boundary (noise for both context
                     // boosting and next-word generation).
-                    if (text[0] == '.' || text[0] == '?' || text[0] == '!') {
+                    if ((text[0] == '.' && !(polishProse(editorInfo) &&
+                            PolishAbbreviation.prefix(ic,editorInfo) != null)) || text[0] == '?' || text[0] == '!') {
                         predictionCoordinator.getWordPredictor()?.onSentenceBoundary()
                         // No word can answer a swipe undo across a sentence end; a kept re-swipe settles.
                         swipeOffer = swipeOffer ?: noteSwipeCorrectionBoundary(editorInfo)
@@ -4063,6 +4111,28 @@ class SuggestionHandler(
                             if (live != null && maybeShowStructuredCompletions(live.first, live.second,
                                 finalWords, finalScores, finalMetas)) return@post
                             // v1.2.0: Use merged scores that include contraction scores
+                            if (live != null && typingLanguage == "pl" && suffixAtSubmit.isEmpty() &&
+                                polishProse(live.second) && finalWords.size == finalScores.size && finalWords.size == finalMetas.size) {
+                                val prefix = PolishAbbreviation.prefix(live.first,live.second,partial)
+                                val compound = PolishAbbreviation.compound(partial)
+                                if (compound != null || (prefix != null && PolishAbbreviation.canFinish(prefix) &&
+                                    (config.edit_behavior ?: EditBehaviorOptions()).showCaseVariants)) {
+                                    val w = finalWords.toMutableList()
+                                    val s = finalScores.toMutableList()
+                                    val m = finalMetas.toMutableList()
+                                    if (compound != null) {
+                                        PolishSuggestionOrder.move(compound,minOf(1,w.size),w,s,m)
+                                    } else if (w.firstOrNull()?.startsWith(partial,true) == true) {
+                                        PolishAbbreviation.offerCase(w,s,m,
+                                            predictionCoordinator.getDictionaryManager()?.getLanguageIntelligenceProvider("pl"),
+                                            config.autocapitalisation && config.polish_tiny_v3 && !config.herbert_live_enabled &&
+                                                PolishAbbreviation.newSentence(prefix.orEmpty(),TinyPolishRuntime.boundaries),
+                                            shouldCapitalize)
+                                    }
+                                    bar.setSuggestionsWithScores(w,s,m)
+                                    return@post
+                                }
+                            }
                             bar.setSuggestionsWithScores(finalWords, finalScores, finalMetas)
                         }
                     }

@@ -1,0 +1,99 @@
+package tribixbite.cleverkeys
+
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import tribixbite.cleverkeys.langpack.LanguageIntelligenceProvider
+
+/** The lexical spelling, punctuation and sentence boundary are separate decisions. */
+internal object PolishAbbreviation {
+    private val open = setOf("itp", "itd")
+    private val automatic = open + setOf("np","dot","tj","tzn","tzw","godz")
+    private val multi = setOf("m.in","p.n.e","n.e","p.o")
+    private val known = automatic + multi + setOf("prof","ul","im","dr","mgr","inż","ok","art","ust","nr",
+        "św","ds","poz","zob","tel","al","str","min")
+    private val token = Regex("""(?:^|[\s(„«"])([\p{L}.]{1,10})\.$""")
+    private val words = Regex("""\p{L}+""")
+
+    fun field(info: EditorInfo?): Boolean = info != null &&
+        EditorSpacingPolicy.allowsAutomaticSpacing(info) && !EditorSpacingPolicy.keepPeriodAttached(info) &&
+        (info.inputType and InputType.TYPE_MASK_VARIATION) in setOf(InputType.TYPE_TEXT_VARIATION_NORMAL,
+            InputType.TYPE_TEXT_VARIATION_LONG_MESSAGE, InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE,
+            InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT)
+
+    fun automatic(word: String) = word in automatic ||
+        (word != "Dot" && word.replaceFirstChar { it.lowercaseChar() } in automatic)
+
+    fun key(before: String): String? {
+        val tail = before.takeLast(24).trimEnd(' ', '\t', '\u00a0', '\u202f')
+        if (!tail.endsWith('.') || before.endsWith('\n') || before.endsWith('\r')) return null
+        return token.find(tail)?.groupValues?.get(1)?.lowercase()?.takeIf { it in known }
+    }
+
+    fun prefix(ic: InputConnection?, info: EditorInfo?, partial: String = ""): String? {
+        if (ic == null || !field(info)) return null
+        return runCatching {
+            val text = ic.getTextBeforeCursor(192 + partial.length, 0)?.toString() ?: return null
+            if (!text.endsWith(partial)) return null
+            val left = text.dropLast(partial.length)
+            if (key(left) == null || !ic.getSelectedText(0).isNullOrEmpty() ||
+                ic.getTextAfterCursor(1,0)?.isEmpty() != true) return null
+            left
+        }.getOrNull()
+    }
+
+    fun canFinish(before: String) = key(before) in open
+    fun newSentence(before: String, model: ReviewV5?): Boolean {
+        if (model == null || !canFinish(before)) return false
+        val body = before.trimEnd().dropLast(1).takeLastWhile { it !in ".?!…\r\n" }
+        val context = words.findAll(body.lowercase()).map { it.value }.toList().takeLast(10)
+        return model.terminal(context) != null
+    }
+
+    fun internalPeriod(before: String, rest: String): Boolean {
+        val k = key(before) ?: return false
+        return !((k in open || k in setOf("ul","im","ust","ok","min","nr","dr","mgr","p.n.e","n.e")) &&
+            rest.trimStart(' ', '\t').firstOrNull()?.isUpperCase() == true)
+    }
+
+    // Only mask whole tokens for the address check, preserving real links elsewhere.
+    private val dotted = Regex("""(?i)(?<!\S)(?:m\.in|p\.n\.e|n\.e|p\.o|itp|itd|np|dot|tj|tzn|tzw|godz)\.(?=[,;:]?(?:\s|$))""")
+    fun mask(s: String) = dotted.replace(s) { " ".repeat(it.value.length) }
+
+    fun compound(partial: String): String? = when (partial) {
+        "min" -> "m.in."
+        "pne" -> "p.n.e."
+        "dot" -> "dot."
+        "ul","im","ust","art","ok","inż" -> "$partial."
+        else -> null
+    }
+
+    fun offerCase(list: MutableList<String>, scores: MutableList<Int>, metas: MutableList<SuggestionMeta>,
+                  provider: LanguageIntelligenceProvider?, preferUpper: Boolean, manual: Boolean) {
+        if (list.isEmpty() || list.size != scores.size || list.size != metas.size) return
+        val word = list.first()
+        if (word.length !in 2..48 || !word.all { it.isLetter() }) return
+        val lower = word.lowercase()
+        val title = lower.replaceFirstChar { it.uppercaseChar() }
+        if (word != lower && word != title) return
+        val entry = provider?.lookup(word)
+        val variants = entry?.capitalization?.variants?.map { it.surface }.orEmpty()
+        // Never derive a lowercase spelling from a name alone.
+        val ordinary = if (variants.isNotEmpty()) lower in variants
+            else (entry?.canonicalForm ?: word) == lower
+        if (!ordinary) {
+            if (title in variants || entry?.canonicalForm == title) {
+                for (i in list.lastIndex downTo 0) if (list[i] == lower) {
+                    if (title !in list) list[i] = title
+                    else { list.removeAt(i); scores.removeAt(i); metas.removeAt(i) }
+                }
+                PolishSuggestionOrder.front(title,list,scores,metas)
+            }
+            return
+        }
+        val upper = if (manual) word == title else preferUpper || word == title
+        PolishSuggestionOrder.front(if (upper) title else lower,list,scores,metas)
+        PolishSuggestionOrder.move(if (upper) lower else title,1,list,scores,metas)
+        metas[1] = metas[1].copy(preserveExactCase = true)
+    }
+}

@@ -38,13 +38,13 @@ internal data class ReviewScope(val offset: Int, val text: String, val beginsSen
     companion object {
         const val MAX = 16384
         private val stop = Regex("""(?:[.!?…]+[”’»"')\]]*(?=\s|$)|[\r\n]+)""")
-        private val abbreviation = Regex("""(?i)(?:^|\s)(?:np|tj|m\.in|prof|ul|im|dr|mgr|inż|godz|ok|art|ust|nr|św|tzn)\.$""")
         fun parts(value: String, completedOnly: Boolean = false): List<IntRange> {
             val result = ArrayList<IntRange>()
             var at = 0
             for (m in stop.findAll(value)) {
                 val end = m.range.last + 1
-                if (m.value == "." && abbreviation.containsMatchIn(value.substring(maxOf(at, end - 14), end))) continue
+                if (m.value == "." && PolishAbbreviation.internalPeriod(
+                    value.substring(maxOf(at, end - 24), end), value.substring(end,minOf(value.length,end+16)))) continue
                 result.add(at until end)
                 at = end
             }
@@ -136,7 +136,7 @@ internal class PolishReview private constructor(private val data: ByteArray, pri
         for (range in ReviewScope.parts(scope.text)) {
             if (Thread.currentThread().isInterrupted) return emptyList()
             val s = scope.text.substring(range)
-            if (address.containsMatchIn(s)) continue
+            if (address.containsMatchIn(s) && address.containsMatchIn(PolishAbbreviation.mask(s))) continue
             val ms = letters.findAll(s).toList()
             val ws = ms.map { it.value.lowercase() }
             val base = scope.offset + range.first

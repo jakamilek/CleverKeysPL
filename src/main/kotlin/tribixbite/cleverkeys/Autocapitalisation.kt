@@ -12,6 +12,7 @@ class Autocapitalisation(
     private val handler: Handler,
     private val callback: Callback
 ) {
+    internal var polishProse: ((EditorInfo?) -> Boolean)? = null
     private var enabled = false
     private var shouldEnableShift = false
     private var shouldDisableShift = false
@@ -126,7 +127,9 @@ class Autocapitalisation(
 
     private val delayed_callback = Runnable {
         if (shouldUpdateCapsMode && ic != null) {
-            shouldEnableShift = shouldCapitalizeAtCursor(ic, editorInfo, enabled,
+            shouldEnableShift = if (enabled && capsMode == InputType.TYPE_TEXT_FLAG_CAP_SENTENCES &&
+                polishProse?.invoke(editorInfo) == true && PolishAbbreviation.prefix(ic,editorInfo) != null)
+                false else shouldCapitalizeAtCursor(ic, editorInfo, enabled,
                 options = Config.globalConfig().edit_behavior ?: EditBehaviorOptions())
             vlog { "AUTOCAP callback: enabled=$enabled, shouldEnableShift=$shouldEnableShift" }
             shouldUpdateCapsMode = false

@@ -24,7 +24,7 @@ class KeyEventHandler(
     private val autocap: Autocapitalisation = Autocapitalisation(
         recv.getHandler(),
         AutocapitalisationCallback()
-    )
+    ).also { caps -> caps.polishProse = { info -> learningHooks?.polishProse(info) == true } }
 
     /** State of the system modifiers. It is updated whether a modifier is down
      * or up and a corresponding key event is sent. */
@@ -106,6 +106,7 @@ class KeyEventHandler(
 
     /** Editing just started. */
     fun started(info: EditorInfo) {
+        dot = null
         pendingPolishComma = null
         hostLabel = null
         dictionaryBoundary = null
@@ -124,6 +125,10 @@ class KeyEventHandler(
         oldSelStart: Int, newSelStart: Int,
         oldSelEnd: Int = oldSelStart, newSelEnd: Int = newSelStart
     ) {
+        dot?.let {
+            if (newSelStart != newSelEnd || newSelStart < oldSelStart ||
+                (it.cursor >= 0 && newSelStart != it.cursor)) dot = null
+        }
         pendingPolishComma?.let {
             if (newSelStart != newSelEnd || (it.position >= 0 && newSelStart != it.position) ||
                 (it.position < 0 && newSelStart < oldSelStart)) pendingPolishComma = null
@@ -143,6 +148,7 @@ class KeyEventHandler(
     }
 
     fun invalidateWordCaseEdit() {
+        dot = null
         pendingPolishComma = null
         hostLabel = null
         dictionaryBoundary = null
@@ -352,6 +358,35 @@ class KeyEventHandler(
     fun noteEditorTextMutation(conn: InputConnection?) = noteMutation(conn, mayDelete = false)
 
     private var pendingPolishComma: PolishComma.Undo? = null
+    private data class Dot(val ic: InputConnection, val suffix: String, val cursor: Int)
+    private var dot: Dot? = null
+
+    internal fun rememberDot(ic: InputConnection, word: String, position: Int) {
+        dot = Dot(ic, "$word. ", position)
+    }
+
+    private fun validDot(ic: InputConnection, mark: Dot): Boolean = runCatching {
+        mark.ic === ic && ic.getSelectedText(0).isNullOrEmpty() &&
+            ic.getTextAfterCursor(1,0)?.isEmpty() == true &&
+            ic.getTextBeforeCursor(mark.suffix.length,0)?.toString() == mark.suffix &&
+            (mark.cursor < 0 || PredictionContextTracker.currentCursorPosition(ic) == mark.cursor)
+    }.getOrDefault(false)
+
+    internal fun dotLength(ic: InputConnection, word: String): Int? =
+        dot?.takeIf { it.suffix == "$word. " && validDot(ic,it) }?.suffix?.length
+
+    private fun undoDot(): Boolean {
+        val mark = dot ?: return false
+        dot = null
+        val ic = recv.getCurrentInputConnection() ?: return false
+        if (!validDot(ic, mark) || !ic.deleteSurroundingText(2,0)) return false
+        noteEditorTextMutation(ic)
+        recv.clearSwipeUndoState()
+        recv.clearAutocorrectUndoState()
+        recv.setLastSpaceAutoInserted(false)
+        autocap.event_sent(KeyEvent.KEYCODE_DEL,0)
+        return true
+    }
 
     internal fun rememberPolishComma(mark: PolishComma.Undo) {
         pendingPolishComma = mark
@@ -371,6 +406,7 @@ class KeyEventHandler(
     }
 
     private fun noteMutation(conn: InputConnection?, mayDelete: Boolean) {
+        dot = null
         pendingPolishComma = null
         hostLabel = null
         dictionaryBoundary = null
@@ -540,7 +576,7 @@ class KeyEventHandler(
                         learningHooks?.onEditorWordBoundary(recv.getCurrentInputConnection())
                     }
                     val undo = key.getKeyevent() == KeyEvent.KEYCODE_DEL && !isKeyRepeat &&
-                        (if (undoPolishComma()) true
+                        (if (undoDot() || undoPolishComma()) true
                         else if (learningHooks?.canUndoTypedAutocorrect(
                             recv.getCurrentInputConnection(), recv.getCurrentEditorInfo()
                         ) == true) handleBackspaceUndoAutocorrect(requireExplicitMode = false)
@@ -811,6 +847,18 @@ class KeyEventHandler(
         val editor = recv.getCurrentEditorInfo()
         val automaticSpacing = editor != null
         val attachPeriod = EditorSpacingPolicy.keepPeriodAttached(editor)
+        if (text == "." && dot?.let { validDot(conn,it) } == true) {
+            dot = null
+            return
+        }
+        val typedDot = if (text == " " && !isKeyRepeat && config.smart_punctuation &&
+            learningHooks?.polishProse(editor) == true) learningHooks?.polishTypedToken()?.takeIf { word ->
+            PolishAbbreviation.automatic(word) && runCatching {
+                val left = conn.getTextBeforeCursor(word.length+1,0)?.toString().orEmpty()
+                left.endsWith(word) && (left.length == word.length || left.dropLast(word.length).last().isWhitespace()) &&
+                    conn.getSelectedText(0).isNullOrEmpty() && conn.getTextAfterCursor(1,0)?.isEmpty() == true
+            }.getOrDefault(false)
+        } else null
         if (automaticSpacing && config.double_space_to_period && !isKeyRepeat &&
             text.length == 1 && text[0] == ' ' && lastTypedChar == ' ' &&
             (currentTime - lastTypedTimestamp) < doubleSpaceThresholdMs) {
@@ -877,6 +925,10 @@ class KeyEventHandler(
             recv.setLastSpaceAutoInserted(false)
             lastTypedChar = '\u0000' // Reset on multi-char input
         }
+        if (typedDot != null) {
+            textToCommit = ". "
+            reMarkAutoSpaceAfterCommit = true
+        }
         lastTypedTimestamp = currentTime
 
         // SAS-1: capture the pre-commit cursor position for the chaining stamp
@@ -921,6 +973,7 @@ class KeyEventHandler(
                 else -> null
             }
         }
+        if (accepted && typedDot != null) rememberDot(conn,typedDot,if (preCommitPos >= 0) preCommitPos+2 else -1)
         if (accepted) commaBoundary?.let { expectNextWordBoundary(conn, it) }
         if (reMarkAutoSpaceAfterCommit) {
             // SAS-1: fixes the v1.2.7 clobber where the chain flag was set BEFORE the
@@ -1533,6 +1586,8 @@ class KeyEventHandler(
      * notifications to the prediction layer. The service wires the SuggestionHandler in directly.
      */
     interface LearningHooks {
+        fun polishProse(info: EditorInfo?): Boolean = false
+        fun polishTypedToken(): String? = null
         /** Enter or the IME action is about to be sent; [ic] still ends with the typed word. */
         fun onEditorWordBoundary(ic: InputConnection?)
 

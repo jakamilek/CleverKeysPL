@@ -798,6 +798,79 @@ class SwipeAutocapCommitTest {
         }
     }
 
+    @Test fun abbreviationBoundariesAndAddressesStayDistinct() {
+        for (word in listOf("np","dot","itp","itd","tj","tzn","tzw","godz")) {
+            check(PolishAbbreviation.automatic(word))
+            check(PolishAbbreviation.key("Kup $word. ") == word)
+        }
+        for (word in listOf("ul","im","ust","Dot","kg","dr","min","nr","NP","np."))
+            check(!PolishAbbreviation.automatic(word))
+        for (s in listOf("np.\n","adres@np. ","www.np. ","3. ","itp... ")) check(PolishAbbreviation.key(s) == null)
+        check(PolishAbbreviation.compound("min") == "m.in.")
+        check(PolishAbbreviation.compound("pne") == "p.n.e.")
+        check(ReviewScope.parts("Kup np. jabłka.").size == 1)
+        check(ReviewScope.parts("Pismo dot. zamówienia.").size == 1)
+        check(ReviewScope.parts("Papier itp. kupisz tutaj.").size == 1)
+        check(ReviewScope.parts("Kupiłem papier itp. Wróciłem.").size == 2)
+        check(ReviewScope.parts("Zapytaj np. Annę.").size == 1)
+        check(PolishAbbreviation.mask("m.in. example.pl").trim() == "example.pl")
+        check(PolishAbbreviation.mask("np.pl") == "np.pl")
+        check(!PolishAbbreviation.field(noCapsField().apply { imeOptions = EditorInfo.IME_ACTION_SEARCH }))
+        check(!PolishAbbreviation.field(noCapsField().apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }))
+    }
+
+    @Test fun abbreviationCaseComparesSentenceStartButProtectsNames() {
+        val provider = LanguageIntelligenceProvider(IntelligencePackageInfo("pl",5,null),setOf("capitalization"),
+            mapOf("annę" to LanguageIntelligence("annę",null,
+                CapitalizationInfo("Annę",listOf(SurfaceVariant("Annę","title"))),null)))
+        fun choices(word: String, upper: Boolean): List<String> {
+            val words = mutableListOf(word,"dom")
+            val scores = mutableListOf(110,90)
+            val metas = MutableList(2) { SuggestionMeta(SuggestionOrigin.DICTIONARY_PREFIX) }
+            PolishAbbreviation.offerCase(words,scores,metas,provider,upper,false)
+            check(words.size == scores.size && words.size == metas.size)
+            return words
+        }
+        check(choices("Annę",false) == listOf("Annę","dom"))
+        check(choices("annę",true) == listOf("Annę","dom"))
+        check(choices("wróciłem",true).take(2) == listOf("Wróciłem","wróciłem"))
+        check(choices("kupisz",false).take(2) == listOf("kupisz","Kupisz"))
+        val model = ReviewV5(java.io.File("src/main/assets/pl_tiny/v5.bin").inputStream())
+        check(PolishAbbreviation.newSentence("Kupiłem papier, długopisy itp. ",model))
+        check(!PolishAbbreviation.newSentence("Papier, długopisy itp. ",model))
+        check(!PolishAbbreviation.newSentence("Zapytaj np. ",model))
+    }
+
+    @Test fun abbreviationCanOverrideStaleCapsAndKeepCaseCorrectionNextToSwipe() {
+        val (h,info) = liveFixture(contextText = "Papier, długopisy itp. ")
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.autocapitalisation = true
+        config.edit_behavior = EditBehaviorOptions(showCaseVariants = true)
+        info.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.getCursorCapsMode(any()) } returns InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        every { ic.commitText(any(),any()) } returns true
+        h.handleSwipePredictionResults(listOf("kupisz","kopisz","napisz"),listOf(220,170,110),
+            ic,info,resources,false,false,inputCoordinator)
+        check(barWords.take(2) == listOf("kupisz","Kupisz")) { barWords.toString() }
+        check(barMetas[1].preserveExactCase)
+        verify(exactly = 1) { ic.commitText("kupisz ",1) }
+    }
+
+    @Test fun abbreviationAddsDotWithTheGestureInOneCommit() {
+        val (h,info) = liveFixture(contextText = "Kup ")
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.smart_punctuation = true
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.commitText(any(),any()) } returns true
+        h.handleSwipePredictionResults(listOf("np","na","no"),listOf(220,170,110),
+            ic,info,resources,false,false,inputCoordinator)
+        verify(exactly = 1) { ic.commitText("np. ",1) }
+        verify(exactly = 1) { ic.commitText(any(),any()) }
+    }
+
     private fun reviewModel() = java.io.File("src/main/assets/pl_tiny/review.bin").inputStream()
         .use { PolishReview.load(it) }
 
