@@ -798,6 +798,75 @@ class SwipeAutocapCommitTest {
         }
     }
 
+    @Test fun addressTitleUsesOnePeriodAndKeepsTheNameInTheSameSentence() {
+        val left = "Ania mieszka przy ul. Mysiej a Ada przy ul. Długiej. Tomek natomiast przy ul. "
+        for (word in listOf("św","gen","ks","prof","bł","inż","kpt")) {
+            check(PolishAbbreviation.eligible(word))
+            check(PolishAbbreviation.typedPeriod(left+word,word))
+            check(PolishAbbreviation.typedPeriod("ul.\u00a0"+word,word))
+            check(PolishAbbreviation.streetChoices(word,left+word) == listOf("$word.",word))
+            check(!PolishAbbreviation.typedPeriod(left+word+".",word))
+            check(!PolishAbbreviation.typedPeriod("To jest "+word,word))
+            check(!PolishAbbreviation.typedPeriod("www.ul. "+word,word))
+            check(!PolishAbbreviation.typedPeriod("ul.\n"+word,word))
+        }
+        check(PolishAbbreviation.streetChoices("gen","To jest gen") == null)
+        for (word in listOf("dr","bp","mjr","płk","marsz","ŚW","Mysiej"))
+            check(!PolishAbbreviation.addPeriod(word,left))
+        check(PolishAbbreviation.streetName(left+"św. ","mikołaja"))
+        check(ReviewScope.parts(left+"św. Mikołaja.").size == 2)
+    }
+
+    @Test fun swipeAfterStreetInsertsSaintAbbreviationAndCanRemoveItsDot() {
+        val left = "Tomek natomiast przy ul. "
+        var buffer = left
+        val (h,info) = liveFixture(contextText = buffer)
+        config.autocapitalisation = true
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.smart_punctuation = true
+        val keys = mockk<KeyEventHandler>(relaxed = true)
+        h.setField("keyeventhandler",keys)
+        every { keys.dotLength(ic,"św") } answers { if (buffer.endsWith("św. ")) 4 else null }
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.getTextBeforeCursor(any(),any()) } answers { buffer.takeLast(firstArg<Int>()) }
+        every { ic.commitText(any(),any()) } answers { buffer += firstArg<CharSequence>().toString(); true }
+        every { ic.deleteSurroundingText(any(),0) } answers { buffer = buffer.dropLast(firstArg<Int>()); true }
+        h.handleSwipePredictionResults(listOf("św","sw","są"),listOf(220,170,110),
+            ic,info,resources,false,false,inputCoordinator)
+        check(buffer == left+"św. ") { buffer }
+        check(barWords.take(2) == listOf("św.","św")) { barWords.toString() }
+        verify(exactly = 1) { keys.rememberDot(ic,"św",any()) }
+        every { contextTracker.wasLastInputSwipe() } returns false
+        every { contextTracker.getLastCommitSource() } returns PredictionSource.SWIPE
+        every { contextTracker.getLastAutoInsertedWord() } returns "św"
+        h.onSuggestionSelected("św",ic,info,resources,isManualSelection=true)
+        check(buffer == left+"św ") { buffer }
+        verify(exactly = 1) { ic.deleteSurroundingText(4,0) }
+    }
+
+    @Test fun selectingSaintTitleCommitsOnlyOneDotBeforeTheName() {
+        val left = "Tomek natomiast przy ul. "
+        var buffer = left+"św"
+        val (h,info) = liveFixture(contextText = buffer)
+        config.autocapitalisation = true
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.smart_punctuation = true
+        every { contextTracker.wasLastInputSwipe() } returns false
+        every { contextTracker.getCharsToDeleteForPrediction() } returns (2 to 0)
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.getTextBeforeCursor(any(),any()) } answers { buffer.takeLast(firstArg<Int>()) }
+        every { ic.deleteSurroundingText(2,0) } answers { buffer = buffer.dropLast(2); true }
+        every { ic.commitText(any(),any()) } answers { buffer += firstArg<CharSequence>().toString(); true }
+        h.onSuggestionSelected("św.",ic,info,resources,isManualSelection=true)
+        check(buffer == left+"św. ") { buffer }
+        every { contextTracker.wasLastInputSwipe() } returns true
+        h.handleSwipePredictionResults(listOf("mikołaja","mikołaju","mikołaj"),listOf(220,170,110),
+            ic,info,resources,false,false,inputCoordinator)
+        check(buffer == left+"św. Mikołaja ") { buffer }
+    }
+
     @Test fun streetNameSwipeAndManualCaseReplacementUseOnlyOneWord() {
         var buffer = "Czy np. Anna mieszka przy ul. "
         val (h,info) = liveFixture(contextText = buffer)

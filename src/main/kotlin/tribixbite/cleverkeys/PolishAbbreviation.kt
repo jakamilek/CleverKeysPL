@@ -28,10 +28,11 @@ internal object PolishAbbreviation {
     // Avoid accusative contexts such as "na ul" which can refer to a beehive.
     private val street = Regex("""(?i)(?:^|[\s\u00a0\u202f(„«"])(?:przy|do|od|z|ze)[ \t\u00a0\u202f]*\z""")
     fun streetContext(left: String): Boolean = street.containsMatchIn(left.takeLast(48))
-    fun eligible(word: String) = automatic(word) || word == "ul"
+    fun eligible(word: String) = automatic(word) || word == "ul" || word in dottedTitles
 
     fun addPeriod(word: String, left: String): Boolean =
-        automatic(word) || (word == "ul" && streetContext(left))
+        automatic(word) || (word == "ul" && streetContext(left)) ||
+            (word in dottedTitles && key(left) == "ul")
 
     fun typedPeriod(before: String, word: String): Boolean {
         if (!before.endsWith(word)) return false
@@ -47,8 +48,17 @@ internal object PolishAbbreviation {
 
     // A name can follow ul. directly or a title such as ul. gen. or ul. św.
     // These are title abbreviations, not a list of street names.
-    private val titles = setOf("gen","św","ks","prof","dr","płk","ppłk","mjr","kpt",
-        "por","ppor","bp","abp","kard","bł","inż","marsz","adm","plut","sierż","prym")
+    // Require a preceding street abbreviation. Some titles, e.g. gen,
+    // have unrelated meanings outside addresses. Leave case-dependent
+    // contractions (dr, płk, bp...) and the ordinary word marsz alone.
+    private val dottedTitles = setOf("św","gen","ks","prof","kpt","por","ppor",
+        "kard","bł","inż","adm","plut","sierż","prym")
+    private val titles = dottedTitles + setOf("dr","płk","ppłk","mjr","bp","abp","marsz")
+
+    fun streetCandidate(word: String): Boolean = word == "ul" || word == "Ul" || word in dottedTitles
+
+    fun offerPeriod(word: String, left: String?): Boolean =
+        word == "ul" || word == "Ul" || (word in dottedTitles && left != null && key(left) == "ul")
     private val address = Regex("""(?i)(?:^|[\s\u00a0\u202f(„«"])ul\.([ \t\u00a0\u202f]+[\p{L}]{1,6}\.?)?[ \t\u00a0\u202f]*\z""")
 
     fun afterStreet(before: String): Boolean {
@@ -122,9 +132,9 @@ internal object PolishAbbreviation {
     }
 
     fun streetChoices(partial: String, before: String): List<String>? {
-        if (partial != "ul" && partial != "Ul") return null
-        if (!before.endsWith(partial)) return null
+        if (!streetCandidate(partial) || !before.endsWith(partial)) return null
         val left = before.dropLast(partial.length)
+        if (!offerPeriod(partial,left)) return null
         if (left.isNotEmpty() && !left.last().isWhitespace()) return null
         return if (addPeriod(partial,left)) listOf("$partial.",partial) else listOf(partial,"$partial.")
     }

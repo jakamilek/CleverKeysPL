@@ -1748,7 +1748,7 @@ class SuggestionHandler(
                     }
                     // A completed swipe bypasses prefix predictions. Present the actual
                     // spelling first, with its alternative as a replacement, not a next word.
-                    if (committedWord != null && (committedWord == "ul" || committedWord == "Ul") &&
+                    if (committedWord != null && PolishAbbreviation.offerPeriod(committedWord,abbreviationPrefix) &&
                         topLanguage == "pl" && barLanguages == null && !passwordField && polishProse(editorInfo) &&
                         barWords.isNotEmpty() && barWords.size == barScores.size && barWords.size == barMetas.size) {
                         val dotted = "$committedWord."
@@ -2371,8 +2371,8 @@ class SuggestionHandler(
                 val insertMode: String
                 val addDot = trailingSpaceMode == SmartAutoSpace.TrailingSpaceMode.TRAILING_SPACE &&
                     !isRawPrediction && config.smart_punctuation && PolishAbbreviation.eligible(capitalizedWord) &&
-                    !(capitalizedWord == "ul" && isManualSelection &&
-                        (replacedSwipeWord == "ul" || currentWord == "ul")) &&
+                    !(isManualSelection && PolishAbbreviation.streetCandidate(capitalizedWord) &&
+                        (replacedSwipeWord == capitalizedWord || currentWord == capitalizedWord)) &&
                     polishProse(editorInfo) && runCatching {
                         val left = inputConnection.getTextBeforeCursor(64,0)?.toString() ?: return@runCatching false
                         (left.isEmpty() || left.last().isWhitespace() || needsSpaceBefore) &&
@@ -3023,7 +3023,7 @@ class SuggestionHandler(
             activeLanguageCode() == "pl"
 
     private fun streetChoicesAtCursor(ic: InputConnection?, info: EditorInfo?, partial: String): List<String>? {
-        if ((partial != "ul" && partial != "Ul") || ic == null || !polishProse(info) ||
+        if (!PolishAbbreviation.streetCandidate(partial) || ic == null || !polishProse(info) ||
             contextTracker.getCurrentWordSuffix().isNotEmpty()) return null
         return runCatching {
             if (!ic.getSelectedText(0).isNullOrEmpty() || ic.getTextAfterCursor(1,0)?.isEmpty() != true)
@@ -4167,8 +4167,11 @@ class SuggestionHandler(
                                 polishProse(live.second) && finalWords.size == finalScores.size && finalWords.size == finalMetas.size) {
                                 val prefix = PolishAbbreviation.prefix(live.first,live.second,partial)
                                 val streetChoices = streetChoicesAtCursor(live.first,live.second,partial)
-                                val compound = if (partial == "ul" || partial == "Ul") streetChoices?.firstOrNull()
-                                    else PolishAbbreviation.compound(partial)
+                                val compound = streetChoices?.firstOrNull() ?: when {
+                                    partial == "ul" || partial == "Ul" -> null
+                                    partial == "sw" && prefix != null && PolishAbbreviation.key(prefix) == "ul" -> "św."
+                                    else -> PolishAbbreviation.compound(partial)
+                                }
                                 val streetTitle = config.autocapitalisation && !config.herbert_live_enabled &&
                                     PolishAbbreviation.streetName(prefix,finalWords.firstOrNull().orEmpty())
                                 val showVariants = (config.edit_behavior ?: EditBehaviorOptions()).showCaseVariants
