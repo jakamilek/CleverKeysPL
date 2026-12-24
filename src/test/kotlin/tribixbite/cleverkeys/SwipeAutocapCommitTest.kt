@@ -817,6 +817,87 @@ class SwipeAutocapCommitTest {
         check(ReviewScope.parts(left+"św. Mikołaja.").size == 2)
     }
 
+    // Run the same delayed empty-prefix check as Android's selection callback.
+    private fun syncAfterSwipe(h: SuggestionHandler, info: EditorInfo, position: Int) {
+        val sync = objenesis.newInstance(InputCoordinator::class.java)
+        val delayed = slot<Runnable>()
+        val scheduler = mockk<Handler>(relaxed = true)
+        every { scheduler.postDelayed(capture(delayed), any<Long>()) } returns true
+        sync.setField("syncHandler",scheduler)
+        sync.setField("contextTracker",contextTracker)
+        sync.setCursorSyncDelegate(h)
+        every { contextTracker.getCurrentWord() } returns ""
+        every { contextTracker.getCurrentWordSuffix() } returns ""
+        sync.onCursorMoved(position,ic,"pl",info)
+        delayed.captured.run()
+    }
+
+    private fun checkAddressBarAfterCursorSync(left: String, word: String) {
+        var buffer = left
+        val (h,info) = liveFixture(contextText = buffer)
+        config.autocapitalisation = true
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.smart_punctuation = true
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.getExtractedText(any(),any()) } returns null
+        every { ic.getTextBeforeCursor(any(),any()) } answers { buffer.takeLast(firstArg<Int>()) }
+        every { ic.commitText(any(),any()) } answers { buffer += firstArg<CharSequence>().toString(); true }
+        every { ic.deleteSurroundingText(any(),0) } answers { buffer = buffer.dropLast(firstArg<Int>()); true }
+
+        // Real dot ownership checks, without constructing the Android view graph.
+        val stamps = objenesis.newInstance(KeyEventHandler::class.java)
+        val keys = mockk<KeyEventHandler>(relaxed = true)
+        h.setField("keyeventhandler",keys)
+        every { keys.rememberDot(ic,word,any()) } answers { stamps.rememberDot(ic,word,thirdArg<Int>()) }
+        every { keys.dotLength(ic,word) } answers { stamps.dotLength(ic,word) }
+        h.handleSwipePredictionResults(listOf(word,"inne","test"),listOf(220,170,110),
+            ic,info,resources,false,false,inputCoordinator)
+        check(buffer == left + word + ". ") { buffer }
+        check(barWords.take(2) == listOf("$word.",word)) { barWords.toString() }
+        verify { contextTracker.setLastAutoInsertedWord(word) }
+        verify { contextTracker.setLastCommitSource(PredictionSource.SWIPE) }
+        every { contextTracker.getLastCommitSource() } returns PredictionSource.SWIPE
+        every { contextTracker.getLastAutoInsertedWord() } returns word
+        every { contextTracker.wasLastInputSwipe() } returns false
+        clearMocks(contextTracker,bar,answers = false)
+        syncAfterSwipe(h,info,buffer.length)
+        verify(exactly = 0) { contextTracker.clearLastAutoInsertedWord() }
+        verify(exactly = 0) { bar.clearSuggestions() }
+        check(barWords.take(2) == listOf("$word.",word)) { barWords.toString() }
+        h.onSuggestionSelected(word,ic,info,resources,isManualSelection = true)
+        check(buffer == left + word + " ") { buffer }
+        verify(exactly = 1) { ic.deleteSurroundingText(word.length + 2,0) }
+    }
+
+    @Test fun streetAbbreviationSurvivesDelayedCursorSync() =
+        checkAddressBarAfterCursorSync("Sklep na ","ul")
+
+    @Test fun saintAbbreviationSurvivesDelayedCursorSync() =
+        checkAddressBarAfterCursorSync("Sklep na ul. ","św")
+
+    @Test fun generalAbbreviationSurvivesDelayedCursorSync() =
+        checkAddressBarAfterCursorSync("Sklep na ul. ","gen")
+
+    @Test fun dottedTextAloneCannotKeepAStaleSwipeAlive() {
+        val h = handler()
+        val keys = objenesis.newInstance(KeyEventHandler::class.java)
+        h.setField("keyeventhandler",keys)
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.getTextBeforeCursor(any(),any()) } returns "ul. "
+        every { contextTracker.getLastCommitSource() } returns PredictionSource.SWIPE
+        every { contextTracker.getLastAutoInsertedWord() } returns "ul"
+        syncAfterSwipe(h,noCapsField(),12)
+        verify(exactly = 1) { contextTracker.clearLastAutoInsertedWord() }
+        verify(exactly = 1) { contextTracker.setLastCommitSource(PredictionSource.UNKNOWN) }
+        keys.rememberDot(ic,"ul",-1)
+        check(h.verifiedSwipeDotLength(ic,"ul","ul. ") == 4)
+        check(h.verifiedSwipeDotLength(ic,"ul","ul! ") == null)
+        check(h.verifiedSwipeDotLength(mockk<InputConnection>(relaxed = true),"ul","ul. ") == null)
+        every { ic.getSelectedText(any()) } returns "ul"
+        check(h.verifiedSwipeDotLength(ic,"ul","ul. ") == null)
+    }
+
     @Test fun swipeAfterStreetInsertsSaintAbbreviationAndCanRemoveItsDot() {
         val left = "Tomek natomiast przy ul. "
         var buffer = left

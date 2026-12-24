@@ -820,6 +820,13 @@ class SuggestionHandler(
         return true
     }
 
+    // Cursor sync and a later tap must agree about the same keyboard-inserted
+    // period. Never treat arbitrary punctuation following a word as replaceable.
+    internal fun verifiedSwipeDotLength(ic: InputConnection, word: String, before: String?): Int? {
+        if (before == null || before.length != word.length + 2 || before != "$word. ") return null
+        return keyeventhandler.dotLength(ic,word)?.takeIf { it == before.length }
+    }
+
     fun onEditorCursorChanged() {
         // Harmless delayed editor notifications must not lose a swiped word that is still waiting.
         pendingHerbertFallback?.invoke()
@@ -2231,8 +2238,7 @@ class SuggestionHandler(
 
                     val before = inputConnection.getTextBeforeCursor(rejectedWord.length + 2, 0)?.toString()
                     val deleteCount = SmartAutoSpace.committedWordDeleteCount(before, rejectedWord)
-                        ?: (if (before == "$rejectedWord. ") keyeventhandler.dotLength(inputConnection,rejectedWord)
-                            ?.takeIf { it == rejectedWord.length + 2 } else null)
+                        ?: verifiedSwipeDotLength(inputConnection, rejectedWord, before)
                         ?: if (inTermuxApp && before == null) {
                             rejectedWord.length + if (hasEditor && config.auto_space_after_suggestion) 1 else 0
                         } else {

@@ -364,9 +364,12 @@ class InputCoordinator(
                     contextTracker.getLastAutoInsertedWord()
                 } else contextTracker.getLastAutocorrectOriginalWord()
                 val tokenStillPresent = try {
-                    !preservedWord.isNullOrEmpty() && SmartAutoSpace.committedWordDeleteCount(
-                        ic?.getTextBeforeCursor(preservedWord.length + 2, 0)?.toString(), preservedWord
-                    ) != null
+                    if (preservedWord.isNullOrEmpty() || ic == null) false else {
+                        val before = ic.getTextBeforeCursor(preservedWord.length + 2, 0)?.toString()
+                        SmartAutoSpace.committedWordDeleteCount(before, preservedWord) != null ||
+                            (source == PredictionSource.SWIPE &&
+                                cursorSyncDelegate?.verifiedSwipeDotLength(ic, preservedWord, before) != null)
+                    }
                 } catch (_: Exception) { false }
                 val hasAutocorrectUndo = tokenStillPresent && contextTracker.getLastAutocorrectOriginalWord() != null
                 val hasSwipeCorrections = tokenStillPresent && source == PredictionSource.SWIPE
