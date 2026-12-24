@@ -1746,15 +1746,17 @@ class SuggestionHandler(
                             barMetas[1] = barMetas[1].copy(preserveExactCase = true)
                         }
                     }
+                    if (streetTitle) PolishAbbreviation.streetAlternates(barWords)
                     // A completed swipe bypasses prefix predictions. Present the actual
                     // spelling first, with its alternative as a replacement, not a next word.
                     if (committedWord != null && PolishAbbreviation.offerPeriod(committedWord,abbreviationPrefix) &&
                         topLanguage == "pl" && barLanguages == null && !passwordField && polishProse(editorInfo) &&
                         barWords.isNotEmpty() && barWords.size == barScores.size && barWords.size == barMetas.size) {
                         val dotted = "$committedWord."
-                        val usedDot = ic != null && keyeventhandler.dotLength(ic,committedWord) == committedWord.length + 2
-                        PolishSuggestionOrder.front(if (usedDot) dotted else committedWord,barWords,barScores,barMetas)
-                        PolishSuggestionOrder.move(if (usedDot) committedWord else dotted,1,barWords,barScores,barMetas)
+                        val preferDot = committedWord.equals("ul",true) ||
+                            (ic != null && keyeventhandler.dotLength(ic,committedWord) == committedWord.length + 2)
+                        PolishSuggestionOrder.front(if (preferDot) dotted else committedWord,barWords,barScores,barMetas)
+                        PolishSuggestionOrder.move(if (preferDot) committedWord else dotted,1,barWords,barScores,barMetas)
                         barMetas[1] = barMetas[1].copy(preserveExactCase = true)
                     }
                     // Re-display the augmented+transformed correction list (D1: possessives persist in
@@ -1920,12 +1922,23 @@ class SuggestionHandler(
                 // the live content — abort if anything replaced it while queued.
                 if (bar.contentGeneration() != generationAtSubmit) return@post
                 if (editorPredictionRevision != revisionAtSubmit || isPasswordMode) return@post
+                if (nextStreetContext(contextWords,editorInfo)) {
+                    PolishAbbreviation.streetAlternates(appendWords,keepFirstPair = false)
+                }
                 barWords.addAll(appendWords)
                 barScores.addAll(appendScores)
                 barMetas.addAll(appendMetas)
                 bar.setSuggestionsWithScores(barWords, barScores, barMetas)
             }
         }
+    }
+
+    private fun nextStreetContext(words: List<String>, info: EditorInfo?): Boolean {
+        if (words.lastOrNull()?.trimEnd('.')?.equals("ul",true) != true ||
+            !config.autocapitalisation || config.herbert_live_enabled || !polishProse(info)) return false
+        val live = liveEditorProvider?.invoke() ?: return false
+        if (live.second !== info) return false
+        return PolishAbbreviation.prefix(live.first,info)?.let { PolishAbbreviation.afterStreet(it) } == true
     }
 
     /**
@@ -2606,7 +2619,10 @@ class SuggestionHandler(
                     nextWordSuggestionsActive = true
                     bar.setShowDebugScores(config.swipe_show_debug_scores)
                     bar.setShowOriginMarkers(config.suggestion_provenance_markers)
-                    bar.setSuggestionsWithScores(displayWords, scores, metas)
+                    val visible = if (nextStreetContext(contextWords,editorInfo))
+                        displayWords.toMutableList().also { PolishAbbreviation.streetAlternates(it,keepFirstPair = false) }
+                        else displayWords
+                    bar.setSuggestionsWithScores(visible, scores, metas)
                 }
             }
         }
@@ -4196,6 +4212,7 @@ class SuggestionHandler(
                                             shouldCapitalize, showAlternative = showVariants,
                                             lowerIsKnown = streetTitle && w.first().lowercase() in prediction.words)
                                     }
+                                    if (streetTitle) PolishAbbreviation.streetAlternates(w)
                                     bar.setSuggestionsWithScores(w,s,m)
                                     return@post
                                 }

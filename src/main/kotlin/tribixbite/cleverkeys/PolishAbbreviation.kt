@@ -8,9 +8,9 @@ import tribixbite.cleverkeys.langpack.LanguageIntelligenceProvider
 /** The lexical spelling, punctuation and sentence boundary are separate decisions. */
 internal object PolishAbbreviation {
     private val open = setOf("itp", "itd")
-    private val automatic = open + setOf("np","dot","tj","tzn","tzw","godz")
+    private val automatic = open + setOf("np","dot","tj","tzn","tzw","godz","ul")
     private val multi = setOf("m.in","p.n.e","n.e","p.o")
-    private val known = automatic + multi + setOf("prof","ul","im","dr","mgr","inż","ok","art","ust","nr",
+    private val known = automatic + multi + setOf("prof","im","dr","mgr","inż","ok","art","ust","nr",
         "św","ds","poz","zob","tel","al","str","min")
     private val token = Regex("""(?:^|[\s\u00a0\u202f(„«"])([\p{L}.]{1,10})\.$""")
     private val words = Regex("""\p{L}+""")
@@ -24,14 +24,14 @@ internal object PolishAbbreviation {
     fun automatic(word: String) = word in automatic ||
         (word != "Dot" && word.replaceFirstChar { it.lowercaseChar() } in automatic)
 
-    // The noun "ul" would be inflected after these prepositions (ulu/ula/ulem).
-    // Avoid accusative contexts such as "na ul" which can refer to a beehive.
-    private val street = Regex("""(?i)(?:^|[\s\u00a0\u202f(„«"])(?:przy|do|od|z|ze)[ \t\u00a0\u202f]*\z""")
+    // The dot is preferred everywhere. These cues are for review segmentation
+    // only: "na ul. Długiej" continues, "To był ul. Potem ..." may end a sentence.
+    private val street = Regex("""(?i)(?:^|[\s\u00a0\u202f(„«"])(?:przy|na|do|od|z|ze)[ \t\u00a0\u202f]*\z""")
     fun streetContext(left: String): Boolean = street.containsMatchIn(left.takeLast(48))
-    fun eligible(word: String) = automatic(word) || word == "ul" || word in dottedTitles
+    fun eligible(word: String) = automatic(word) || word in dottedTitles
 
     fun addPeriod(word: String, left: String): Boolean =
-        automatic(word) || (word == "ul" && streetContext(left)) ||
+        automatic(word) ||
             (word in dottedTitles && key(left) == "ul")
 
     fun typedPeriod(before: String, word: String): Boolean {
@@ -137,6 +137,21 @@ internal object PolishAbbreviation {
         if (!offerPeriod(partial,left)) return null
         if (left.isNotEmpty() && !left.last().isWhitespace()) return null
         return if (addPeriod(partial,left)) listOf("$partial.",partial) else listOf(partial,"$partial.")
+    }
+
+    // Apply the same street spelling to tap targets below the leader. Preserve
+    // the explicit lowercase alternative, acronyms, mixed case and titles.
+    fun streetAlternates(list: MutableList<String>, keepFirstPair: Boolean = true) {
+        val first = list.firstOrNull() ?: return
+        val shown = list.toHashSet()
+        for (i in (if (keepFirstPair) 1 else 0) until list.size) {
+            val word = list[i]
+            if ((keepFirstPair && first.equals(word,true)) || word.length !in 2..48 ||
+                !word.all { it.isLetter() && it.isLowerCase() } || word in titles ||
+                word in known) continue
+            val title = word.replaceFirstChar { it.uppercaseChar() }
+            if (shown.add(title)) list[i] = title
+        }
     }
 
     fun offerCase(list: MutableList<String>, scores: MutableList<Int>, metas: MutableList<SuggestionMeta>,

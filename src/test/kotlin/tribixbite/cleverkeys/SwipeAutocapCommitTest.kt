@@ -926,17 +926,20 @@ class SwipeAutocapCommitTest {
         check(ReviewScope.parts("To był ul. Potem zniknął.").size == 2)
     }
 
-    @Test fun streetAbbreviationRequiresAnAddressCueForAutomaticPunctuation() {
-        for (prefix in listOf("Czy np. Anna mieszka przy ", "Przy ", "Pismo z ", "od ", "do\u00a0")) {
+    @Test fun streetAbbreviationIsPreferredButReviewStillChecksTheContext() {
+        for (prefix in listOf("Czy np. Anna mieszka przy ", "Przy ", "Pismo z ", "od ", "do\u00a0", "w Warszawie na ", "W Bydgoszczy na ", "a także na ")) {
             check(PolishAbbreviation.typedPeriod(prefix+"ul","ul"))
             check(PolishAbbreviation.streetChoices("ul",prefix+"ul") == listOf("ul.","ul"))
             check(ReviewScope.parts(prefix+"ul. Mysiej?").size == 1) { prefix }
             check(ReviewScope.parts(prefix+"ul.\u202fMysiej?").size == 1) { prefix }
         }
         for (prefix in listOf("To był ", "Na ", "W ", "Zbudowałem ", "Daleko ", "nieprzy ", "przy\n")) {
-            check(!PolishAbbreviation.typedPeriod(prefix+"ul","ul"))
-            check(PolishAbbreviation.streetChoices("ul",prefix+"ul") == listOf("ul","ul."))
+            check(PolishAbbreviation.typedPeriod(prefix+"ul","ul"))
+            check(PolishAbbreviation.streetChoices("ul",prefix+"ul") == listOf("ul.","ul"))
         }
+        check(PolishAbbreviation.streetChoices("Ul","Ul") == listOf("Ul.","Ul"))
+        check(!PolishAbbreviation.typedPeriod("UL","UL"))
+        check(ReviewScope.parts("Piotr mieszka w Warszawie na ul. Długiej. W Bydgoszczy na ul. Ciasnej a także na ul. Dawnej.").size == 2)
         check(PolishAbbreviation.streetChoices("ul","abc@ul") == null)
         check(!PolishAbbreviation.typedPeriod("przy https://ul","ul"))
         check(!PolishAbbreviation.typedPeriod("przy ul.","ul"))
@@ -962,17 +965,61 @@ class SwipeAutocapCommitTest {
         check(barWords.size == barMetas.size && barWords.size == barScores.size)
     }
 
-    @Test fun plainHiveSwipeKeepsTheNounAndOffersTheAbbreviation() {
-        val (h,info) = liveFixture(contextText = "To był ")
+    @Test fun preferDottedStreetEvenWithoutCueAndAllowBareNounInOneTap() {
+        var buffer = "To był "
+        val (h,info) = liveFixture(contextText = buffer)
         config.herbert_live_enabled = false
         config.word_prediction_enabled = true
         config.smart_punctuation = true
+        val keys = mockk<KeyEventHandler>(relaxed = true)
+        h.setField("keyeventhandler",keys)
+        every { keys.dotLength(ic,"ul") } answers { if (buffer.endsWith("ul. ")) 4 else null }
         every { ic.getSelectedText(any()) } returns null
-        every { ic.commitText(any(),any()) } returns true
+        every { ic.getTextBeforeCursor(any(),any()) } answers { buffer.takeLast(firstArg<Int>()) }
+        every { ic.commitText(any(),any()) } answers { buffer += firstArg<CharSequence>().toString(); true }
+        every { ic.deleteSurroundingText(any(),0) } answers { buffer = buffer.dropLast(firstArg<Int>()); true }
         h.handleSwipePredictionResults(listOf("ul","uł","ule"),listOf(220,170,110),
             ic,info,resources,false,false,inputCoordinator)
-        verify(exactly = 1) { ic.commitText("ul ",1) }
-        check(barWords.take(2) == listOf("ul","ul.")) { barWords.toString() }
+        check(buffer == "To był ul. ") { buffer }
+        check(barWords.take(2) == listOf("ul.","ul")) { barWords.toString() }
+        every { contextTracker.wasLastInputSwipe() } returns false
+        every { contextTracker.getLastCommitSource() } returns PredictionSource.SWIPE
+        every { contextTracker.getLastAutoInsertedWord() } returns "ul"
+        h.onSuggestionSelected("ul",ic,info,resources,isManualSelection=true)
+        check(buffer == "To był ul ") { buffer }
+        verify(exactly = 1) { ic.deleteSurroundingText(4,0) }
+    }
+
+    @Test fun streetNameCanAlsoBeChosenFromSecondaryCandidates() {
+        val left = "Piotr mieszka w Warszawie na ul. Długiej. W Bydgoszczy na ul. Ciasnej a także na ul. "
+        var buffer = left
+        val (h,info) = liveFixture(contextText = buffer)
+        config.autocapitalisation = true
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.edit_behavior = EditBehaviorOptions(showCaseVariants = true)
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.getTextBeforeCursor(any(),any()) } answers { buffer.takeLast(firstArg<Int>()) }
+        every { ic.commitText(any(),any()) } answers { buffer += firstArg<CharSequence>().toString(); true }
+        every { ic.deleteSurroundingText(any(),0) } answers { buffer = buffer.dropLast(firstArg<Int>()); true }
+        h.handleSwipePredictionResults(listOf("danej","dawnej","innej"),listOf(220,170,110),
+            ic,info,resources,false,false,inputCoordinator)
+        check(barWords.take(3) == listOf("Danej","danej","Dawnej")) { barWords.toString() }
+        check(barScores[2] == 170)
+        every { contextTracker.wasLastInputSwipe() } returns false
+        every { contextTracker.getLastCommitSource() } returns PredictionSource.SWIPE
+        every { contextTracker.getLastAutoInsertedWord() } returns "Danej"
+        h.onSuggestionSelected("Dawnej",ic,info,resources,isManualSelection=true)
+        check(buffer == left+"Dawnej ") { buffer }
+    }
+
+    @Test fun addressStripPreservesAcronymsTitlesAndTheExplicitLowercaseChoice() {
+        val list = mutableListOf("Długiej","długiej","dawnej","gen","św","III","eBay","ks","ul")
+        PolishAbbreviation.streetAlternates(list)
+        check(list == listOf("Długiej","długiej","Dawnej","gen","św","III","eBay","ks","ul"))
+        val next = mutableListOf("ciasnej","dawnej","gen")
+        PolishAbbreviation.streetAlternates(next,keepFirstPair = false)
+        check(next == listOf("Ciasnej","Dawnej","gen"))
     }
 
     @Test fun selectingStreetSuggestionReplacesThePartialOnce() {
@@ -993,11 +1040,11 @@ class SwipeAutocapCommitTest {
     }
 
     @Test fun abbreviationBoundariesAndAddressesStayDistinct() {
-        for (word in listOf("np","dot","itp","itd","tj","tzn","tzw","godz")) {
+        for (word in listOf("np","dot","itp","itd","tj","tzn","tzw","godz","ul")) {
             check(PolishAbbreviation.automatic(word))
             check(PolishAbbreviation.key("Kup $word. ") == word)
         }
-        for (word in listOf("ul","im","ust","Dot","kg","dr","min","nr","NP","np."))
+        for (word in listOf("im","ust","Dot","kg","dr","min","nr","NP","np."))
             check(!PolishAbbreviation.automatic(word))
         for (s in listOf("np.\n","adres@np. ","www.np. ","3. ","itp... ")) check(PolishAbbreviation.key(s) == null)
         check(PolishAbbreviation.compound("min") == "m.in.")
