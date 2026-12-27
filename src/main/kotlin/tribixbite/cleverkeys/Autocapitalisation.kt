@@ -105,6 +105,9 @@ class Autocapitalisation(
     }
 
     fun event_sent(code: Int, meta: Int) {
+        // Unlatching Shift calls chooseShift(false) before the view sends
+        // SHIFT_UP. Releasing a modifier does not consume or end a word.
+        if (code == KeyEvent.KEYCODE_SHIFT_LEFT || code == KeyEvent.KEYCODE_SHIFT_RIGHT) return
         if (code != KeyEvent.KEYCODE_DEL || cursor <= 1) clearWordChoice()
         if (meta != 0) {
             shouldEnableShift = false

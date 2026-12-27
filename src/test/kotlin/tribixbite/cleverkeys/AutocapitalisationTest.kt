@@ -306,6 +306,35 @@ class AutocapitalisationTest {
         verify { mockCallback.update_shift_state(false, any()) }
     }
 
+    @Test fun shiftUpAfterCancellingSentenceShiftPreservesTheNextSwipeOnly() {
+        enableAutocap()
+        every { mockIc.getCursorCapsMode(any()) } returns InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        autocap.typed(". ")
+        runCapturedCallback()
+        verify { mockCallback.update_shift_state(true, any()) }
+        autocap.chooseShift(false)
+        autocap.event_sent(KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.META_SHIFT_LEFT_ON or KeyEvent.META_SHIFT_ON)
+        runCapturedCallback()
+        assertThat(autocap.manualShift).isFalse()
+        autocap.suggestionCommitted("anna ")
+        assertThat(autocap.manualShift).isNull()
+        clearMocks(mockCallback, answers = false)
+        autocap.typed(". ")
+        runCapturedCallback()
+        verify(exactly = 1) { mockCallback.update_shift_state(true, any()) }
+    }
+
+    @Test fun shiftReleaseDoesNotDiscardTypedLowercaseButEnterStillDoes() {
+        enableAutocap()
+        autocap.chooseShift(false)
+        autocap.event_sent(KeyEvent.KEYCODE_SHIFT_RIGHT, KeyEvent.META_SHIFT_ON)
+        autocap.typed("a")
+        autocap.event_sent(KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.META_SHIFT_ON)
+        assertThat(autocap.typedLower).isTrue()
+        autocap.event_sent(KeyEvent.KEYCODE_ENTER, 0)
+        assertThat(autocap.typedLower).isFalse()
+    }
+
     @Test fun manualOffBlocksDelayedCapitalizationUntilOneCommit() {
         enableAutocap()
         every { mockIc.getCursorCapsMode(any()) } returns InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
