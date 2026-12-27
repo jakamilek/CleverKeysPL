@@ -55,6 +55,9 @@ internal object PolishAbbreviation {
         "kard","bł","inż","adm","plut","sierż","prym")
     private val titles = dottedTitles + setOf("dr","płk","ppłk","mjr","bp","abp","marsz")
 
+    fun automaticTitle(word: String): String? =
+        word.lowercase().takeIf { it in dottedTitles && word == it.replaceFirstChar { c -> c.uppercaseChar() } }
+
     fun streetCandidate(word: String): Boolean = word == "ul" || word == "Ul" || word in dottedTitles
 
     fun offerPeriod(word: String, left: String?): Boolean =

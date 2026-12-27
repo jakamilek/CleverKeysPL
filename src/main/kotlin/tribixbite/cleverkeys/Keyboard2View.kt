@@ -587,6 +587,10 @@ class Keyboard2View @JvmOverloads constructor(
         invalidate()
     }
 
+    override fun onShiftChoice(enabled: Boolean?) {
+        _config.handler?.onShiftChoice(enabled)
+    }
+
     override fun tryWordCapitalization(): Boolean =
         _config.handler?.tryWordCapitalization() ?: false
 

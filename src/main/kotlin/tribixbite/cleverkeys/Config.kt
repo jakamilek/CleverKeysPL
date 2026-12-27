@@ -1430,6 +1430,7 @@ class Config private constructor(
         fun mods_changed(mods: Pointers.Modifiers)
         /** A plain Shift tap may edit the word the user returned to. */
         fun tryWordCapitalization(): Boolean = false
+        fun onShiftChoice(enabled: Boolean?) {}
         fun beginBackspaceHold(): Boolean = false
         fun beginBackspaceDrag(): Boolean = false
         fun deleteBackspaceHoldWord(): Boolean = false

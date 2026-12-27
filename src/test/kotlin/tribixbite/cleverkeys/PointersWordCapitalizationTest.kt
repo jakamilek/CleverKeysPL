@@ -59,6 +59,24 @@ class PointersWordCapitalizationTest {
         assertTrue(pointers.manualSwipeShift())
     }
 
+    @Test fun tapOnAutomaticShiftReportsAnExplicitLowercaseChoice() {
+        every { handler.tryWordCapitalization() } returns false
+        val latch = Pointers.FLAG_P_LATCHED or Pointers.FLAG_P_LATCHABLE or Pointers.FLAG_P_FAKE
+        ptrs.add(Pointers.Pointer(-1, shiftKey, shift, 0f, 0f, Pointers.Modifiers.EMPTY, latch, snap))
+        release()
+        assertTrue(ptrs.isEmpty())
+        verify(exactly = 1) { handler.onShiftChoice(false) }
+    }
+
+    @Test fun manualShiftCanBeEnabledAndCancelledBeforeAWord() {
+        every { handler.tryWordCapitalization() } returns false
+        release()
+        release()
+        verify(exactly = 1) { handler.onShiftChoice(true) }
+        verify(exactly = 1) { handler.onShiftChoice(false) }
+        assertTrue(ptrs.isEmpty())
+    }
+
     @Test fun handledTapDoesNotLatchShift() {
         release()
         verify(exactly = 1) { handler.tryWordCapitalization() }

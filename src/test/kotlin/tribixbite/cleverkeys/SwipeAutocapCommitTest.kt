@@ -1261,6 +1261,43 @@ class SwipeAutocapCommitTest {
         check(!PolishAbbreviation.newSentence("Zapytaj np. ",model))
     }
 
+    private fun cancelledShiftSwipe(before: String, result: String, expected: String) {
+        val (h,info) = liveFixture(contextText = before)
+        config.herbert_live_enabled = false
+        config.autocapitalisation = true
+        config.word_prediction_enabled = true
+        config.edit_behavior = EditBehaviorOptions(showCaseVariants = true)
+        info.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.getCursorCapsMode(any()) } returns InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        every { ic.commitText(any(),any()) } returns true
+        val keys = mockk<KeyEventHandler>(relaxed = true)
+        h.setField("keyeventhandler",keys)
+        every { keys.lowerNextWord() } returns true
+        h.handleSwipePredictionResults(listOf(result,"Kiedy","Gdzie"),listOf(220,170,110),
+            ic,info,resources,false,false,inputCoordinator)
+        verify(exactly = 1) { ic.commitText("$expected ",1) }
+        verify(exactly = 1) { keys.suggestionCommitted("$expected ") }
+        check(barWords.first() == expected && "kiedy" in barWords) { barWords.toString() }
+        check(barWords.size == barScores.size && barWords.size == barMetas.size)
+    }
+
+    @Test fun shiftOffOverridesStaleSentenceCapitalAndName() =
+        cancelledShiftSwipe("Koniec. ","Anna","anna")
+
+    @Test fun shiftOffOverridesStreetCapital() =
+        cancelledShiftSwipe("Sklep na ul. ","Dawnej","dawnej")
+
+    @Test fun shiftOffOverridesEllipsisCapital() =
+        cancelledShiftSwipe("Tak… ","ciekawe","ciekawe")
+
+    @Test fun automaticStreetShiftAllowsTypedTitlesToStayLowercase() {
+        check(PolishAbbreviation.automaticTitle("Św") == "św")
+        check(PolishAbbreviation.automaticTitle("Gen") == "gen")
+        for (word in listOf("ŚW","Mysiej","Anna","Świętej","UL"))
+            check(PolishAbbreviation.automaticTitle(word) == null)
+    }
+
     @Test fun okIsAmbiguousWithoutChangingTheAutomaticDotList() {
         val info = capSentencesField()
         check(!PolishAbbreviation.automatic("ok"))

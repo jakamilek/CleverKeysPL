@@ -7,6 +7,27 @@ import tribixbite.cleverkeys.langpack.LanguageIntelligenceProvider
  * Apply only to words for the same position, before appending next words.
  */
 internal object PolishStripCase {
+    // A one-word override applies to initials only. Preserve acronyms,
+    // internal capitals and the suggestion bar's non-word actions.
+    fun lowerInitial(word: String): String {
+        if (word.firstOrNull()?.isUpperCase() != true ||
+            !word.drop(1).all { it.isLowerCase() }) return word
+        return word.replaceFirstChar { it.lowercaseChar() }
+    }
+
+    fun lowerChoices(words: MutableList<String>, scores: MutableList<Int>,
+                     metas: MutableList<SuggestionMeta>, committed: Boolean = false) {
+        if (words.isEmpty() || words.size != metas.size || words.size != scores.size) return
+        val first = lowerInitial(words.first())
+        if (!committed && first != words.first() && first in words)
+            PolishSuggestionOrder.move(first,0,words,scores,metas)
+        val available = words.toHashSet()
+        for (i in (if (committed) 1 else 0) until words.size) {
+            val lower = lowerInitial(words[i])
+            if (lower != words[i] && available.add(lower)) words[i] = lower
+        }
+    }
+
     enum class Mode { ORDINARY, INITIAL, STREET, LOCKED }
 
     fun mode(locked: Boolean, initial: Boolean, street: Boolean): Mode = when {

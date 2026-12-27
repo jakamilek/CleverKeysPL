@@ -26,6 +26,12 @@ class KeyEventHandler(
         AutocapitalisationCallback()
     ).also { caps -> caps.polishProse = { info -> learningHooks?.polishProse(info) == true } }
 
+    override fun onShiftChoice(enabled: Boolean?) = autocap.chooseShift(enabled)
+    internal fun lowerNextWord() = autocap.manualShift == false
+    internal fun lowerTypedWord() = autocap.typedLower
+    internal fun automaticStreetInitial() = autocap.typedStreet
+    internal fun suggestionCommitted(text: String) = autocap.suggestionCommitted(text)
+
     /** State of the system modifiers. It is updated whether a modifier is down
      * or up and a corresponding key event is sent. */
     private var mods: Pointers.Modifiers = Pointers.Modifiers.EMPTY
@@ -148,6 +154,7 @@ class KeyEventHandler(
     }
 
     fun invalidateWordCaseEdit() {
+        autocap.clearWordChoice()
         dot = null
         pendingPolishComma = null
         hostLabel = null
@@ -851,6 +858,14 @@ class KeyEventHandler(
             dot = null
             return
         }
+        // An automatic street Shift may have produced "Św". Correct only a
+        // verified title after ul., never a manual capital or a name in prose.
+        if (autocap.typedStreet && !isKeyRepeat && config.smart_punctuation &&
+            (text == " " || text == ".") && Build.VERSION.SDK_INT >= 34 &&
+            learningHooks?.polishProse(editor) == true && !needsBoundary) {
+            val word = learningHooks?.polishTypedToken()
+            if (word != null && commitStreetTitle(conn,word,text == " ")) return
+        }
         val typedDot = if (text == " " && !isKeyRepeat && config.smart_punctuation &&
             learningHooks?.polishProse(editor) == true) learningHooks?.polishTypedToken()?.takeIf { word ->
             PolishAbbreviation.eligible(word) && runCatching {
@@ -988,6 +1003,36 @@ class KeyEventHandler(
         }
         autocap.typed(textToCommit)
         recv.handle_text_typed(textToCommit.toString())
+        if (textToCommit.lastOrNull()?.isLetter() != true) autocap.clearWordChoice()
+    }
+
+    private fun commitStreetTitle(conn: InputConnection, word: String, spaceKey: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < 34) return false
+        val lower = PolishAbbreviation.automaticTitle(word) ?: return false
+        val end = runCatching {
+            val et = getCursorPos(conn) ?: return false
+            if (et.selectionStart < word.length || et.selectionStart != et.selectionEnd ||
+                conn.getTextAfterCursor(1,0)?.isEmpty() != true) return false
+            val left = conn.getTextBeforeCursor(48,0)?.toString() ?: return false
+            if (!left.endsWith(word) || PolishAbbreviation.key(left.dropLast(word.length)) != "ul") return false
+            val snapshot = et.text ?: return false
+            if (et.selectionStart > snapshot.length ||
+                snapshot.subSequence(et.selectionStart-word.length, et.selectionStart).toString() != word) return false
+            et.startOffset + et.selectionStart
+        }.getOrNull() ?: return false
+        val addSpace = spaceKey || (Config.globalConfig().edit_behavior ?: EditBehaviorOptions()).punctuationAddSpace
+        val suffix = if (addSpace) ". " else "."
+        if (!conn.replaceText(end-word.length,end,lower+suffix,1,null)) return false
+        noteEditorTextMutation(conn)
+        if (addSpace) {
+            if (spaceKey) rememberDot(conn,lower,end+2)
+            recv.markAutoSpacePending(end+2)
+        } else recv.setLastSpaceAutoInserted(false)
+        lastTypedChar = '.'
+        autocap.clearWordChoice()
+        autocap.typed(suffix)
+        recv.handle_text_typed(suffix)
+        return true
     }
 
     /**

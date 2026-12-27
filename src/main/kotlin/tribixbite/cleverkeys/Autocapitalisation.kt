@@ -22,6 +22,39 @@ class Autocapitalisation(
     private var editorInfo: EditorInfo? = null
     private var capsMode = 0
 
+    // Null means untouched. A cancelled Shift is an explicit choice.
+    // Once typing starts, a prefix owns that choice independently of the next swipe.
+    internal var manualShift: Boolean? = null
+        private set
+    internal var typedLower = false
+        private set
+    internal var typedStreet = false
+        private set
+    private var streetLatch = false
+
+    internal fun chooseShift(value: Boolean?) {
+        handler.removeCallbacks(delayed_callback)
+        shouldEnableShift = false
+        shouldUpdateCapsMode = false
+        streetLatch = false
+        manualShift = value
+    }
+
+    internal fun clearWordChoice() {
+        manualShift = null
+        typedLower = false
+        typedStreet = false
+        streetLatch = false
+    }
+
+    internal fun suggestionCommitted(text: String) {
+        clearWordChoice()
+        shouldEnableShift = false
+        // Suggestion commits bypass typed(). Refresh Shift after automatic dots too.
+        shouldUpdateCapsMode = text.trimEnd().lastOrNull()?.let { it in ".!?…" } == true
+        callback(true)
+    }
+
     /** Keep track of the cursor to recognize cursor movements from typing. */
     private var cursor = 0
 
@@ -34,6 +67,9 @@ class Autocapitalisation(
      * event.
      */
     fun started(info: EditorInfo, ic: InputConnection) {
+        clearWordChoice()
+        handler.removeCallbacks(delayed_callback)
+        cursor = info.initialSelStart.coerceAtLeast(0)
         this.ic = ic
         editorInfo = info
         // Check inputType for CAP_MODE flags
@@ -56,6 +92,12 @@ class Autocapitalisation(
     }
 
     fun typed(c: CharSequence) {
+        if (c.firstOrNull()?.isLetter() == true) {
+            if (manualShift != null) typedLower = manualShift == false
+            if (streetLatch) typedStreet = true
+            manualShift = null
+            streetLatch = false
+        }
         for (i in c.indices) {
             type_one_char(c[i])
         }
@@ -63,6 +105,7 @@ class Autocapitalisation(
     }
 
     fun event_sent(code: Int, meta: Int) {
+        if (code != KeyEvent.KEYCODE_DEL || cursor <= 1) clearWordChoice()
         if (meta != 0) {
             shouldEnableShift = false
             shouldUpdateCapsMode = false
@@ -81,6 +124,7 @@ class Autocapitalisation(
     }
 
     fun stop() {
+        clearWordChoice()
         shouldEnableShift = false
         shouldUpdateCapsMode = false
         callback_now(true)
@@ -113,6 +157,7 @@ class Autocapitalisation(
         if (new_cursor == cursor) { // Just typing
             return
         }
+        if (old_cursor != new_cursor) clearWordChoice()
         if (new_cursor == 0 && ic != null) {
             // Detect whether the input box has been cleared
             val t = ic?.getTextAfterCursor(1, 0)
@@ -126,12 +171,21 @@ class Autocapitalisation(
     }
 
     private val delayed_callback = Runnable {
+        if (manualShift != null) return@Runnable
         if (shouldUpdateCapsMode && ic != null) {
-            val prefix = if (enabled && capsMode == InputType.TYPE_TEXT_FLAG_CAP_SENTENCES &&
+            val config = Config.globalConfig()
+            val prefix = if (config.autocapitalisation && (capsMode == 0 ||
+                capsMode == InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) &&
                 polishProse?.invoke(editorInfo) == true) PolishAbbreviation.prefix(ic,editorInfo) else null
-            shouldEnableShift = if (prefix != null) PolishAbbreviation.startsSentence(prefix,editorInfo)
+            streetLatch = prefix != null && !config.herbert_live_enabled && PolishAbbreviation.afterStreet(prefix)
+            shouldEnableShift = if (prefix != null) streetLatch ||
+                PolishAbbreviation.startsSentence(prefix,editorInfo) ||
+                (!config.herbert_live_enabled && config.polish_tiny_v3 &&
+                    (config.edit_behavior ?: EditBehaviorOptions()).showCaseVariants &&
+                    PolishAbbreviation.canFinish(prefix) &&
+                    PolishAbbreviation.newSentence(prefix,TinyPolishRuntime.boundaries))
                 else shouldCapitalizeAtCursor(ic, editorInfo, enabled,
-                    options = Config.globalConfig().edit_behavior ?: EditBehaviorOptions())
+                    options = config.edit_behavior ?: EditBehaviorOptions())
             vlog { "AUTOCAP callback: enabled=$enabled, shouldEnableShift=$shouldEnableShift" }
             shouldUpdateCapsMode = false
         }

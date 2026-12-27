@@ -688,6 +688,12 @@ class Pointers(
             _handler.onPointerFlagsChanged(null)
             return
         }
+        // A tap on an automatic latch is an explicit "lowercase once".
+        // A parked-word edit has already consumed its tap above.
+        val shiftTap = ptr_value?.getKind() == KeyValue.Kind.Modifier &&
+            ptr_value.getModifier() == KeyValue.Modifier.SHIFT &&
+            ptr.hasFlagsAny(FLAG_P_LATCHABLE) && ptr.gesture == null &&
+            !ptr.hasLeftStartingKey && countActivePointers() == 1
         val latched = getLatched(ptr)
         if (BuildConfig.ENABLE_VERBOSE_LOGGING) Log.d("Pointers", "onTouchUp path: latched=$latched, ptr.flags=0x${ptr.flags.toString(16)}, isLatchable=${(ptr.flags and FLAG_P_LATCHABLE) != 0}")
         if (latched != null) { // Already latched
@@ -700,6 +706,7 @@ class Pointers(
             } else { // Otherwise, unlatch
                 if (BuildConfig.ENABLE_VERBOSE_LOGGING) Log.d("Pointers", "Path: Unlatching")
                 removePtr(latched)
+                if (shiftTap) _handler.onShiftChoice(false)
                 _handler.onPointerUp(ptr_value, ptr.modifiers)
             }
         } else if ((ptr.flags and FLAG_P_LATCHABLE) != 0) {
@@ -710,6 +717,7 @@ class Pointers(
             }
             ptr.flags = ptr.flags or FLAG_P_LATCHED
             ptr.pointerId = -1
+            if (shiftTap) _handler.onShiftChoice(if (ptr.hasFlagsAny(FLAG_P_LOCKED)) null else true)
             _handler.onPointerFlagsChanged(null)
         } else {
             if (BuildConfig.ENABLE_VERBOSE_LOGGING) Log.d("Pointers", "Regular key up: clearing latched, value=$ptr_value, ptrs_before=${_ptrs.size}")
@@ -1204,6 +1212,9 @@ class Pointers(
     /** Make a pointer into the locked state. */
     private fun lockPointer(ptr: Pointer, hapticEvent: HapticEvent? = null) {
         ptr.flags = (ptr.flags and FLAG_P_DOUBLE_TAP_LOCK.inv()) or FLAG_P_LOCKED
+        val value = ptr.value
+        if (value?.getKind() == KeyValue.Kind.Modifier && value.getModifier() == KeyValue.Modifier.SHIFT)
+            _handler.onShiftChoice(null)
         _handler.onPointerFlagsChanged(hapticEvent)
     }
 
@@ -2220,6 +2231,7 @@ class Pointers(
 
     interface IPointerEventHandler {
         fun tryWordCapitalization(): Boolean = false
+        fun onShiftChoice(enabled: Boolean?) {}
         /** Key can be modified or removed by returning [null]. */
         fun modifyKey(k: KeyValue?, mods: Modifiers): KeyValue?
 

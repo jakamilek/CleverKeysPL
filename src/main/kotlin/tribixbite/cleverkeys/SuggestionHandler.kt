@@ -1310,7 +1310,8 @@ class SuggestionHandler(
             return
         }
 
-        fun initialForSwipe(prefix: String?): Boolean = if (prefix != null) {
+        val manualLower = !shiftLocked && !shiftActive && !passwordField && keyeventhandler.lowerNextWord()
+        fun initialForSwipe(prefix: String?): Boolean = if (manualLower) false else if (prefix != null) {
             config.autocapitalisation && PolishAbbreviation.startsSentence(
                 prefix, editorInfo, allowAdjacent = config.auto_space_before_suggestion)
         } else Autocapitalisation.shouldCapitalizeAtCursor(ic, editorInfo, config.autocapitalisation,
@@ -1408,7 +1409,7 @@ class SuggestionHandler(
             val order = listOf(tinyIndex) + learnedSlate.words.indices.filter { it != tinyIndex }
             learnedSlate.copy(words = order.map { learnedSlate.words[it] },
                 scores = order.map { learnedSlate.scores[it] })
-        } else if (polishCasePicker != null && !passwordField && !shiftActive &&
+        } else if (polishCasePicker != null && !manualLower && !passwordField && !shiftActive &&
             !shiftLocked && !autocapAtCursor && config.polish_case_ranking &&
             config.swipe_engine_mode == "polish_hybrid" && !config.herbert_live_enabled &&
             learnedSlate.promotedIndex == null && learnedSlate.languages == null &&
@@ -1447,7 +1448,7 @@ class SuggestionHandler(
         }
         val surfaceSlate = SwipeSurfaceVariants.expand(
             rescoredPredictions, rescoredScores, rescored.languages,
-            provider, shiftActive || autocapAtCursor, shiftLocked,
+            if (manualLower) null else provider, shiftActive || autocapAtCursor, shiftLocked,
             (config.edit_behavior ?: EditBehaviorOptions()).showCaseVariants,
         )
         fun publishSwipeSlate(rankedSlate: SwipeSurfaceVariants.Slate) {
@@ -1536,14 +1537,14 @@ class SuggestionHandler(
                 }
             }
 
-            val streetTitle = config.autocapitalisation && topLanguage == "pl" && barLanguages == null &&
+            val streetTitle = !manualLower && config.autocapitalisation && topLanguage == "pl" && barLanguages == null &&
                 !config.herbert_live_enabled && PolishAbbreviation.streetName(abbreviationPrefix,barWords.firstOrNull().orEmpty())
-            val pairedCase = abbreviationPrefix != null && (streetTitle || PolishAbbreviation.canFinish(abbreviationPrefix)) &&
+            val pairedCase = !manualLower && abbreviationPrefix != null && (streetTitle || PolishAbbreviation.canFinish(abbreviationPrefix)) &&
                 topLanguage == "pl" && barLanguages == null && !config.herbert_live_enabled &&
                 (config.edit_behavior ?: EditBehaviorOptions()).showCaseVariants
             val preferTitle = streetTitle || (pairedCase && config.autocapitalisation && config.polish_tiny_v3 &&
                 PolishAbbreviation.newSentence(abbreviationPrefix.orEmpty(),TinyPolishRuntime.boundaries))
-            val nameOnly = if (abbreviationPrefix != null && topLanguage == "pl" && barLanguages == null &&
+            val nameOnly = if (!manualLower && abbreviationPrefix != null && topLanguage == "pl" && barLanguages == null &&
                 !shiftLocked && !config.herbert_live_enabled && leader.isNotEmpty())
                 provider?.lookup(leader)?.capitalization?.variants?.singleOrNull()?.surface?.let {
                     it.firstOrNull()?.isUpperCase() == true && it.equals(leader,true)
@@ -1553,6 +1554,7 @@ class SuggestionHandler(
                 showAlternative = pairedCase,
                 lowerIsKnown = (streetTitle || pairedCase) && leader.lowercase() in casedPredictions)
 
+            if (manualLower) PolishStripCase.lowerChoices(barWords,barScores,barMetas)
             val polishStrip = topLanguage == "pl" && !passwordField && polishProse(editorInfo) &&
                 barLanguages?.all { it == "pl" } != false
             val caseMode = PolishStripCase.mode(shiftLocked,
@@ -1775,7 +1777,8 @@ class SuggestionHandler(
                         PolishSuggestionOrder.move(if (preferDot) committedWord else dotted,1,barWords,barScores,barMetas)
                         barMetas[1] = barMetas[1].copy(preserveExactCase = true)
                     }
-                    if (polishStrip) PolishStripCase.finish(barWords,caseMode,provider,committed = true)
+                    if (manualLower) PolishStripCase.lowerChoices(barWords,barScores,barMetas,committed = true)
+                    else if (polishStrip) PolishStripCase.finish(barWords,caseMode,provider,committed = true)
                     // Re-display the augmented+transformed correction list (D1: possessives persist in
                     // the final swipe bar).
                     bar.setSuggestionsWithScores(barWords, barScores, barMetas)
@@ -1796,7 +1799,7 @@ class SuggestionHandler(
             }
         }
         if (!tryHerbertSwipe(surfaceSlate, ic, editorInfo, topLanguage, provider,
-                shiftActive || shiftLocked || autocapAtCursor || casedPredictions != predictions,
+                manualLower || shiftActive || shiftLocked || autocapAtCursor || casedPredictions != predictions,
                 origin ?: SuggestionOrigin.forSwipeEngineMode(config.swipe_engine_mode), ::publishSwipeSlate)) {
             publishSwipeSlate(surfaceSlate)
         }
@@ -2152,6 +2155,13 @@ class SuggestionHandler(
             }
         }
 
+        // A spelling correction may have restored a dictionary capital.
+        // Keep its spelling but honour the user's explicitly cancelled Shift.
+        if (word.firstOrNull()?.isLowerCase() == true && (keyeventhandler.lowerNextWord() ||
+                keyeventhandler.lowerTypedWord() && isManualSelection)) {
+            processedWord = PolishStripCase.lowerInitial(processedWord)
+        }
+
         // W8 (audit 2026-09-26): with swipe_on_password_fields opted in, swipe commits (and taps
         // on the swipe alternates) reach this method from a password field. The text is still
         // committed — the user asked for that — but NOTHING about it may be learned. Detected
@@ -2483,6 +2493,7 @@ class SuggestionHandler(
                     }
                 }
                 keyeventhandler.noteEditorTextMutation(inputConnection)
+                if (accepted) keyeventhandler.suggestionCommitted(textToInsert)
                 if (accepted && addDot) keyeventhandler.rememberDot(inputConnection,capitalizedWord,
                     if (preCommitCursorPos < 0) -1 else preCommitCursorPos + textToInsert.length)
                 comma?.undo?.let { keyeventhandler.rememberPolishComma(it) }
@@ -3070,12 +3081,16 @@ class SuggestionHandler(
             activeLanguageCode() == "pl"
 
     private fun streetChoicesAtCursor(ic: InputConnection?, info: EditorInfo?, partial: String): List<String>? {
-        if (!PolishAbbreviation.streetCandidate(partial) || ic == null || !polishProse(info) ||
+        val title = if (keyeventhandler.automaticStreetInitial()) PolishAbbreviation.automaticTitle(partial) else null
+        if (!PolishAbbreviation.streetCandidate(title ?: partial) || ic == null || !polishProse(info) ||
             contextTracker.getCurrentWordSuffix().isNotEmpty()) return null
         return runCatching {
             if (!ic.getSelectedText(0).isNullOrEmpty() || ic.getTextAfterCursor(1,0)?.isEmpty() != true)
                 return null
-            PolishAbbreviation.streetChoices(partial, ic.getTextBeforeCursor(48,0)?.toString().orEmpty())
+            val before = ic.getTextBeforeCursor(48,0)?.toString().orEmpty()
+            if (title != null && before.endsWith(partial))
+                PolishAbbreviation.streetChoices(title, before.dropLast(partial.length)+title)
+            else PolishAbbreviation.streetChoices(partial,before)
         }.getOrNull()
     }
 
@@ -3595,6 +3610,7 @@ class SuggestionHandler(
                         // Check BEFORE autocorrect so this works even if autocorrect is disabled
                         val capitalizedWord = capitalizeIWord(completedWord)
                         val needsICapitalization = text == " " && !inTermuxApp && !stemUnmerged &&
+                            !keyeventhandler.lowerTypedWord() &&
                             capitalizedWord != completedWord
 
                         if (needsICapitalization) {
@@ -3625,7 +3641,8 @@ class SuggestionHandler(
                         val beforeTap = ic?.getTextBeforeCursor(72, 0)
                         val inNonProseToken = AutocorrectContextGuard.isNonProseContext(beforeTap)
                         if (text == " " && typedThisSession && !stemUnmerged && !inTermuxApp &&
-                            config.autocapitalisation && !config.herbert_live_enabled && ic != null &&
+                            !keyeventhandler.lowerTypedWord() && config.autocapitalisation &&
+                            !config.herbert_live_enabled && ic != null &&
                             beforeTap != null && beforeTap.contains('.') && beforeTap.endsWith("$completedWord ") &&
                             PolishAbbreviation.streetName(beforeTap.dropLast(completedWord.length+1).toString(),completedWord) &&
                             completedWord.first().isLowerCase() && polishProse(editorInfo) &&
@@ -3654,7 +3671,8 @@ class SuggestionHandler(
                                 // Preserve original capitalization pattern
                                 correctedWord = preserveCapitalization(completedWord, correctedWord)
                                 // Also apply I-word capitalization
-                                correctedWord = capitalizeIWord(correctedWord)
+                                correctedWord = if (keyeventhandler.lowerTypedWord())
+                                    PolishStripCase.lowerInitial(correctedWord) else capitalizeIWord(correctedWord)
 
                                 ic?.let { inputConnection ->
                                     // At this point:
@@ -4222,10 +4240,11 @@ class SuggestionHandler(
                                     partial == "sw" && prefix != null && PolishAbbreviation.key(prefix) == "ul" -> "św."
                                     else -> PolishAbbreviation.compound(partial)
                                 }
-                                val streetTitle = config.autocapitalisation && !config.herbert_live_enabled &&
+                                val manualLower = keyeventhandler.lowerTypedWord() && !shouldCapitalize
+                                val streetTitle = !manualLower && config.autocapitalisation && !config.herbert_live_enabled &&
                                     PolishAbbreviation.streetName(prefix,finalWords.firstOrNull().orEmpty())
                                 val showVariants = (config.edit_behavior ?: EditBehaviorOptions()).showCaseVariants
-                                val paired = prefix != null && PolishAbbreviation.canFinish(prefix) && showVariants
+                                val paired = !manualLower && prefix != null && PolishAbbreviation.canFinish(prefix) && showVariants
                                 val initial = paired && config.autocapitalisation && config.polish_tiny_v3 &&
                                     !config.herbert_live_enabled &&
                                     PolishAbbreviation.newSentence(prefix.orEmpty(),TinyPolishRuntime.boundaries)
@@ -4247,7 +4266,8 @@ class SuggestionHandler(
                                 }
                                 val mode = PolishStripCase.mode(capsLockProvider?.invoke() == true,
                                     shouldCapitalize || initial,streetTitle)
-                                PolishStripCase.finish(w,mode,provider)
+                                if (manualLower && mode != PolishStripCase.Mode.LOCKED) PolishStripCase.lowerChoices(w,s,m)
+                                else PolishStripCase.finish(w,mode,provider)
                                 bar.setSuggestionsWithScores(w,s,m)
                                 return@post
                             }

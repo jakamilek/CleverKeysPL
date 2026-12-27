@@ -306,6 +306,51 @@ class AutocapitalisationTest {
         verify { mockCallback.update_shift_state(false, any()) }
     }
 
+    @Test fun manualOffBlocksDelayedCapitalizationUntilOneCommit() {
+        enableAutocap()
+        every { mockIc.getCursorCapsMode(any()) } returns InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        autocap.typed(". ")
+        autocap.chooseShift(false)
+        clearMocks(mockCallback,answers = false)
+        runCapturedCallback()
+        verify(exactly = 0) { mockCallback.update_shift_state(true,any()) }
+        assertThat(autocap.manualShift).isFalse()
+        autocap.suggestionCommitted("anna ")
+        assertThat(autocap.manualShift).isNull()
+        autocap.typed(". ")
+        runCapturedCallback()
+        verify(exactly = 1) { mockCallback.update_shift_state(true,any()) }
+    }
+
+    @Test fun manualOffProtectsTheTypedPrefixAndDoesNotLeakToTheNextField() {
+        enableAutocap()
+        autocap.chooseShift(false)
+        autocap.typed("a")
+        autocap.typed("n")
+        assertThat(autocap.typedLower).isTrue()
+        assertThat(autocap.manualShift).isNull()
+        autocap.clearWordChoice()
+        assertThat(autocap.typedLower).isFalse()
+        autocap.chooseShift(false)
+        enableAutocap()
+        assertThat(autocap.manualShift).isNull()
+    }
+
+    @Test fun committedAddressUpdatesTheVisibleShiftBeforeTheNextLetter() {
+        enableAutocap()
+        autocap.polishProse = { true }
+        mockConfig.herbert_live_enabled = false
+        every { mockIc.getSelectedText(any()) } returns null
+        every { mockIc.getTextAfterCursor(any(),any()) } returns ""
+        for (prefix in listOf("Sklep na ul. ","Sklep na ul. św. ","Zapytaj np. ")) {
+            every { mockIc.getTextBeforeCursor(any(),any()) } returns prefix
+            clearMocks(mockCallback,answers = false)
+            autocap.suggestionCommitted(prefix.substringBeforeLast(' ').substringAfterLast(' ') + " ")
+            runCapturedCallback()
+            verify(exactly = 1) { mockCallback.update_shift_state(!prefix.contains("np."),true) }
+        }
+    }
+
     @Test fun polishReplyAndEllipsisUseTheLiveEditorWhenTypingByHand() {
         enableAutocap()
         autocap.polishProse = { true }
