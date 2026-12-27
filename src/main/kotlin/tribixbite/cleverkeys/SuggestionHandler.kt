@@ -3081,7 +3081,8 @@ class SuggestionHandler(
             activeLanguageCode() == "pl"
 
     private fun streetChoicesAtCursor(ic: InputConnection?, info: EditorInfo?, partial: String): List<String>? {
-        val title = if (keyeventhandler.automaticStreetInitial()) PolishAbbreviation.automaticTitle(partial) else null
+        val title = if (partial.firstOrNull()?.isUpperCase() == true && keyeventhandler.automaticStreetInitial())
+            PolishAbbreviation.automaticTitle(partial) else null
         if (!PolishAbbreviation.streetCandidate(title ?: partial) || ic == null || !polishProse(info) ||
             contextTracker.getCurrentWordSuffix().isNotEmpty()) return null
         return runCatching {

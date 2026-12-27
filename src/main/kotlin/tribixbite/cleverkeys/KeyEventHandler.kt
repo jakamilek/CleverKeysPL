@@ -1010,14 +1010,17 @@ class KeyEventHandler(
         if (Build.VERSION.SDK_INT < 34) return false
         val lower = PolishAbbreviation.automaticTitle(word) ?: return false
         val end = runCatching {
-            val et = getCursorPos(conn) ?: return false
-            if (et.selectionStart < word.length || et.selectionStart != et.selectionEnd ||
+            // The cursor-only request asks for zero characters. The title must be
+            // present in the same editor snapshot as the caret used to replace it.
+            val req = ExtractedTextRequest().apply { hintMaxChars = 48; hintMaxLines = 1 }
+            val et = conn.getExtractedText(req,0) ?: return false
+            if (et.startOffset < 0 || et.selectionStart < word.length || et.selectionStart != et.selectionEnd ||
                 conn.getTextAfterCursor(1,0)?.isEmpty() != true) return false
-            val left = conn.getTextBeforeCursor(48,0)?.toString() ?: return false
-            if (!left.endsWith(word) || PolishAbbreviation.key(left.dropLast(word.length)) != "ul") return false
             val snapshot = et.text ?: return false
-            if (et.selectionStart > snapshot.length ||
-                snapshot.subSequence(et.selectionStart-word.length, et.selectionStart).toString() != word) return false
+            if (et.selectionStart > snapshot.length) return false
+            val left = snapshot.subSequence(maxOf(0,et.selectionStart-48),et.selectionStart).toString()
+            if (!left.endsWith(word) || PolishAbbreviation.key(left.dropLast(word.length)) != "ul") return false
+            if (conn.getTextBeforeCursor(left.length,0)?.toString() != left) return false
             et.startOffset + et.selectionStart
         }.getOrNull() ?: return false
         val addSpace = spaceKey || (Config.globalConfig().edit_behavior ?: EditBehaviorOptions()).punctuationAddSpace
