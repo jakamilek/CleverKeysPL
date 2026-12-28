@@ -1936,6 +1936,60 @@ class SwipeAutocapCommitTest {
         verify { bar.clearSuggestions() }
     }
 
+    @Test fun missingInitialUsesNearbyKeysAtTheRealGestureStart() {
+        val keys = ArrayList<SwipeKey>()
+        listOf("qwertyuiop","asdfghjkl","zxcvbnm").forEachIndexed { row, labels ->
+            labels.forEachIndexed { col, ch ->
+                keys.add(SwipeKey(keys.size,ch.toString(),(col+0.5f+row*0.5f)/10f,
+                    (row+0.5f)/4f,0.1f,0.25f,row,col,true))
+            }
+        }
+        fun around(x: Float,w: String) = tribixbite.cleverkeys.swipe.missingStartKeys(
+            listOf(TracePoint(x,50f,0L),TracePoint(300f,150f,30L),TracePoint(750f,50f,90L)),
+            1000f,400f,keys,w)
+        val nearby = around(840f,"odpowiedzi")
+        check('p' in nearby && 'q' !in nearby && 'o' !in nearby && nearby.length <= 6)
+        check('p' !in around(780f,"odpowiedzi"))
+        check(around(100f,"odpowiedzi").isEmpty())
+        check(around(850f,"od").isEmpty())
+    }
+
+    @Test fun lateStartCanRescueADictionaryWordWithoutChangingAutoInsert() {
+        val (h,info) = liveFixture(contextText = "Moje ")
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.swipe_engine_mode = "polish_hybrid"
+        every { predictor.isInDictionary(any(),false) } answers { firstArg<String>() == "podpowiedzi" }
+        every { predictor.isWordDisabled(any()) } returns false
+        every { ic.commitText(any(),any()) } returns true
+        fun swipe(keys: String) {
+            h.handleSwipePredictionResults(listOf("odpowiedzi","odpowiedź","inne"), listOf(200,150,100),
+                ic,info,resources,false,false,inputCoordinator,polishStartKeys = keys)
+        }
+        swipe("ipkl")
+        check(barWords.take(3) == listOf("odpowiedzi","odpowiedź","podpowiedzi")) { barWords.toString() }
+        check(barWords.size == barScores.size && barWords.size == barMetas.size)
+        swipe("ikl")
+        check("podpowiedzi" !in barWords)
+        every { predictor.isWordDisabled("podpowiedzi") } returns true
+        swipe("ipkl")
+        check("podpowiedzi" !in barWords)
+        verify(exactly = 3) { ic.commitText("odpowiedzi ",1) }
+    }
+
+    @Test fun omittedFirstKeyReusesScoreAndProtectsTheExistingPair() {
+        every { predictor.isInDictionary(any(),false) } answers { firstArg<String>() == "potok" }
+        every { predictor.isWordDisabled(any()) } returns false
+        val w = mutableListOf("otok","raz","rano","potok")
+        val s = mutableListOf(100,90,80,40)
+        val m = w.map { SuggestionMeta(SuggestionOrigin.DICTIONARY_PREFIX) }.toMutableList()
+        check(PolishSuggestionOrder.missingInitial("p",w,s,m,predictor))
+        check(w == listOf("otok","raz","potok","rano") && s == listOf(100,90,40,80))
+        w[1] = "która"; w[2] = "którą"
+        check(!PolishSuggestionOrder.missingInitial("p",w,s,m,predictor))
+        check(w.take(3) == listOf("otok","która","którą"))
+    }
+
     @Test fun shortHintLeavesTheFirstTwoAndTheCommitUnchanged() {
         val (h, info) = liveFixture()
         config.herbert_live_enabled = false

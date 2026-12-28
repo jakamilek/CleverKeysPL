@@ -22,7 +22,8 @@ data class PredictionResult @JvmOverloads constructor(
     val polishCasePicker: PolishCasePicker? = null,
     val combinedPolish: Boolean = false,
     val reviewScores: Map<String, SwipeEvidence> = emptyMap(),
-    val shortPolishHint: String? = null
+    val shortPolishHint: String? = null,
+    val polishStartKeys: String = ""
 )
 
 /** Pre-display votes and geometric posterior, each on its own 0..1000 scale. */

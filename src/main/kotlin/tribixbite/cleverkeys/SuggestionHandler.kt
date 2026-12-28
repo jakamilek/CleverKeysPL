@@ -1338,7 +1338,8 @@ class SuggestionHandler(
         polishCasePicker: PolishCasePicker? = null,
         combinedPolish: Boolean = false,
         reviewScores: Map<String, SwipeEvidence> = emptyMap(),
-        shortPolishHint: String? = null
+        shortPolishHint: String? = null,
+        polishStartKeys: String = ""
     ) {
         // Swipe results replace whatever the bar shows — any next-word display state ends here,
         structuredCompletionOffer = null
@@ -1800,8 +1801,12 @@ class SuggestionHandler(
                             PolishSuggestionOrder.pairStrip(barWords, barScores, barMetas, predictor, visibleHint) { a, b ->
                                 tiny?.preferEnding(endingContext, a, b) == true
                             }
-                            if (visibleHint == null)
-                                PolishSuggestionOrder.adjacentEnding(barWords,barScores,barMetas,predictor)
+                            if (visibleHint == null && !shiftLocked) {
+                                val sameWord = predictions.firstOrNull()?.equals(barWords.firstOrNull(),true) == true
+                                if (!sameWord || !PolishSuggestionOrder.missingInitial(
+                                        polishStartKeys,barWords,barScores,barMetas,predictor))
+                                    PolishSuggestionOrder.adjacentEnding(barWords,barScores,barMetas,predictor)
+                            }
                         }
                     }
 

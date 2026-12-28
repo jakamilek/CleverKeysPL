@@ -441,8 +441,14 @@ class GeometricEngineAdapter(
                                 trace, frameWidthPx, frameHeightPx, ranked.words, memo.protectedSpellings
                             )
                     } else null
+                    // Keep the first point on the worker. Only a few possible
+                    // leading letters travel with this particular decode.
+                    val startKeys = if (hint == null && memo.dictionary.language == "pl" &&
+                        Config.globalConfig().swipe_engine_mode == "polish_hybrid")
+                        missingStartKeys(trace,frameWidthPx,frameHeightPx,mapped.geometry.keys,
+                            displayed.words.firstOrNull()) else ""
                     if (ranked !== base) displayed.copy(
-                        shortPolishHint = hint,
+                        shortPolishHint = hint, polishStartKeys = startKeys,
                         combinedPolish = true,
                         reviewScores = ranked.words.take(10).mapIndexed { index, word ->
                             val position = base.words.indexOf(word)
@@ -450,7 +456,8 @@ class GeometricEngineAdapter(
                                 ranked.scores[index],base.scores.getOrNull(position) ?: 0)
                         }.toMap(),
                         polishCasePicker = if (cases == null) null else cases::pickAtCursor
-                    ) else if (hint == null) displayed else displayed.copy(shortPolishHint = hint)
+                    ) else if (hint == null && startKeys.isEmpty()) displayed
+                    else displayed.copy(shortPolishHint = hint, polishStartKeys = startKeys)
                 }
                 postIfNewest(generation, result, onResult)
             } catch (e: InterruptedException) {
@@ -874,6 +881,37 @@ internal fun widenPolishTrace(
             dl * ((4f - x) / 2f).coerceIn(0f, 1f)
         if (shift == 0f) p else TracePoint(p.x + shift, p.y, p.tMillis)
     }
+}
+
+// A late start near the first recognized letter can hide a preceding
+// neighbour. Use the actual layout, not a hardcoded keyboard or word pair.
+internal fun missingStartKeys(points: List<TracePoint>, width: Float, height: Float,
+                              keys: List<SwipeKey>, word: String?): String {
+    if (word == null || word.length !in 4..32 || !word.all(Char::isLetter) ||
+        points.size < 3 || width <= 0f || height <= 0f) return ""
+    val first = word.first().lowercaseChar()
+    val accent = "ąćęłńóśźż".indexOf(first)
+    val start = if (accent < 0) first else "acelnoszz"[accent]
+    val key = keys.firstOrNull { it.isLetterNode && it.label.singleOrNull() == start } ?: return ""
+    if (key.w <= 0f || key.h <= 0f) return ""
+    val x = points.first().x/width
+    val y = points.first().y/height
+    fun dist2(k: SwipeKey, u: Float, v: Float): Float {
+        val dx = (k.cx-u)/key.w
+        val dy = (k.cy-v)/key.h
+        return dx*dx + dy*dy
+    }
+    if (dist2(key,x,y) !in 0f..1.0f) return ""
+    val nearby = ArrayList<Pair<Char,Float>>(6)
+    for (other in keys) {
+        val letter = other.label.singleOrNull() ?: continue
+        if (!other.isLetterNode || letter !in 'a'..'z' || letter == start ||
+            dist2(other,key.cx,key.cy) !in 0.25f..2.26f) continue
+        val distance = dist2(other,x,y)
+        if (distance <= 2.26f) nearby.add(letter to distance)
+    }
+    nearby.sortBy { it.second }
+    return nearby.take(6).joinToString("") { it.first.toString() }
 }
 
 // A display-only alternative for straight strokes over neighbouring keys.

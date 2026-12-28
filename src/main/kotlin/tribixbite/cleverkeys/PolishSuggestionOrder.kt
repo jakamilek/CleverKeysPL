@@ -35,6 +35,27 @@ internal object PolishSuggestionOrder {
         metas.add(target, meta)
     }
 
+    // The full remainder must match. Probe only the short list from this
+    // gesture; no second decode, dictionary scan or change to the commit.
+    fun missingInitial(keys: String, words: MutableList<String>, scores: MutableList<Int>,
+                       metas: MutableList<SuggestionMeta>, predictor: Predictor): Boolean {
+        val word = words.firstOrNull() ?: return false
+        if (keys.isEmpty() || word.length !in 4..32 || !word.all(Char::isLetter) ||
+            !word.drop(1).all(Char::isLowerCase) || words.size != scores.size ||
+            words.size != metas.size || (words.size >= 3 && ending(words[1]) == words[2])) return false
+        val base = word.lowercase()
+        val forms = keys.take(6).map { it + base }
+        fun enabled(key: String) = predictor.isInDictionary(key,false) && !predictor.isWordDisabled(key)
+        // Prefer a surviving engine candidate. Reuse its score and provenance.
+        val existing = words.firstOrNull { it.lowercase() in forms && enabled(it.lowercase()) }
+        if (existing != null && words.indexOf(existing) <= 2) return true
+        val other = existing ?: forms.firstOrNull(::enabled)?.let {
+            if (word.first().isUpperCase()) it.replaceFirstChar { c -> c.uppercaseChar() } else it
+        } ?: return false
+        move(other,minOf(2,words.size),words,scores,metas)
+        return true
+    }
+
     // A neighbouring Y/U release is evidence for an alternative, never an
     // automatic correction. Do not evict an existing paired spelling.
     fun adjacentEnding(words: MutableList<String>, scores: MutableList<Int>,
