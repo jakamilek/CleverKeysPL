@@ -142,6 +142,12 @@ reproduce these assets locally. The two Polish APK workflows do this automatical
 Keep the mapped dictionary and optional sentence classifier in :pl_spell.
 Run the separate Context58Test audit for real-word substitutions and clean controls.
 
+[v5.8.1 and v5.9](scripts/pl_tiny_context/V59.md) keep the Android editor probe
+independent of the direct session. Never draw local marks in the test editor.
+Only a disconnected probe gets a single retry within the original time limit.
+The interior-key fallback reuses the PolishSpelling worker and its display slot.
+Keep personal gesture observation out of ranking and keep :pl_spell off the swipe path.
+
 ## Dictionary Manager large-list loading (2026-10-11)
 
 The first exact-lookup fix passed CI but the maintainer still reports slow loading

@@ -213,3 +213,20 @@ typed in an earlier session usually shows nothing. See
 ## Current Polish trial overrides (2026-10-03)
 
 The legacy pipeline description above is historical. Cursor prediction presentation is owned by SuggestionHandler, not a duplicate InputCoordinator pipeline. See [editor-prediction-integrity.md](editor-prediction-integrity.md) for the authoritative current behavior: revisions reject stale UI posts, all collapsed caret notifications trigger synchronization, pending own-edit acknowledgements do not swallow reads, and ExactAdd is a dictionary-only action for the full live token shown first in the bar. It does not delete or recommit editor text.
+
+## Polish Hybrid display alternatives (v5.9)
+
+The optional suggestion for an interior key uses only the current stroke and the
+unmerged Polish pack. PolishSpelling builds a sorted array of path hashes and
+frequency ordinals in the background. Every hit requires an exact folded-path
+comparison. A more frequent reading wins for identical paths. Check at most one
+neighbour substitution inside 5–12-letter, non-repeating paths, subject to a full
+32-point distance comparison, ambiguity margin and custom-word guards. The offer
+shares the existing shortPolishHint display slot. It does not change model scores,
+the insertion or the personal gesture profile. The profile only observes endpoints.
+The system spell checker and optional context model remain outside gesture decoding.
+
+The diagnostic screen in :pl_spell requests a fresh session once after 5 seconds
+only if disconnected. It invalidates stale callbacks and still stops waiting at
+12 seconds. The editable sample only counts actual Android SuggestionSpan marks.
+See [device checks and limitations](../../scripts/pl_tiny_context/V59.md).
