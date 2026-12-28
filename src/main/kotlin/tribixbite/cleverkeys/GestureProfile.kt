@@ -168,14 +168,13 @@ internal object GestureProfiles {
     private var dirty = false
     // The IME is direct-boot aware. Keep the profile in credential-encrypted storage.
     fun available(context: Context): Boolean = runCatching {
-        android.os.Build.VERSION.SDK_INT < 24 ||
-            context.getSystemService(android.os.UserManager::class.java)?.isUserUnlocked == true
+        val app = context.applicationContext ?: context
+        android.os.Build.VERSION.SDK_INT < 24 || (!app.isDeviceProtectedStorage &&
+            app.getSystemService(android.os.UserManager::class.java)?.isUserUnlocked == true)
     }.getOrDefault(false)
     private fun prefs(context: Context): android.content.SharedPreferences {
         val app = context.applicationContext ?: context
-        val owner = if (android.os.Build.VERSION.SDK_INT >= 24 && app.isDeviceProtectedStorage)
-            app.createCredentialProtectedStorageContext() else app
-        return owner.getSharedPreferences("pl_gesture_profile", Context.MODE_PRIVATE)
+        return app.getSharedPreferences("pl_gesture_profile", Context.MODE_PRIVATE)
     }
     private fun model(context: Context) = current ?: GestureProfile.read(prefs(context).getString("offsets",null))
         .also { current = it }
