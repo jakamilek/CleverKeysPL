@@ -98,6 +98,8 @@ nodes = list(ET.parse('context.xml').iter('node'))
 rows = {n.get('resource-id','').split('/')[-1]:n.get('text') for n in nodes if n.get('text')}
 print('PL58 Android service',rows.get('pl_result_local'),rows.get('pl_result_session'),rows.get('pl_result_context'))
 assert rows.get('pl_result_context','').startswith('4/4'), rows
+assert 'SGJP 4925425' in rows.get('pl_result_local',''), rows
+assert rows.get('pl_result_session','').startswith('2/2'), rows
 PY
 
 # Test the independent strip with Android spell checking OFF in a real Compose field.
