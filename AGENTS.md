@@ -129,6 +129,11 @@ and pack replacement is detected by file identity. Its JVM suite is PolishSpellC
 The [v5.7.2 strip](scripts/pl_tiny_context/V572.md) uses the same process via a
 non-exported Messenger service. A spelling action is independent of the ranked
 candidate list and rechecks the editor range on tap.
+Since [v5.7.3](scripts/pl_tiny_context/V573.md) this strip is opt-in and requires
+one whole selected word. The IME review model handles punctuation. Ending
+checks run in the system spelling service for clients supporting grammar.
+Polish typed autocorrection shows the correction and literal together.
+Keeping the literal and adding it to the dictionary are separate actions.
 
 ## Dictionary Manager large-list loading (2026-10-11)
 

@@ -1,13 +1,19 @@
 # Cursor-Aware Predictions
 
-## Polish spelling actions v5.7.2
+## Polish spelling actions v5.7.3
 
-[Device checks and scope](../../scripts/pl_tiny_context/V572.md). PolishSpellStrip checks
-the token at the caret or the exact selection after an idle period. Only the word
+[Device checks and scope](../../scripts/pl_tiny_context/V573.md). When enabled,
+PolishSpellStrip checks a single whole selected word after an idle period.
+A collapsed selection never schedules an editor read for this feature. Only the word
 crosses the private service boundary. The IME rejects stale replies by generation,
 editor identity, cursor range and a bounded surrounding text comparison. The strip
 uses independent action views, so the normal suggestion indices and swipe labels
 are preserved. The replacement reuses ReviewEditor when a full snapshot is available.
+
+TypedChoice metadata is independent of PolishSpellStrip. It keeps the proposed
+space correction and the literal adjacent. The literal can be kept before space
+or restored immediately after space. Both actions verify the editor bookmark.
+A separate ExactAdd tap is required for a dictionary write.
 
 ## Overview
 
