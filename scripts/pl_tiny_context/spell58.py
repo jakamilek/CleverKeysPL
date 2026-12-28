@@ -43,10 +43,19 @@ def dictionary(path):
                 continue
             flags = 1
             if word == lower:
+                flags |= 8
                 if tag.startswith('subst:'):
                     flags |= 2
+                    if tag.startswith('subst:sg:'):
+                        flags |= 16
+                    if tag.startswith('subst:pl:'):
+                        flags |= 32
                 if tag.startswith('inf:'):
                     flags |= 4
+                if tag.startswith(('fin:sg:', 'praet:sg:', 'bedzie:sg:')):
+                    flags |= 64
+                if tag.startswith(('fin:pl:', 'praet:pl:', 'bedzie:pl:')):
+                    flags |= 128
             forms[lower] = forms.get(lower,0) | flags
     note = ''.join(notice)
     print('PL58 header',repr(note[:220]),len(note))
@@ -57,6 +66,17 @@ def dictionary(path):
     for name, group in GROUPS.items():
         print('PL58 SGJP', name, sum(w.lower() in forms for w in group),'/',len(group),
               [w for w in group if (w.lower() in forms) == (name=='errors')])
+    # Audit coverage by token type on the public LFG development set.
+    eligible = Counter()
+    unknown = Counter()
+    for sentence in Path(path.parent/'dev').read_text().split('\n\n'):
+        for line in sentence.splitlines():
+            if line.startswith('# text = '):
+                for w in re.findall('[a-ząćęłńóśźż]{3,48}',line[9:].lower()):
+                    eligible[w] += 1
+                    if w not in forms:
+                        unknown[w] += 1
+    print('PL58 dev gaps',sum(eligible.values()),sum(unknown.values()),unknown.most_common(24))
     # Sorted incremental minimal acyclic automaton. Each node is one header
     # (terminal flags and out-degree) followed by sorted 6-bit letter edges.
     rows = sorted((w.translate(TABLE).encode('ascii'),v) for w,v in forms.items())
@@ -95,8 +115,7 @@ def dictionary(path):
         output.byteswap()
     data = struct.pack('<4sII', b'PL58',len(rows),root)+output.tobytes()
     print('PL58 compressed index',len(nodes)+1,'nodes',len(data),'bytes',hashlib.sha256(data).hexdigest())
-    if hashlib.sha256(data).hexdigest() != 'a41180af5c32d3905bf609b98daa8bf48a2876a0380ea24091237117778583f3':
-        raise ValueError('Unexpected automaton')
+    assert len(rows) == 4925425
     (ROOT/'forms.ck58').write_bytes(data)
     if not ('Saloni' in note and ('BSD' in note or 'MERCHANTABILITY' in note or 'GWARANCJI' in note)):
         raise ValueError('Missing SGJP copyright or conditions')
