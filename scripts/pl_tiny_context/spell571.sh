@@ -102,6 +102,26 @@ assert 'SGJP 4925425' in rows.get('pl_result_local',''), rows
 assert rows.get('pl_result_session','').startswith('2/2'), rows
 PY
 
+# Replace the APK with a diagnostic editor still open. Keep settings, pack and
+# Android selection intact. Do not repair the binding from the shell.
+adb install -r -t build/outputs/apk/debug/*x86_64*.apk
+sleep 5
+adb shell am start -W -n "$pkg/tribixbite.cleverkeys.PolishSpellTestActivity"
+sleep 15
+adb shell uiautomator dump /sdcard/updated.xml
+adb exec-out cat /sdcard/updated.xml > updated.xml
+adb shell dumpsys textservices | grep -Ei 'mId=|mConnected=|mSpellChecker=|Pending Request' || true
+python3 - <<'PY'
+import xml.etree.ElementTree as ET
+nodes = list(ET.parse('updated.xml').iter('node'))
+rows = {n.get('resource-id','').split('/')[-1]:n.get('text') for n in nodes if n.get('text')}
+print('PL59 after replacement',rows)
+for kind in ['local','session','editor']:
+    assert rows.get('pl_result_'+kind,'').startswith('2/2'), kind
+assert rows.get('pl_result_context','').startswith('4/4'), rows
+assert any(n.get('resource-id','').endswith('/pl_context') and n.get('checked') == 'true' for n in nodes)
+PY
+
 # Test the independent strip with Android spell checking OFF in a real Compose field.
 adb shell settings put secure spell_checker_enabled 0
 adb shell settings put secure show_ime_with_hard_keyboard 1
