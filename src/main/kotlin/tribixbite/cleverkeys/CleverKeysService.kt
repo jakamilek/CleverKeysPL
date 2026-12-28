@@ -991,6 +991,7 @@ class CleverKeysService : InputMethodService(),
     override fun onWindowHidden() {
         stopReview()
         hideDigitStrip()
+        if (::_keyboardView.isInitialized) _keyboardView.leavePolishNumbers()
         super.onWindowHidden()
     }
 

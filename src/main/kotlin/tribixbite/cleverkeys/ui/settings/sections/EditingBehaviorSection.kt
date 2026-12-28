@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import tribixbite.cleverkeys.R
@@ -15,6 +17,16 @@ import tribixbite.cleverkeys.ui.settings.saveSetting
 @Composable
 internal fun SettingsActivity.EditingFormatControls() {
     Text(stringResource(R.string.edit_format_header))
+    val numbers = remember { mutableStateOf(prefs.getBoolean("polish_number_layer",true)) }
+    SettingsSwitch(
+        title = "Warstwa cyfr i znaków",
+        description = "Polski2 · Przytrzymaj literę i wybierz cyfrę. Przytrzymaj znak lub dotknij ABC, aby wrócić. Po wyłączeniu działa pasek cyfr.",
+        checked = numbers.value,
+        onCheckedChange = {
+            numbers.value = it
+            saveSetting("polish_number_layer",it)
+        }
+    )
     SettingsSwitch(
         title = stringResource(R.string.edit_punctuation_remove_space_title), description = "",
         checked = editBehavior.punctuationRemoveSpace, enabled = smartPunctuationEnabled,
@@ -66,6 +78,8 @@ internal fun SettingsActivity.EditingFormatControls() {
     Text(stringResource(R.string.edit_format_help))
     OutlinedButton(onClick = {
         val editor = prefs.edit()
+        editor.remove("polish_number_layer")
+        numbers.value = true
         editor.remove("punctuation_remove_space")
         editor.remove("punctuation_add_space")
         editor.remove("format_search_fields")

@@ -191,6 +191,43 @@ class PointersSubkeyPopoverTest {
         assertEquals(1, handler.ups.size)
     }
 
+    @Test fun symbolsPreserveKeyGeometryAndDoNotChangeOriginalHolds() {
+        val source = "qwertyuiopasdfghjklzxcvbnm"
+        val expected = "1234567890@#%&-+=()!?.,/:*"
+        for ((i,c) in source.withIndex()) {
+            val original = keyE.withKeyValue(0,KeyValue.makeCharKey(c)).copy(holdLetterVariants = true)
+            val mapped = PolishNumberLayer.mapped(original)
+            assertEquals(expected[i], mapped.keys[0]!!.getChar())
+            assertEquals(original.width, mapped.width, 0f)
+            assertEquals(original.shift, mapped.shift, 0f)
+            assertTrue(mapped.polishSymbol && mapped.keys.drop(1).all { it == null })
+            assertTrue(original.holdLetterVariants && !original.polishSymbol)
+        }
+        for (name in listOf("space","backspace","enter")) {
+            val key = keyE.withKeyValue(0,KeyValue.getKeyByName(name))
+            assertTrue(PolishNumberLayer.mapped(key) === key)
+        }
+    }
+
+    @Test fun symbolTapEmitsOnceAndHoldReturnsWithoutAnExtraCharacter() {
+        val key = PolishNumberLayer.mapped(keyE)
+        ptrs.add(Pointers.Pointer(0,key,key.keys[0],500f,300f,noMods(),0,snap()))
+        release()
+        assertEquals(listOf<Char?>('3'),handler.symbols)
+        hold(key)
+        release()
+        assertEquals(listOf<Char?>('3',null),handler.symbols)
+        assertTrue(handler.ups.isEmpty() && handler.holds.isEmpty())
+    }
+
+    @Test fun abcReturnsToLettersWithoutTypingItsLabel() {
+        val key = PolishNumberLayer.mapped(keyE.withKeyValue(0,KeyValue.getKeyByName("shift")))
+        ptrs.add(Pointers.Pointer(0,key,key.keys[0],500f,300f,noMods(),0,snap()))
+        release()
+        assertEquals(listOf<Char?>(null),handler.symbols)
+        assertTrue(handler.ups.isEmpty())
+    }
+
     @Test fun topRowCancelledHoldDoesNotShowDigits() {
         hold(key = keyE.copy(holdLetterVariants = true, preferDigitOnHold = true))
         moveTo(400f, 450f)
@@ -402,6 +439,8 @@ class PointersSubkeyPopoverTest {
         var dismissed = false
         var favorite: SwipeDirection? = null
         var digitRequests = 0
+        val symbols = mutableListOf<Char?>()
+        override fun onPolishSymbol(c: Char?) { symbols.add(c) }
         override fun onTopRowDigit() { digitRequests++ }
         override fun subkeyUseCount(key: KeyValue, slot: PopoverSlot): Int =
             if (slot.direction == favorite) 1 else 0

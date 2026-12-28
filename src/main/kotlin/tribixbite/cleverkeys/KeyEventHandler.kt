@@ -792,7 +792,12 @@ class KeyEventHandler(
         }
     }
 
-    private fun sendText(text: CharSequence, isKeyRepeat: Boolean = false) {
+    override fun onPolishSymbol(c: Char) {
+        cursorWordCapitalization.disarm()
+        sendText(c.toString(), literalSymbol = true)
+    }
+
+    private fun sendText(text: CharSequence, isKeyRepeat: Boolean = false, literalSymbol: Boolean = false) {
         val boundary = dictionaryBoundary
         dictionaryBoundary = null
         // Tag dialog mode — highest priority modal overlay
@@ -854,7 +859,7 @@ class KeyEventHandler(
         val editor = recv.getCurrentEditorInfo()
         val automaticSpacing = editor != null
         val attachPeriod = EditorSpacingPolicy.keepPeriodAttached(editor)
-        if (text == "." && dot?.let { validDot(conn,it) } == true) {
+        if (!literalSymbol && text == "." && dot?.let { validDot(conn,it) } == true) {
             dot = null
             return
         }
@@ -896,7 +901,7 @@ class KeyEventHandler(
         } else if (text.length == 1) {
             val char = text[0]
 
-            if (automaticSpacing && config.smart_punctuation && SmartAutoSpace.isFormattingPunctuation(char)) {
+            if (!literalSymbol && automaticSpacing && config.smart_punctuation && SmartAutoSpace.isFormattingPunctuation(char)) {
                 val before = conn.getTextBeforeCursor(500, 0)?.toString()
                 if (char == '.' && !SuggestionBar.isPasswordField(editor)) {
                     val token = before?.trimEnd(' ')

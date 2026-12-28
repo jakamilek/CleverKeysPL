@@ -265,7 +265,8 @@ class KeyboardData private constructor(
         val indication: String?,
         val holdSubkeys: Boolean = false,
         val holdLetterVariants: Boolean = false,
-        val preferDigitOnHold: Boolean = false
+        val preferDigitOnHold: Boolean = false,
+        val polishSymbol: Boolean = false
     ) {
         /** Whether key at [index] as [flag]. */
         fun keyHasFlag(index: Int, flag: Int): Boolean =
@@ -649,5 +650,34 @@ class KeyboardData private constructor(
         /** Construct a parsing error. */
         private fun error(parser: XmlPullParser, message: String): Exception =
             Exception("$message ${parser.positionDescription}")
+    }
+}
+
+/** Temporary overlay on the resolved layout. The original, including every
+ * custom hold and localized subkey, stays untouched in the owning view. */
+internal object PolishNumberLayer {
+    private const val letters = "qwertyuiopasdfghjklzxcvbnm"
+    private const val symbols = "1234567890@#%&-+=()!?.,/:*"
+
+    fun mapped(key: KeyboardData.Key): KeyboardData.Key {
+        val center = key.keys.firstOrNull() ?: return key
+        val symbol = when {
+            center == KeyValue.getKeyByName("shift") -> KeyValue.makeStringKey("ABC")
+            center.getKind() != KeyValue.Kind.Char -> return key
+            center.getChar() == '.' -> center
+            else -> {
+                val pos = letters.indexOf(center.getChar().lowercaseChar())
+                if (pos < 0) return key
+                KeyValue.makeCharKey(symbols[pos])
+            }
+        }
+        return key.copy(keys = List(key.keys.size) { if (it == 0) symbol else null },
+            indication = null, anticircle = null, keysflags = 0, holdSubkeys = false,
+            holdLetterVariants = false, preferDigitOnHold = false, polishSymbol = true)
+    }
+
+    fun create(base: KeyboardData): KeyboardData? {
+        if (base.name !in setOf("QWERTY (Polski)", "QWERTY (Polski2)", "Polski2")) return null
+        return base.mapKeys(KeyboardData.MapKey { mapped(it) })
     }
 }

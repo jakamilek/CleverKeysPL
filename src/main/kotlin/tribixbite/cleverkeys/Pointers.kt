@@ -247,6 +247,17 @@ class Pointers(
         // ARC-072: the configuration this gesture began under, captured at its pointer-down.
         val snap = ptr.snap
 
+        if (ptr.key.polishSymbol) {
+            stopLongPress(ptr)
+            removePtr(ptr)
+            if (!ptr.hasLeftStartingKey && (endKey == null || endKey === ptr.key)) {
+                val center = ptr.key.keys[0]
+                _handler.onPolishSymbol(if (center?.getKind() == KeyValue.Kind.Char) center.getChar() else null)
+            }
+            _handler.onPointerFlagsChanged(null)
+            return
+        }
+
         // The last coordinate of a quick stroke may arrive only on ACTION_UP.
         if (endKey != null && ptr.key.holdLetterVariants && snap.swipe_typing_enabled &&
             (snap.swipe_engine_mode == "geometric" || snap.swipe_engine_mode == "polish_hybrid") &&
@@ -776,6 +787,14 @@ class Pointers(
         // multi-touch rule (each finger captures at its own down).
         val snap = _config.snapshot
 
+        if (key.polishSymbol) {
+            val symbol = make_pointer(pointerId, key, key.keys[0], x, y, Modifiers.EMPTY, snap)
+            _ptrs.add(symbol)
+            startLongPress(symbol)
+            _handler.onPointerDown(symbol.value, false)
+            return
+        }
+
         // Initialize swipe recognizer if swipe typing OR short gestures enabled
         // Short gestures (e.g. arrow key SW/NW for home/end) also need path tracking
         // Use countActivePointers() == 0 instead of _ptrs.isEmpty() to handle latched Shift
@@ -962,6 +981,13 @@ class Pointers(
     fun onTouchMove(x: Float, y: Float, pointerId: Int) {
         val ptr = getPtr(pointerId) ?: return
 
+        if (ptr.key.polishSymbol) {
+            if (!_handler.isPointWithinKeyWithTolerance(x, y, ptr.key, 0.1f)) {
+                ptr.hasLeftStartingKey = true
+                stopLongPress(ptr)
+            }
+            return
+        }
         // Update last known position
         ptr.lastX = x
         ptr.lastY = y
@@ -1525,6 +1551,14 @@ class Pointers(
 
     /** A pointer is long pressing. */
     private fun handleLongPress(ptr: Pointer) {
+        if (ptr.key.polishSymbol) {
+            if (!ptr.hasLeftStartingKey && countActivePointers() == 1) {
+                removePtr(ptr)
+                _handler.onPointerFlagsChanged(HapticEvent.LONG_PRESS)
+                _handler.onPolishSymbol(null)
+            }
+            return
+        }
         if (ptr.backspaceWordHold) return // Ignore a cancelled pre-drag hold timeout.
         // Skip if already in TrackPoint mode (movement handled in onTouchMove)
         if (ptr.hasFlagsAny(FLAG_P_TRACKPOINT_MODE)) {
@@ -2307,6 +2341,7 @@ class Pointers(
         fun onSubkeyPopoverShow(state: SubkeyPopoverState) {}
         fun subkeyUseCount(key: KeyValue, slot: PopoverSlot): Int = 0
         fun onTopRowDigit() {}
+        fun onPolishSymbol(c: Char?) {}
         fun recordSubkeyUse(key: KeyValue, slot: PopoverSlot) {}
 
         /** The popover's selection changed; redraw. */

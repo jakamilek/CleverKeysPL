@@ -430,7 +430,15 @@ class Keyboard2View @JvmOverloads constructor(
     /** Get the current keyboard layout data (#9: used for swipe support check). */
     fun getKeyboard(): KeyboardData? = _keyboard
 
+    private var lettersBeforeNumbers: KeyboardData? = null
+
+    internal fun leavePolishNumbers() {
+        val base = lettersBeforeNumbers ?: return
+        setKeyboard(base)
+    }
+
     fun setKeyboard(kw: KeyboardData) {
+        lettersBeforeNumbers = null
         _keyboard = kw
         rebuildKeyCodeLowerCache(kw)
         val shiftKv = KeyValue.getKeyByName("shift")
@@ -569,7 +577,23 @@ class Keyboard2View @JvmOverloads constructor(
     internal fun digitStripFeedback() = vibrate()
 
     override fun onTopRowDigit() {
-        _keyboard2?.showDigitStrip()
+        val service = _keyboard2 ?: return
+        val base = _keyboard ?: return
+        val editor = service.currentInputEditorInfo ?: return
+        if (SuggestionBar.isPasswordField(editor) || service.currentInputConnection == null) return
+        val numbers = if (_config.polish_number_layer) PolishNumberLayer.create(base) else null
+        if (numbers == null) {
+            service.showDigitStrip()
+            return
+        }
+        service.hideDigitStrip()
+        setKeyboard(numbers)
+        lettersBeforeNumbers = base
+    }
+
+    override fun onPolishSymbol(c: Char?) {
+        if (lettersBeforeNumbers == null) return
+        if (c == null) leavePolishNumbers() else _config.handler?.onPolishSymbol(c)
     }
 
     override fun onPointerDown(k: KeyValue?, isSwipe: Boolean) {
