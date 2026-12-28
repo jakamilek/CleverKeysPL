@@ -1,0 +1,36 @@
+name: Polish spelling source probes
+on:
+  push:
+    branches: [research/polish-review-v5]
+    paths:
+      - 'scripts/pl_tiny_context/spelling57.py'
+      - '.github/workflows/pl-spelling-audit.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Count entries in the previously audited SGJP table
+        run: |
+          curl -fsS --retry 2 --max-time 100 https://download.sgjp.pl/morfeusz/20261213/sgjp-20261213.tab.gz -o "$RUNNER_TEMP/sgjp.gz"
+          python3 scripts/pl_tiny_context/spelling57.py sgjp "$RUNNER_TEMP/sgjp.gz"
+      - name: Check Morfeusz analysis paths
+        if: ${{ !cancelled() }}
+        run: |
+          echo 'morfeusz2==1.99.16 --hash=sha256:366f07443340a444b6f4441f1dd6aa09f93389c6aeccbc1e9ade49a1ff89d519' > "$RUNNER_TEMP/requirements.txt"
+          python3 -m pip install --target "$RUNNER_TEMP/morf" --no-deps --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/requirements.txt"
+          PYTHONPATH="$RUNNER_TEMP/morf" python3 scripts/pl_tiny_context/spelling57.py morfeusz
+      - name: Check the SJP.PL dictionary with the system Hunspell library
+        if: ${{ !cancelled() }}
+        run: |
+          curl -fsS --retry 2 --max-time 60 --max-filesize 12000000 https://sjp.pl/sl/ort/sjp-hunspell-pl-20261204.zip -o "$RUNNER_TEMP/sjp.zip"
+          if ! dpkg-query -W libhunspell-1.7-0; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install --no-install-recommends libhunspell-1.7-0
+          fi
+          python3 scripts/pl_tiny_context/spelling57.py hunspell "$RUNNER_TEMP/sjp.zip"
