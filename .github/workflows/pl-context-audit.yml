@@ -1,0 +1,42 @@
+name: Polish context held-out audit
+on:
+  push:
+    branches: [research/polish-review-v5]
+    paths:
+      - 'scripts/pl_tiny_context/Context58Test.kt'
+      - '.github/workflows/pl-context-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      ORG_GRADLE_PROJECT_arm64Only: "true"
+      GRADLE_GUARD_XMX: 2048m
+      GRADLE_GUARD_METASPACE: 512m
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+      - name: Build assets from train and validate the separate evaluation split
+        run: |
+          python3 scripts/pl_tiny_context/spell58.py
+          curl -fsSL --retry 3 --max-time 90 --max-filesize 3000000 https://raw.githubusercontent.com/UniversalDependencies/UD_Polish-LFG/9a0be46202ce87f0a507f427c52594c863a197e2/pl_lfg-ud-test.conllu -o heldout.conllu
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          raw = ''.join(line[9:]+'\n' for line in Path('heldout.conllu').read_text().splitlines() if line.startswith('# text = ')).encode('utf-8')
+          assert hashlib.sha256(raw).hexdigest() == '6aec784818c9877fd558a9551a686e7303e167b5dc7a258436540b4007c2b231'
+          Path('heldout58.txt').write_bytes(raw)
+          PY
+      - name: Evaluate production Kotlin on held-out text
+        run: |
+          chmod +x gradlew
+          cp scripts/pl_tiny_context/Context58Test.kt src/test/kotlin/tribixbite/cleverkeys/
+          bash scripts/gradle-guard.sh runPureTests -PtestClass=Context58Test --stacktrace
