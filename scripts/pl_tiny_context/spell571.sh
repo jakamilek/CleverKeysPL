@@ -123,6 +123,7 @@ assert any(n.get('resource-id','').endswith('/pl_context') and n.get('checked') 
 PY
 
 # Test the independent strip with Android spell checking OFF in a real Compose field.
+adb shell run-as "$pkg" grep 'polish_selected_spelling' "shared_prefs/${pkg}_preferences.xml" || true
 adb shell settings put secure spell_checker_enabled 0
 adb shell settings put secure show_ime_with_hard_keyboard 1
 adb shell wm size 900x1920
@@ -209,8 +210,12 @@ print('STRIP before',field().attrib)
 print('STRIP ime',shell('dumpsys','input_method').decode(errors='replace').partition('mInputShown=')[2][:100])
 def select_five(direction):
     for _ in range(5):
-        shell('input','keycombination','KEYCODE_SHIFT_LEFT','KEYCODE_DPAD_'+direction)
+        # A zero-duration chord may release Shift before Compose extends the selection.
+        shell('input','keycombination','-t','80','KEYCODE_SHIFT_LEFT','KEYCODE_DPAD_'+direction)
+        time.sleep(0.10)
+    print('STRIP selection state', [s.strip()[:190] for s in shell('dumpsys','input_method').decode(errors='replace').splitlines() if 'SelStart' in s or 'SelEnd' in s or 'mSelection' in s][-6:])
     print('STRIP selected',direction,field().attrib)
+    print('STRIP selection bound', 'PolishStripService' in shell('dumpsys','activity','services','tribixbite.cleverkeys.debug').decode())
 assert 'PolishStripService' not in shell('dumpsys','activity','services','tribixbite.cleverkeys.debug').decode()
 print('STRIP idle typing did not bind the optional service')
 select_five('LEFT')
