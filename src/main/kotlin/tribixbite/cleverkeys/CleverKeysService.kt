@@ -799,7 +799,23 @@ class CleverKeysService : InputMethodService(),
                 }
                 host.post { review?.shown() }
             }
+            val bar = _suggestionBar
+            if (bar != null && initial != null && session != null && cfg.word_prediction_enabled &&
+                ReviewController.allowed(info)) {
+                spellingStrip = PolishSpellStrip(this,bar,initial,
+                    active = {
+                        currentInputConnection === initial && currentInputEditorInfo === session &&
+                            _suggestionBar === bar && digitStrip == null && cfg.word_prediction_enabled &&
+                            ReviewController.allowed(session) &&
+                            (predCoordinator?.getDictionaryManager()?.getCurrentLanguage() ?: cfg.primary_language) == "pl"
+                    },
+                    accepts = _suggestionHandler::allowSpelling,
+                    enabledWord = { predCoordinator?.getWordPredictor()?.isWordDisabled(it) != true },
+                    applied = { _suggestionHandler.spellingApplied(initial) })
+                spellingStrip?.changed()
+            }
             _keyeventhandler.onEditorTextMutation = {
+                spellingStrip?.changed()
                 review?.changed(true)
                 _clipboardSuggestions?.dismiss()
                 _suggestionHandler.dismissStartupWords()
@@ -891,8 +907,11 @@ class CleverKeysService : InputMethodService(),
     }
 
     // Keep the live suggestion view measured and updating underneath the strip.
+    private var spellingStrip: PolishSpellStrip? = null
     private var review: ReviewController? = null
     private fun stopReview() {
+        spellingStrip?.close()
+        spellingStrip = null
         if (::_suggestionHandler.isInitialized) _suggestionHandler.onReviewSwipe = null
         review?.close()
         review = null
@@ -1006,6 +1025,9 @@ class CleverKeysService : InputMethodService(),
         if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) review?.changed(false)
         else review?.samePosition()
         if (newSelStart != newSelEnd) hideDigitStrip()
+        if (newSelStart < 0 || newSelEnd < 0 || kotlin.math.abs(newSelEnd-newSelStart) > 48)
+            spellingStrip?.clear()
+        else spellingStrip?.changed()
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (oldSelStart >= 0 && oldSelEnd >= 0 &&
             (oldSelStart != newSelStart || oldSelEnd != newSelEnd)) {

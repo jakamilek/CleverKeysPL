@@ -15,4 +15,6 @@
     <string name="pl_spell_edited">Tekst zmieniony. Powtórz test, aby przywrócić przykład.</string>
     <string name="pl_spell_note">Wynik 2/2 w każdym wierszu oznacza, że standardowe pole Androida otrzymało oznaczenia obu słów. Inne aplikacje mogą obsługiwać korektę inaczej.</string>
     <string name="pl_spell_back">Wróć</string>
+    <string name="pl_strip_word">✓ %1$s</string>
+    <string name="pl_strip_replace">Popraw pisownię na %1$s</string>
 </resources>

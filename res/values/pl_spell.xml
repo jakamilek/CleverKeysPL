@@ -15,4 +15,6 @@
     <string name="pl_spell_edited">Text changed. Run again to restore the sample.</string>
     <string name="pl_spell_note">A score of 2/2 in all rows means the standard Android field received marks for both words. Other apps may handle spelling differently.</string>
     <string name="pl_spell_back">Back</string>
+    <string name="pl_strip_word">✓ %1$s</string>
+    <string name="pl_strip_replace">Correct spelling to %1$s</string>
 </resources>

@@ -852,6 +852,33 @@ class SuggestionHandler(
         return true
     }
 
+    internal fun allowSpelling(t: PolishSpellTarget): Boolean {
+        if (isPasswordMode || swipePreferenceOffer != null) return false
+        if (t.left == t.right && t.left >= t.end &&
+            (wordChoices?.word.equals(t.word,true) ||
+                contextTracker.getLastAutoInsertedWord().equals(t.word,true))) return false
+        return predictionCoordinator.getDictionaryManager()?.isUserWordIgnoringCase(t.word) != true
+    }
+
+    /** The replacement was an explicit edit, never a choice for the previous swipe. */
+    internal fun spellingApplied(ic: InputConnection) {
+        ++editorPredictionRevision
+        predictionTasks.cancelCurrent()
+        clearAutocorrectBookmarks()
+        dropObservations()
+        swipeCorrectionTracker?.clear()
+        pendingTypedWord = null
+        pendingJoinerStem = null
+        structuredAddOffer = null
+        structuredCompletionOffer = null
+        specialPromptActive = false
+        nextWordSuggestionsActive = false
+        contextTracker.clearAll()
+        keyeventhandler.invalidateWordCaseEdit()
+        keyeventhandler.noteEditorTextMutation(ic)
+        suggestionBar?.clearSuggestions()
+    }
+
     private fun clearAutocorrectBookmarks() {
         wordChoices = null
         typedAutocorrectBookmark = null

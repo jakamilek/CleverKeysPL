@@ -40,6 +40,42 @@ class SuggestionBar : LinearLayout {
     private val suggestionViews: MutableList<TextView> = mutableListOf()
     private val dividerViews: MutableList<View> = mutableListOf()
     private var listener: OnSuggestionSelectedListener? = null
+    // Separate from the normal candidate wire format: this action replaces an exact
+    // editor range and must never commit a prediction, add a space or teach a swipe.
+    private var spellingViews = emptyList<TextView>()
+    private var spellingWords = emptyList<String>()
+
+    internal fun spelling(words: List<String>, choose: (String) -> Unit = {}) {
+        if (words.isEmpty() && spellingViews.isEmpty()) return
+        val available = !isPasswordMode && !isInlineAutofillMode &&
+            !isShowingTemporaryMessage && !isInEmojiSearchMode
+        spellingWords = if (available) words.take(3) else emptyList()
+        spellingViews = spellingWords.map { word ->
+            TextView(context).apply {
+                layoutParams = defaultSuggestionLayoutParams()
+                gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
+                setPadding(dpToPx(context, 13),0,dpToPx(context, 13),0)
+                maxLines = 1
+                // Opaque pair, independent of keyboard opacity and host editor theme.
+                setTextColor(Color.rgb(13,40,52))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.rgb(182,245,222))
+                    cornerRadius = dpToPx(context, 9).toFloat()
+                }
+                text = context.getString(R.string.pl_strip_word, word)
+                contentDescription = context.getString(R.string.pl_strip_replace, word)
+                isFocusable = true
+                setOnClickListener { if (this in spellingViews) choose(word) }
+            }
+        }
+        if (available) {
+            rebindSuggestionViews()
+            if (spellingViews.isNotEmpty()) resetScrollPosition()
+        }
+    }
+
     private var clipboardChip: TextView? = null
     private var clipboardDivider: View? = null
     private var clipboardPaste: (() -> Unit)? = null
@@ -312,15 +348,18 @@ class SuggestionBar : LinearLayout {
 
         // Build the desired ordered child sequence from the pools.
         val desired = ArrayList<View>(count + dividerCount)
+        desired.addAll(spellingViews)
         clipboardChip?.let { chip ->
             desired.add(chip)
             if (count > 0) clipboardDivider?.let { desired.add(it) }
         }
+        var rendered = 0
         for (i in 0 until count) {
             val suggestion = Suggestion.parse(currentSuggestions[i])
+            if (suggestion is Suggestion.Word && suggestion.text in spellingWords) continue
             val isCenteredPrompt = suggestion is Suggestion.AddToDictionary && count == 1
             bindSuggestionView(suggestionViews[i], i, suggestion, isCenteredPrompt)
-            if (i > 0) desired.add(dividerViews[i - 1])
+            if (rendered++ > 0) desired.add(dividerViews[i - 1])
             desired.add(suggestionViews[i])
         }
 
@@ -1144,6 +1183,7 @@ class SuggestionBar : LinearLayout {
     fun setPasswordMode(enabled: Boolean) {
         if (isPasswordMode == enabled) return
 
+        if (enabled) spelling(emptyList())
         isPasswordMode = enabled
         if (enabled) setClipboardSuggestion(null, null)
         isPasswordVisible = false
