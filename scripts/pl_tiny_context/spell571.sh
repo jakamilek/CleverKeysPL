@@ -24,6 +24,7 @@ cat > pl-prefs.xml <<'XML'
 <map>
     <string name="pref_primary_language">pl</string>
     <boolean name="word_prediction_enabled" value="true" />
+    <boolean name="polish_selected_spelling" value="true" />
 </map>
 XML
 adb push pl-prefs.xml /data/local/tmp/pl-prefs.xml
@@ -148,11 +149,19 @@ shell('input','text','ktury%srzaba')
 time.sleep(1)
 print('STRIP before',field().attrib)
 print('STRIP ime',shell('dumpsys','input_method').decode(errors='replace').partition('mInputShown=')[2][:100])
+def select_five(direction):
+    for _ in range(5):
+        shell('input','keycombination','KEYCODE_SHIFT_LEFT','KEYCODE_DPAD_'+direction)
+    print('STRIP selected',direction,field().attrib)
+assert 'PolishStripService' not in shell('dumpsys','activity','services','tribixbite.cleverkeys.debug').decode()
+print('STRIP idle typing did not bind the optional service')
+select_five('LEFT')
 tap_mark()
 after = field().get('text')
 print('STRIP after first edit',after)
 assert 'ktury żaba' in after,after
-shell('input','keyevent','KEYCODE_MOVE_HOME','KEYCODE_DPAD_RIGHT','KEYCODE_DPAD_RIGHT')
+shell('input','keyevent','KEYCODE_MOVE_HOME')
+select_five('RIGHT')
 tap_mark()
 after = field().get('text')
 print('STRIP after second edit',after)
