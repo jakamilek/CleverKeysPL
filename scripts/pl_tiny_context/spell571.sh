@@ -18,6 +18,17 @@ PY
 adb push probe.bin /data/local/tmp/spell-probe.bin
 adb shell run-as "$pkg" mkdir -p files/langpacks/pl
 adb shell "cat /data/local/tmp/spell-probe.bin | run-as $pkg tee files/langpacks/pl/dictionary.bin >/dev/null"
+# Configure the newly installed debug IME before its first preference migration.
+cat > pl-prefs.xml <<'XML'
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<map>
+    <string name="pref_primary_language">pl</string>
+    <boolean name="word_prediction_enabled" value="true" />
+</map>
+XML
+adb push pl-prefs.xml /data/local/tmp/pl-prefs.xml
+adb shell run-as "$pkg" mkdir -p shared_prefs
+adb shell "cat /data/local/tmp/pl-prefs.xml | run-as $pkg tee shared_prefs/${pkg}_preferences.xml >/dev/null"
 # Wait for the package broadcasts on first boot and verify the system sees this ID.
 for attempt in $(seq 1 25); do
   if adb shell dumpsys textservices | grep -q "mId=$pkg/tribixbite.cleverkeys.PolishSpellCheckerService"; then break; fi
@@ -63,4 +74,65 @@ rows = {n.get('resource-id','').split('/')[-1]:n.get('text') for n in nodes if n
 print('PROBE',rows)
 for kind in ['local','session','editor']:
     assert rows.get('pl_result_'+kind,'').startswith('2/2'), kind
+PY
+
+# Test the independent strip with Android spell checking OFF in a real Compose field.
+adb shell settings put secure spell_checker_enabled 0
+adb shell settings put secure show_ime_with_hard_keyboard 1
+adb shell input keyevent KEYCODE_BACK
+adb shell am start -W -n "$pkg/tribixbite.cleverkeys.LauncherActivity"
+sleep 3
+trap 'adb logcat -d -s AndroidRuntime:E ActivityManager:I PredictionCoordinator:D | tail -40' ERR
+python3 - <<'PY'
+import re, struct, subprocess as sp, time, xml.etree.ElementTree as ET
+def adb(*args):
+    return sp.check_output(['adb',*map(str,args)])
+def shell(*args):
+    return adb('shell',*args)
+def field():
+    shell('uiautomator','dump','/sdcard/strip.xml')
+    nodes = list(ET.fromstring(adb('exec-out','cat','/sdcard/strip.xml')).iter('node'))
+    candidates = [n for n in nodes if n.get('class')=='android.widget.EditText']
+    if not candidates:
+        print('STRIP visible', [(n.get('class'),n.get('text','')[:50]) for n in nodes][-12:])
+        return None
+    return candidates[0]
+def tap_mark():
+    time.sleep(2)
+    raw = adb('exec-out','screencap')
+    w,h,fmt = struct.unpack_from('<III',raw)
+    assert fmt in (1,2), (w,h,fmt)
+    pixels = raw[-w*h*4:]
+    # Find the first opaque mint action, independent of display density or translation.
+    pattern = bytes([182,245,222,255])
+    runs = list(re.finditer(b'(?:'+re.escape(pattern)+b'){22,}',pixels))
+    if not runs:
+        print('STRIP no correction surface',w,h,shell('dumpsys','input_method').decode(errors='replace').split('mInputShown=')[-1][:80])
+        print('STRIP service',shell('dumpsys','activity','services','tribixbite.cleverkeys.debug').decode(errors='replace')[:1400])
+        raise AssertionError('no correction button')
+    p = runs[len(runs)//2]
+    x,y = p.start()//4%w,p.start()//4//w
+    print('STRIP tap',x+10,y)
+    shell('input','tap',x+10,y)
+    time.sleep(1)
+edit = field()
+if edit is None:
+    shell('input','swipe',450,1100,450,300,450)
+    edit = field()
+assert edit is not None
+x,y,X,Y = map(int,re.findall(r'\d+',edit.get('bounds')))
+shell('input','tap',(x+X)//2,(y+Y)//2)
+time.sleep(3)
+shell('input','text','ktury%srzaba')
+time.sleep(1)
+print('STRIP before',field().get('text'))
+tap_mark()
+after = field().get('text')
+print('STRIP after first edit',after)
+assert after == 'ktury żaba',after
+shell('input','keyevent','KEYCODE_MOVE_HOME','KEYCODE_DPAD_RIGHT','KEYCODE_DPAD_RIGHT')
+tap_mark()
+after = field().get('text')
+print('STRIP after second edit',after)
+assert after == 'który żaba',after
 PY
