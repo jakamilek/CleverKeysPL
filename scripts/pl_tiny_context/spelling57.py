@@ -2,6 +2,7 @@
 import ctypes as c
 from ctypes.util import find_library
 import gzip
+import io
 import hashlib
 from pathlib import Path
 import sys
@@ -65,12 +66,27 @@ def morfeusz():
 
 def hunspell(archive):
     print("SOURCE SJP archive bytes", archive.stat().st_size, hashlib.sha256(archive.read_bytes()).hexdigest())
-    with zipfile.ZipFile(archive) as z:
-        for ext in ("aff", "dic"):
-            name = "pl_PL." + ext
-            entry, = [e for e in z.infolist() if Path(e.filename).name == name]
-            assert 0 < entry.file_size < 32*1024*1024
-            (archive.parent / name).write_bytes(z.read(entry))
+    assert hashlib.sha256(archive.read_bytes()).hexdigest() == "a5b9673e812930ab8ef6b8a28125f80834ca4dee61bc60a6812ea03646cbbf92"
+
+    def extract(source, depth=0):
+        with zipfile.ZipFile(source) as z:
+            print("Audit archive members", z.namelist()[:20])
+            files = [e for e in z.infolist() if 0 < e.file_size < 32*1024*1024]
+            for aff in files:
+                if not aff.filename.lower().endswith(".aff"):
+                    continue
+                for dic in files:
+                    if dic.filename.lower() == aff.filename[:-4].lower() + ".dic":
+                        for entry, ext in [(aff,"aff"),(dic,"dic")]:
+                            (archive.parent / ("pl_PL." + ext)).write_bytes(z.read(entry))
+                        return True
+            if depth < 2:
+                for entry in files:
+                    if entry.filename.lower().endswith((".zip",".oxt")) and extract(io.BytesIO(z.read(entry)),depth+1):
+                        return True
+        return False
+
+    assert extract(archive)
     before = rss()
     lib = c.CDLL(find_library("hunspell-1.7") or "libhunspell-1.7.so.0")
     lib.Hunspell_create.argtypes = [c.c_char_p, c.c_char_p]
