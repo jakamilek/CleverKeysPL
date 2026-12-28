@@ -19,4 +19,5 @@
     <string name="pl_strip_replace">Popraw pisownię na %1$s</string>
     <string name="pl_context_label">Kontekst SI offline (test, Android 12+). Sygnalizuj podejrzane słowa bez automatycznej zmiany.</string>
     <string name="pl_context_result">%1$d/4 · Kontekst przez Androida. Dwie poprawki (pomóc, który) i dwa poprawne zdania bez ostrzeżeń.</string>
+    <string name="pl_index_size">%1$s · SGJP %2$d</string>
 </resources>

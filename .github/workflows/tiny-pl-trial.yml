@@ -48,6 +48,7 @@ jobs:
         with zipfile.ZipFile(apk) as z:
             prefix = "assets/pl_spell/"
             assert z.getinfo(prefix+"forms.ck58").compress_type == zipfile.ZIP_STORED
+            assert z.getinfo(prefix+"exact.txt").file_size > 0
             for name in ("NOTICE-SGJP.txt","NOTICE-LFG.txt","context.tsv"):
                 assert z.getinfo(prefix+name).file_size > 100
             print("PL58 APK verified",apk)

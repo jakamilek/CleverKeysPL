@@ -4,7 +4,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** SGJP minimal acyclic automaton. Absolute reads only, shared by simultaneous sessions. */
-internal class PolishForms(input: ByteBuffer) {
+internal class PolishForms(input: ByteBuffer, private val exact: Set<String>) {
+    fun recognizes(word: String) = word in exact
     private val data = input.asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN).asIntBuffer()
     val size: Int
     private val root: Int
@@ -73,6 +74,11 @@ internal class PolishForms(input: ByteBuffer) {
     companion object {
         const val NOUN = 2
         const val INFINITIVE = 4
+        const val LOWER = 8
+        const val SG_NOUN = 16
+        const val PL_NOUN = 32
+        const val SG_VERB = 64
+        const val PL_VERB = 128
         private const val ABC = "abcdefghijklmnopqrstuvwxyząćęłńóśźż"
         private const val BASE = "abcdefghijklmnopqrstuvwxyzacelnoszz"
         private val keys = Array(26) { i ->

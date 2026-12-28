@@ -24,7 +24,8 @@ internal object PolishSpellPack {
             android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).use { input ->
                 val data = input.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY,
                     asset.startOffset, asset.length)
-                PolishSpellChecker.standalone(PolishForms(data))
+                val exact = context.assets.open("pl_spell/exact.txt").bufferedReader().useLines { it.toSet() }
+                PolishSpellChecker.standalone(PolishForms(data,exact))
             }
         }
     } catch (_: Exception) { null }

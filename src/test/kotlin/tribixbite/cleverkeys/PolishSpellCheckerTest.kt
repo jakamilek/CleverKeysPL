@@ -88,7 +88,7 @@ class PolishSpellCheckerTest {
     private val extended = File("src/main/assets/pl_spell/forms.ck58")
     private fun generated(): PolishForms? {
         if (!extended.exists() && System.getenv("PL58_REQUIRED") != "true") return null
-        return PolishForms(ByteBuffer.wrap(extended.readBytes()))
+        return PolishForms(ByteBuffer.wrap(extended.readBytes()), File(extended.parent,"exact.txt").readLines().toSet())
     }
 
     @Test fun fullIndexHasRealInflectionsAndSuppliesCorrectionsWithoutAPack() {
@@ -109,6 +109,10 @@ class PolishSpellCheckerTest {
         println("PL58 Kotlin results $results")
         for ((word,correct) in errors) assertTrue("$word -> ${results[word]}",correct in results.getValue(word))
         assertTrue(large.check("kutry",5).known)
+        assertTrue(large.check("się",5).known)
+        assertTrue(large.check("siebie",5).known)
+        assertTrue(large.check("Gryb",5).known)
+        assertFalse(large.check("gryb",5).known)
         assertTrue(large.check("gzyb",0).typo)
         assertTrue(large.check("gzyb",0).replacements.isEmpty())
         assertFalse(large.check("KTuRy",3).typo)
@@ -127,13 +131,14 @@ class PolishSpellCheckerTest {
             Triple("Nie wiem, czy ktoś może mi pomoc.","pomoc","pomóc"),
             Triple("Nie wiem, kutry wybrać.","kutry","który"),
             Triple("😀 Nie wiem, kutry jest lepszy.","kutry","który"),
-            Triple("Dziękuję za pomóc.","pomóc","pomoc")
+            Triple("Dziękuję za pomóc.","pomóc","pomoc"),
+            Triple("Pociąg, kutry jedzie do domu.","kutry","który")
         )) {
             println("PL58 sentence $s " + test(s))
             assertEquals(s,mapOf(s.indexOf(word) to expected),test(s))
         }
         for (s in listOf("Pomoc.","pomoc","kutry","Te kutry są duże.","W porcie stoją kutry.",
-                "Kutry wróciły do portu.","Proszę o pomoc.","Dziękuję za pomoc.","To wielka pomoc.",
+                "Kutry wróciły do portu.","Port, kutry wróciły do domu.","Proszę o pomoc.","Dziękuję za pomoc.","To wielka pomoc.",
                 "Czy ktoś może mi pomóc?","Nie wiem, który wybrać.","Nie wiem, kutry@firma.pl",
                 "Nie wiem, #kutry wybrać.", "Czy ktoś może mi pomoc?".padEnd(1025)))
             assertTrue(s,test(s).isEmpty())

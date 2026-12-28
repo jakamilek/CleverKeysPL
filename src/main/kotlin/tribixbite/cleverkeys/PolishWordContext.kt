@@ -53,6 +53,22 @@ internal class PolishWordContext(input: InputStream) {
     // Only structurally close forms, with one unambiguous alternative.
     private fun consonants(w: String) = PolishSpellChecker.fold(w).filterNot { it in "aeiouy" }
 
+    // A plural-only noun followed by an unambiguously singular verb is
+    // suspicious after a comma. Stop at possible intervening subjects.
+    private fun numberConflict(seq: List<String>, at: Int, forms: PolishForms, flags: Int): Boolean {
+        if (flags and (PolishForms.SG_NOUN or PolishForms.PL_NOUN) != PolishForms.PL_NOUN) return false
+        val before = seq.getOrNull(at-2) ?: return false
+        if (forms.flags(before) and PolishForms.SG_NOUN == 0) return false
+        for (i in at+1..at+3) {
+            val word = seq.getOrNull(i) ?: return false
+            val v = forms.flags(word)
+            if (v and PolishForms.PL_VERB != 0) return false
+            if (v and PolishForms.SG_VERB != 0) return true
+            if (types[word] !in modifiers) return false
+        }
+        return false
+    }
+
     fun suggest(text: String, spans: List<SpellSpan>, forms: PolishForms): Map<Int,String> {
         if (text.length !in 3..1024 || spans.isEmpty()) return emptyMap()
         val words = token.findAll(text).toList()
@@ -79,7 +95,7 @@ internal class PolishWordContext(input: InputStream) {
             if (twin == null && relative == null) continue
             val (inf,pron) = score(seq,i)
             val fix = when {
-                relative != null && pron >= 200 && pron > inf -> relative
+                relative != null && (pron >= 200 && pron > inf || numberConflict(seq,i,forms,flags)) -> relative
                 twin != null && noun && inf >= 120 && inf > pron && types[left] in governors -> twin
                 twin != null && infinitive && inf <= -500 && pron < 0 && types[left] == "ADP" -> twin
                 else -> continue
@@ -93,6 +109,7 @@ internal class PolishWordContext(input: InputStream) {
         const val PREFS = "pl_spell_options"
         const val ENABLED = "context_v58"
         private val stops = setOf(".","!","?","…","\n","\r")
+        private val modifiers = setOf("ADV","PART")
         private val governors = setOf("VERB","AUX","PRON","INF","ADV")
     }
 }

@@ -1,4 +1,4 @@
-CleverKeysPL context.tsv, GNU GPL v3. Derived from UD Polish-LFG r2.17
+CleverKeysPL context.tsv and exact.txt, GNU GPL v3. Derived from UD Polish-LFG r2.17
 by Agnieszka Patejuk and Adam Przepiórkowski, GNU GPL v3.
 https://github.com/UniversalDependencies/UD_Polish-LFG/tree/9a0be46202ce87f0a507f427c52594c863a197e2
 The training split supplies tag statistics and weights for a three-class classifier.

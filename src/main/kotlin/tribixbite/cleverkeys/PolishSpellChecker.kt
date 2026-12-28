@@ -87,7 +87,10 @@ internal class PolishSpellChecker private constructor(
         val lower = token.lowercase(Locale.ROOT)
         val plain = fold(lower)
         if (!plain.all { it in 'a'..'z' }) return SpellVerdict()
-        if (forms != null && forms.flags(lower) != 0) return SpellVerdict(known = true)
+        if (forms?.recognizes(lower) == true) return SpellVerdict(known = true)
+        val reading = forms?.flags(lower) ?: 0
+        val titleOnly = reading != 0 && reading and PolishForms.LOWER == 0
+        if (reading != 0 && (!titleOnly || token.first().isUpperCase())) return SpellVerdict(known = true)
         val candidates = linkedSetOf<String>()
         fun offer(word: String) {
             if (candidates.size < 5) candidates.add(
@@ -95,16 +98,17 @@ internal class PolishSpellChecker private constructor(
             )
         }
         visit(plain) {
-            if (it.equals(lower, ignoreCase = true)) return SpellVerdict(known = true)
-            offer(it)
+            if (it.equals(lower, ignoreCase = true)) {
+                if (!titleOnly) return SpellVerdict(known = true)
+            } else offer(it)
         }
         fun collect(key: String, accept: (String) -> Boolean = { true }) {
             visit(key) { if (accept(it)) offer(it) }
             if (forms != null && candidates.size < 5) {
-                for (word in forms.variants(key)) if (accept(word)) offer(word)
+                for (word in forms.variants(key,PolishForms.LOWER)) if (accept(word)) offer(word)
             }
         }
-        forms?.variants(plain)?.forEach { offer(it) }
+        forms?.variants(plain,PolishForms.LOWER)?.forEach { offer(it) }
         // One spelling confusion plus optional missing diacritics. Never convert u to plain o.
         if (lower.length >= 4) {
             for ((from,to) in pairs) {
@@ -122,7 +126,7 @@ internal class PolishSpellChecker private constructor(
         // Prefer a literal spelling match over other folded variants.
         if (forms != null && candidates.isEmpty() && lower.length in 4..32) {
             fun prefer(value: String) {
-                if (forms.flags(value) != 0) offer(value)
+                if (forms.flags(value) and PolishForms.LOWER != 0) offer(value)
                 collect(fold(value))
             }
             for (i in lower.indices) {
@@ -133,6 +137,9 @@ internal class PolishSpellChecker private constructor(
                 }
             }
         }
+        // Proper names do not license a lowercase typo. Do not accuse an
+        // unknown name when there is no strong alternative.
+        if (titleOnly && candidates.isEmpty()) return SpellVerdict()
         // Restrict weaker evidence to longer, lower-case words. Do not blanket-flag names.
         if (lower.length >= 5 && token.first().isLowerCase() && candidates.isEmpty()) {
             val chars = plain.toCharArray()

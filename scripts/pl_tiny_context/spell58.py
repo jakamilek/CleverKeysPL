@@ -66,6 +66,17 @@ def dictionary(path):
     for name, group in GROUPS.items():
         print('PL58 SGJP', name, sum(w.lower() in forms for w in group),'/',len(group),
               [w for w in group if (w.lower() in forms) == (name=='errors')])
+    # SGJP does not list every surface token. Protect frequent whole
+    # lower-case tokens in independent training sentences, e.g. clitics.
+    tokens = Counter()
+    for line in set(Path(path.parent/'train').read_text().splitlines()):
+        if line.startswith('# text = '):
+            for w in re.findall(r'\b['+ABC+r']{3,48}\b',line[9:]):
+                if w not in forms:
+                    tokens[w] += 1
+    supplement = sorted(w for w,n in tokens.items() if n>=4)
+    print('PL58 exact-only supplement',len(supplement),supplement[:30])
+    (ROOT/'exact.txt').write_text(''.join(w+'\n' for w in supplement),encoding='utf-8')
     # Audit coverage by token type on the public LFG development set.
     eligible = Counter()
     unknown = Counter()
@@ -115,7 +126,8 @@ def dictionary(path):
         output.byteswap()
     data = struct.pack('<4sII', b'PL58',len(rows),root)+output.tobytes()
     print('PL58 compressed index',len(nodes)+1,'nodes',len(data),'bytes',hashlib.sha256(data).hexdigest())
-    assert len(rows) == 4925425
+    if hashlib.sha256(data).hexdigest() != '9364dd307b50724f6e9d2f45e8efb25470cec1ce51c94fbbc85794d745396766':
+        raise ValueError('Unexpected automaton')
     (ROOT/'forms.ck58').write_bytes(data)
     if not ('Saloni' in note and ('BSD' in note or 'MERCHANTABILITY' in note or 'GWARANCJI' in note)):
         raise ValueError('Missing SGJP copyright or conditions')

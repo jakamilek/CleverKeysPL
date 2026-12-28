@@ -104,7 +104,7 @@ class PolishSpellTestActivity : Activity() {
                 if (attempt != generation) return@post
                 if (engine == null) local.setText(R.string.pl_spell_missing) else {
                     val count = engine.forms?.size
-                    local.text = report(hits) + if (count != null) " · SGJP " + count else ""
+                    local.text = if (count == null) report(hits) else getString(R.string.pl_index_size,report(hits),count)
                 }
             }
         }
