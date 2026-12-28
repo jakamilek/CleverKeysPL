@@ -79,8 +79,8 @@ PY
 # Test the independent strip with Android spell checking OFF in a real Compose field.
 adb shell settings put secure spell_checker_enabled 0
 adb shell settings put secure show_ime_with_hard_keyboard 1
-adb shell wm size 900x2120
-adb shell wm density 300
+adb shell wm size 900x1920
+adb shell wm density 275
 sleep 2
 adb shell input keyevent KEYCODE_BACK
 adb shell am start -W -n "$pkg/tribixbite.cleverkeys.LauncherActivity"
@@ -107,16 +107,33 @@ def tap_mark():
     assert fmt in (1,2), (w,h,fmt)
     pixels = raw[-w*h*4:]
     # Find the first opaque mint action, independent of display density or translation.
-    pattern = bytes([182,245,222,255])
-    runs = list(re.finditer(b'(?:'+re.escape(pattern)+b'){22,}',pixels))
+    # Allow compositor rounding and minor alpha blending of the IME window.
+    region = re.compile(b'(?:[\xa2-\xc9][\xe0-\xff][\xc7-\xf5].){14,}',re.S)
+    runs = [m for m in region.finditer(pixels) if m.start()%4==0 and m.start()//4//w>h//3]
+    if not runs:
+        import collections
+        print('STRIP colors',collections.Counter(pixels[i:i+4].hex() for i in range(w*h*2,len(pixels),4)).most_common(24))
+        windows = shell('uiautomator','dump','--windows','/sdcard/all.xml')
+        print('STRIP windows',windows[:120])
+        try:
+            root = ET.fromstring(adb('exec-out','cat','/sdcard/all.xml'))
+            for v in root.iter('node'):
+                if v.get('text') or v.get('content-desc'):
+                    print('VIEW',v.get('text','')[:50],v.get('content-desc','')[:50],v.get('bounds'))
+        except ET.ParseError:
+            pass
+        print('STRIP geometry', [x.strip()[:190] for x in shell('dumpsys','window','windows').decode(errors='replace').splitlines() if 'InputMethod' in x or 'mFrame=' in x][-17:])
+        # Representative pixels in the keyboard area for diagnostics.
+        for y in range(h//2,h,20):
+            print(y,' '.join(pixels[(y*w+x)*4:(y*w+x)*4+3].hex() for x in range(25,w,100)))
     if not runs:
         print('STRIP no correction surface',w,h,shell('dumpsys','input_method').decode(errors='replace').split('mInputShown=')[-1][:80])
         print('STRIP service',shell('dumpsys','activity','services','tribixbite.cleverkeys.debug').decode(errors='replace')[:1400])
         raise AssertionError('no correction button')
-    p = runs[len(runs)//2]
+    p = max(runs,key=lambda m:m.end()-m.start())
     x,y = p.start()//4%w,p.start()//4//w
     print('STRIP tap',x+10,y)
-    shell('input','tap',x+10,y)
+    shell('input','tap',x+10,y+3)
     time.sleep(1)
 edit = field()
 if edit is None:
