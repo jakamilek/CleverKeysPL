@@ -1,5 +1,6 @@
 package tribixbite.cleverkeys.ui.settings.sections
 
+import tribixbite.cleverkeys.GestureProfiles
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -75,6 +76,7 @@ private fun clearLearnedLanguageData(context: Context) {
     UserAdaptationManager.getInstance(context).resetAdaptation()
     SwipeCorrectionStore.getInstance(context).clearAll()
     SubkeyUsage.store(context).clear()
+    GestureProfiles.reset(context)
 }
 
 @Composable
@@ -115,11 +117,47 @@ internal fun SettingsActivity.PrivacySection() {
                         onDeviceLearningEnabled = enabled
                         saveSetting("on_device_learning_enabled", enabled)
                         Config.globalConfig()?.on_device_learning_enabled = enabled
+                        GestureProfiles.invalidate()
                         if (!enabled) {
                             // Offer a one-tap "and forget what's already learned"
                             showForgetLearnedDialog = true
                         }
                     }
+                )
+                var observing by remember { mutableStateOf(prefs.getBoolean("polish_gesture_observation",false)) }
+                var forgetProfile by remember { mutableStateOf(false) }
+                var profile by remember(learnedRefreshKey) { mutableStateOf("") }
+                LaunchedEffect(learnedRefreshKey, observing, onDeviceLearningEnabled) {
+                    val app = applicationContext
+                    profile = withContext(Dispatchers.IO) { GestureProfiles.summary(app) }
+                }
+                SettingsSwitch(
+                    title = "Profil gestów · obserwacja",
+                    description = "Polski · analizuje początek i koniec gestu. Zapisuje tylko zbiorcze odchylenia i liczniki na telefonie. Nie zmienia propozycji ani wpisywanych słów. Wymaga uczenia na urządzeniu.",
+                    checked = observing && onDeviceLearningEnabled,
+                    enabled = onDeviceLearningEnabled,
+                    onCheckedChange = {
+                        observing = it
+                        saveSetting("polish_gesture_observation",it)
+                        Config.globalConfig()?.polish_gesture_observation = it
+                        GestureProfiles.invalidate()
+                    }
+                )
+                Text(profile,style = MaterialTheme.typography.bodySmall)
+                Row {
+                    TextButton(onClick = { learnedRefreshKey++ }) { Text("Odśwież wynik") }
+                    TextButton(onClick = { forgetProfile = true }) { Text("Wyzeruj profil") }
+                }
+                if (forgetProfile) AlertDialog(
+                    onDismissRequest = { forgetProfile = false },
+                    title = { Text("Wyzerować profil gestów?") },
+                    text = { Text("Usuniesz odchylenia i liczniki gestów. Słownik pozostanie bez zmian.") },
+                    confirmButton = { TextButton(onClick = {
+                        GestureProfiles.reset(applicationContext)
+                        learnedRefreshKey++
+                        forgetProfile = false
+                    }) { Text("Wyzeruj") } },
+                    dismissButton = { TextButton(onClick = { forgetProfile = false }) { Text("Anuluj") } }
                 )
                 if (showForgetLearnedDialog) {
                     AlertDialog(

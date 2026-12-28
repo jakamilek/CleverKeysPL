@@ -962,6 +962,7 @@ class SuggestionHandler(
      * learned and no personalized next-word candidates are surfaced.
      */
     fun setFieldPersonalizedLearningAllowed(allowed: Boolean) {
+        dropObservations()
         fieldAllowsPersonalizedLearning = allowed
         if (!allowed && structuredCompletionOffer != null) {
             structuredCompletionOffer = null
@@ -1209,6 +1210,7 @@ class SuggestionHandler(
      * @param enabled Whether password mode is enabled
      */
     fun setPasswordMode(enabled: Boolean) {
+        dropObservations()
         dismissStartupWords()
         structuredCompletionOffer = null
         structuredAddOffer = null
@@ -1322,6 +1324,38 @@ class SuggestionHandler(
      */
     internal var onReviewSwipe: ((InputConnection,Int,ReviewGesture) -> Unit)? = null
     private var reviewStart = -1
+    private var swipeAccepted = false
+    private data class ObservedGesture(val trial: GestureTrial, val ic: InputConnection, val info: EditorInfo,
+                                       val started: Long, var tapped: Boolean = false)
+    private var observing: ObservedGesture? = null
+    private var observationUndo: ObservedGesture? = null
+
+    internal fun observePolishGestures(info: EditorInfo?): Boolean =
+        config.polish_gesture_observation && config.on_device_learning_enabled &&
+            (config.swipe_engine_mode == "polish_hybrid" || config.swipe_engine_mode == "geometric") &&
+            info != null && !config.herbert_live_enabled && polishProse(info) &&
+            swipeCorrectionsAllowed(info)
+
+    private fun observationValid(o: ObservedGesture, ic: InputConnection?, info: EditorInfo?): Boolean =
+        ic === o.ic && info === o.info && o.trial.epoch == GestureProfiles.epoch &&
+            observePolishGestures(o.info) && android.os.SystemClock.elapsedRealtime() - o.started in 0L..30000L
+
+    private fun settleObservation(ic: InputConnection?, info: EditorInfo?, continued: Boolean, typed: String = "") {
+        val o = observing ?: return
+        observing = null
+        if ((!continued && !o.tapped) || !observationValid(o,ic,info)) return
+        val before = choiceText(o.ic)?.lowercase() ?: return
+        if (!before.endsWith(typed.lowercase())) return
+        val left = before.dropLast(typed.length).trimEnd()
+        val word = o.trial.words[o.trial.selected]
+        if (!left.endsWith(word) || left.dropLast(word.length).lastOrNull()?.isLetterOrDigit() == true) return
+        GestureProfiles.learn(context,o.trial,if (o.tapped) GestureLabel.TAP else GestureLabel.KEPT)
+    }
+
+    private fun dropObservations() {
+        observing = null
+        observationUndo = null
+    }
 
     fun handleSwipePredictionResults(
         predictions: List<String>?,
@@ -1339,7 +1373,8 @@ class SuggestionHandler(
         combinedPolish: Boolean = false,
         reviewScores: Map<String, SwipeEvidence> = emptyMap(),
         shortPolishHint: String? = null,
-        polishStartKeys: String = ""
+        polishStartKeys: String = "",
+        gestureEndpoints: GestureEndpoints? = null
     ) {
         // Swipe results replace whatever the bar shows — any next-word display state ends here,
         structuredCompletionOffer = null
@@ -1663,6 +1698,8 @@ class SuggestionHandler(
                         it.setDecodeLatencyMs(System.currentTimeMillis() - it.timestampUtc)
                     }
 
+                    settleObservation(ic,editorInfo,continued = gestureEndpoints != null)
+                    swipeAccepted = false
                     reviewStart = -1
                     val committedWord = onSuggestionSelected(
                         topPrediction, ic, editorInfo, resources, isManualSelection = false,
@@ -1837,6 +1874,13 @@ class SuggestionHandler(
                     // Re-display the augmented+transformed correction list (D1: possessives persist in
                     // the final swipe bar).
                     bar.setSuggestionsWithScores(barWords, barScores, barMetas)
+
+                    if (gestureEndpoints != null && swipeAccepted && wasSwipeAutoInsert &&
+                        committedWord != null && ic != null && editorInfo != null &&
+                        observePolishGestures(editorInfo) && !shiftLocked && barLanguages == null) {
+                        val trial = GestureProfiles.begin(context,gestureEndpoints,committedWord,barWords)
+                        observing = trial?.let { ObservedGesture(it,ic,editorInfo,android.os.SystemClock.elapsedRealtime()) }
+                    }
 
                     // Next-word call-site 3 (audit §4.4): keep the swipe ALTERNATES
                     // (the user may still correct the swipe) and APPEND up to
@@ -2557,7 +2601,15 @@ class SuggestionHandler(
                 keepAlternatives = accepted && isManualSelection && !wasNextWordSelection && !addDot &&
                     !inPasswordField && !inTermuxApp && !hasSpaceAfter &&
                     (repeatChoice != null || replacedSwipeWord != null || currentWord.isNotEmpty())
+                if (isManualSelection) observing?.let { o ->
+                    val old = replacedSwipeWord ?: repeatChoice?.word
+                    if (accepted && observationValid(o,inputConnection,editorInfo) &&
+                        old?.equals(o.trial.words[o.trial.selected],true) == true && o.trial.choose(capitalizedWord)) {
+                        o.tapped = true
+                    } else observing = null
+                }
                 if (accepted && isSwipeAutoInsert) {
+                    swipeAccepted = true
                     processedWord = capitalizedWord
                     if (preCommitCursorPos >= 0 && comma == null && addedTrailingSpace &&
                         textToInsert.endsWith(capitalizedWord + " ")) {
@@ -2961,6 +3013,10 @@ class SuggestionHandler(
      * editor after the deletion: its text before the cursor is where the replacement must appear.
      */
     private fun noteSwipeUndone(word: String, ic: InputConnection?) {
+        observationUndo = observing?.takeIf {
+            observationValid(it,ic,it.info) && it.trial.words.first().equals(word,true)
+        }
+        observing = null
         val tracker = swipeCorrectionsOrClear(null) ?: return
         tracker.onSwipeUndone(word, editorTextBeforeCursor(ic, SwipeCorrectionTracker.ANCHOR_WINDOW))
     }
@@ -3007,6 +3063,14 @@ class SuggestionHandler(
             return null
         }
         val chosen = correction.chosen.lowercase(java.util.Locale.ROOT)
+        val undo = observationUndo
+        observationUndo = null
+        if (undo != null && rejected.any { it.word.equals(undo.trial.words.first(),true) }) {
+            val live = liveEditorProvider?.invoke()
+            if (observationValid(undo,live?.first,live?.second) && undo.trial.choose(chosen)) {
+                GestureProfiles.learn(context,undo.trial,GestureLabel.RETYPE)
+            }
+        }
         val store = correctionStore() ?: return null
         val language = activeLanguageCode()
         val count = try {
@@ -3449,6 +3513,9 @@ class SuggestionHandler(
      * learned stores, so the flushed word is persisted with the rest.
      */
     fun flushTypedWordOnFinishInput(ic: InputConnection?) {
+        settleObservation(ic,liveEditorProvider?.invoke()?.second,continued = false)
+        dropObservations()
+        if (config.polish_gesture_observation) GestureProfiles.flush(context)
         onEditorCursorChanged()
         clearAutocorrectBookmarks()
         specialPromptActive = false
@@ -3470,6 +3537,7 @@ class SuggestionHandler(
      * the same way sentence-final punctuation does (audit §4.6 — no bigram across it).
      */
     override fun onEditorWordBoundary(ic: InputConnection?) {
+        settleObservation(ic,liveEditorProvider?.invoke()?.second,continued = false)
         clearAutocorrectBookmarks()
         if (!isPasswordMode) suggestionBar?.resetScrollPosition()
         flushPendingTypedWord(ic)
@@ -3561,6 +3629,7 @@ class SuggestionHandler(
      * @param editorInfo Editor info for app detection
      */
     fun handleRegularTyping(text: String, ic: InputConnection?, editorInfo: EditorInfo?) {
+        settleObservation(ic, editorInfo, continued = text.firstOrNull()?.isLetter() == true, typed = text)
         dismissStartupWords()
         structuredCompletionOffer = null
         structuredAddOffer = null
@@ -3973,6 +4042,7 @@ class SuggestionHandler(
      * Updates predictions as user deletes characters.
      */
     fun handleBackspace() {
+        observing = null
         dismissStartupWords()
         structuredCompletionOffer = null
         structuredAddOffer = null

@@ -1961,6 +1961,82 @@ class SwipeAutocapCommitTest {
         verify { bar.clearSuggestions() }
     }
 
+    private fun observationAt(start: Char, end: Char): GestureEndpoints {
+        val keys = ArrayList<SwipeKey>()
+        listOf("qwertyuiop","asdfghjkl","zxcvbnm").forEachIndexed { row, labels ->
+            labels.forEachIndexed { col, ch ->
+                keys.add(SwipeKey(keys.size,ch.toString(),(col+0.5f+row*0.5f)/10f,
+                    (row+0.5f)/4f,0.1f,0.25f,row,col,true))
+            }
+        }
+        val a = keys.single { it.label.single() == start }
+        val b = keys.single { it.label.single() == end }
+        return GestureEndpoints(keys,a.cx,a.cy,b.cx,b.cy,0)
+    }
+
+    @Test fun shadowRanksBeforeFeedbackAndLearnsOnlyTheFinalChoice() {
+        val points = observationAt('g','u')
+        val model = GestureProfile()
+        val slate = listOf("gestu","gesty","test","żaba")
+        fun trial() = checkNotNull(GestureTrial.create(points,"gestu",slate,model))
+        repeat(5) {
+            val t = trial()
+            check(!t.choose("test"))
+            check(t.choose("gesty"))
+            t.settle(model,GestureLabel.TAP)
+        }
+        val fixes = model.fixes
+        val next = trial()
+        check(next.choose("gesty"))
+        next.settle(model,GestureLabel.TAP)
+        check(model.fixes == fixes+1 && model.total == 6)
+        val changed = trial()
+        check(changed.choose("gesty") && changed.choose("gestu"))
+        changed.settle(model,GestureLabel.TAP)
+        check(model.risks == 1 && model.total == 7)
+        check(slate == listOf("gestu","gesty","test","żaba"))
+    }
+
+    @Test fun retainedWordsWeighLessAndStoredProfileContainsNumbersOnly() {
+        val model = GestureProfile()
+        val points = observationAt('o','i')
+        fun trial() = checkNotNull(GestureTrial.create(points,"odpowiedzi",listOf("podpowiedzi"),model))
+        repeat(10) { trial().settle(model,GestureLabel.KEPT) }
+        check(model.fixes == 0 && model.risks == 0)
+        repeat(12) {
+            val t = trial()
+            check(t.choose("podpowiedzi"))
+            t.settle(model,GestureLabel.RETYPE)
+        }
+        check(model.fixes > 0)
+        val encoded = model.encode()
+        check(encoded.split(',').size == 55 && encoded.split(',').all { it.toFloat().isFinite() })
+        val restored = GestureProfile.read(encoded)
+        check(restored.encode() == encoded && restored.total == 22)
+        check(GestureProfile.read("broken").total == 0)
+    }
+
+    @Test fun observationRequiresBothSwitchesAndARegularPolishField() {
+        val (h,info) = liveFixture()
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.swipe_engine_mode = "polish_hybrid"
+        config.on_device_learning_enabled = true
+        config.polish_gesture_observation = false
+        check(!h.observePolishGestures(info))
+        config.polish_gesture_observation = true
+        check(h.observePolishGestures(info))
+        config.on_device_learning_enabled = false
+        check(!h.observePolishGestures(info))
+        config.on_device_learning_enabled = true
+        info.imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        check(!h.observePolishGestures(info))
+        info.imeOptions = 0
+        info.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        check(!h.observePolishGestures(info))
+        check(!h.observePolishGestures(null))
+    }
+
     @Test fun missingInitialUsesNearbyKeysAtTheRealGestureStart() {
         val keys = ArrayList<SwipeKey>()
         listOf("qwertyuiop","asdfghjkl","zxcvbnm").forEachIndexed { row, labels ->

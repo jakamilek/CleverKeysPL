@@ -777,6 +777,7 @@ class Config private constructor(
     // CTC engine knob (read by CtcEngineAdapter per decode).
     @JvmField var ctc_beam_width = Defaults.CTC_BEAM_WIDTH
     @JvmField var polish_number_layer = true
+    @JvmField var polish_gesture_observation = false
     @JvmField var polish_case_ranking = false
     @JvmField var polish_context_level = 2
     @JvmField var polish_context_caps = true
@@ -1114,6 +1115,7 @@ class Config private constructor(
         geo_endpoint_inset_kw = safeGetFloat(_prefs, "geo_endpoint_inset_kw", Defaults.GEO_ENDPOINT_INSET_KW)
         ctc_beam_width = safeGetInt(_prefs, "ctc_beam_width", Defaults.CTC_BEAM_WIDTH)
             .coerceIn(10, 300)  // clamp mirrors onnx_xnnpack_threads' defensive pattern
+        polish_gesture_observation = safeGetBoolean(_prefs, "polish_gesture_observation", false)
         polish_number_layer = safeGetBoolean(_prefs, "polish_number_layer", true)
         polish_case_ranking = safeGetBoolean(_prefs, "polish_case_ranking", false)
         polish_context_level = safeGetInt(_prefs, "polish_context_level", 2).coerceIn(0, 3)

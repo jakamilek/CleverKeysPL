@@ -483,7 +483,8 @@ class InputCoordinator(
         combinedPolish: Boolean = false,
         reviewScores: Map<String, SwipeEvidence> = emptyMap(),
         shortPolishHint: String? = null,
-        polishStartKeys: String = ""
+        polishStartKeys: String = "",
+        gestureEndpoints: GestureEndpoints? = null
     ) {
         if (closed) return
         // Keep the fields in sync with the request-carried state (single source of truth for the
@@ -499,7 +500,7 @@ class InputCoordinator(
         }
         delegate.handleSwipePredictionResults(
             predictions, scores, ic, editorInfo, resources, shiftActive, shiftLocked, this, origin,
-            languages, polishForms, polishCasePicker, combinedPolish, reviewScores, shortPolishHint, polishStartKeys
+            languages, polishForms, polishCasePicker, combinedPolish, reviewScores, shortPolishHint, polishStartKeys, gestureEndpoints
         )
     }
 
@@ -715,7 +716,9 @@ class InputCoordinator(
         val language = predictionCoordinator.getDictionaryManager()?.getCurrentLanguage()
             ?: config.primary_language
         geometricAdapterOrCreate().decodeAsync(
-            keyboard, params, frameW, frameH, swipePath, timestamps, language
+            keyboard, params, frameW, frameH, swipePath, timestamps, language,
+            observationEpoch = if (language == "pl" && swipeResultDelegate?.observePolishGestures(editorInfo) == true)
+                GestureProfiles.epoch else null
         ) { result ->
             // The decode callback replays the InputConnection/EditorInfo captured at swipe
             // time. A decode can land after the field changed (cold Tier-A build takes
@@ -736,7 +739,8 @@ class InputCoordinator(
                     combinedPolish = result.combinedPolish,
                     reviewScores = result.reviewScores,
                     shortPolishHint = result.shortPolishHint,
-                    polishStartKeys = result.polishStartKeys
+                    polishStartKeys = result.polishStartKeys,
+                    gestureEndpoints = result.gestureEndpoints
                 )
             } else if (BuildConfig.ENABLE_VERBOSE_LOGGING) {
                 android.util.Log.d(TAG, "Dropping geometric decode: input field changed since swipe")

@@ -362,6 +362,7 @@ class GeometricEngineAdapter(
         swipePath: List<PointF>,
         timestamps: List<Long>,
         language: String,
+        observationEpoch: Long? = null,
         onResult: (PredictionResult) -> Unit,
     ) {
         if (frameWidthPx <= 0f || frameHeightPx <= 0f || swipePath.isEmpty()) {
@@ -447,7 +448,13 @@ class GeometricEngineAdapter(
                         Config.globalConfig().swipe_engine_mode == "polish_hybrid")
                         missingStartKeys(trace,frameWidthPx,frameHeightPx,mapped.geometry.keys,
                             displayed.words.firstOrNull()) else ""
+                    val endpoints = observationEpoch?.takeIf { language == "pl" && trace.size >= 3 }?.let {
+                        tribixbite.cleverkeys.GestureEndpoints(mapped.geometry.keys,
+                            trace.first().x/frameWidthPx,trace.first().y/frameHeightPx,
+                            trace.last().x/frameWidthPx,trace.last().y/frameHeightPx,it)
+                    }
                     if (ranked !== base) displayed.copy(
+                        gestureEndpoints = endpoints,
                         shortPolishHint = hint, polishStartKeys = startKeys,
                         combinedPolish = true,
                         reviewScores = ranked.words.take(10).mapIndexed { index, word ->
@@ -456,8 +463,8 @@ class GeometricEngineAdapter(
                                 ranked.scores[index],base.scores.getOrNull(position) ?: 0)
                         }.toMap(),
                         polishCasePicker = if (cases == null) null else cases::pickAtCursor
-                    ) else if (hint == null && startKeys.isEmpty()) displayed
-                    else displayed.copy(shortPolishHint = hint, polishStartKeys = startKeys)
+                    ) else if (hint == null && startKeys.isEmpty() && endpoints == null) displayed
+                    else displayed.copy(shortPolishHint = hint, polishStartKeys = startKeys, gestureEndpoints = endpoints)
                 }
                 postIfNewest(generation, result, onResult)
             } catch (e: InterruptedException) {

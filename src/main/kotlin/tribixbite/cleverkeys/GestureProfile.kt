@@ -1,0 +1,187 @@
+package tribixbite.cleverkeys
+
+import android.content.Context
+import tribixbite.cleverkeys.swipe.geometric.SwipeKey
+import kotlin.math.abs
+
+/** Two transient positions in key units, never serialized. No path or timing samples. */
+class GestureEndpoints internal constructor(
+    private val keys: List<SwipeKey>, private val x: Float, private val y: Float,
+    private val endX: Float, private val endY: Float, internal val epoch: Long
+) {
+    private fun key(c: Char): SwipeKey? {
+        val i = "ąćęłńóśźż".indexOf(c)
+        val letter = if (i < 0) c else "acelnoszz"[i]
+        return keys.firstOrNull { it.isLetterNode && it.label.singleOrNull() == letter }
+    }
+
+    internal fun measure(word: String): GestureMeasurement? {
+        if (word.length !in 2..40 || !word.all(Char::isLetter)) return null
+        val first = key(word.first()) ?: return null
+        val last = key(word.last()) ?: return null
+        val next = word.firstNotNullOfOrNull { key(it)?.takeIf { k -> k.id != first.id } } ?: return null
+        val prev = word.reversed().firstNotNullOfOrNull { key(it)?.takeIf { k -> k.id != last.id } } ?: return null
+        fun endpoint(a: SwipeKey, b: SwipeKey, u: Float, v: Float, offset: Int): KeyError? {
+            val dx = (u-a.cx)/a.w
+            val dy = (v-a.cy)/a.h
+            if (dx*dx + dy*dy !in 0f..3.24f) return null
+            val ax = (b.cx-a.cx)/a.w
+            val ay = (b.cy-a.cy)/a.h
+            val direction = if (abs(ax) >= abs(ay)) (if (ax > 0) 0 else 1) else (if (ay > 0) 2 else 3)
+            return KeyError(offset + (if (word.length <= 3) 0 else 4) + direction,dx,dy)
+        }
+        return GestureMeasurement(endpoint(first,next,x,y,0) ?: return null,
+            endpoint(last,prev,endX,endY,8) ?: return null)
+    }
+}
+
+internal data class KeyError(val bin: Int, val x: Float, val y: Float)
+internal data class GestureMeasurement(val start: KeyError, val end: KeyError)
+internal enum class GestureLabel(val weight: Float) { TAP(1f), RETYPE(0.6f), KEPT(0.12f) }
+
+/** The model compares the baseline against a shadow winner BEFORE seeing the label.
+ * No value from this class is read by the commit or suggestion ranking paths. */
+internal class GestureProfile {
+    private val mass = FloatArray(16)
+    private val x = FloatArray(16)
+    private val y = FloatArray(16)
+    private val counters = IntArray(7)
+    val total get() = counters[0]+counters[1]+counters[2]
+    val fixes get() = counters[3]
+    val risks get() = counters[4]
+
+    private fun distance(e: KeyError): Float {
+        val i = e.bin
+        val trust = (mass[i]/5f).coerceIn(0f,1f)
+        val dx = e.x - x[i]*trust
+        val dy = e.y - y[i]*trust
+        return dx*dx + dy*dy
+    }
+
+    fun predict(options: List<GestureMeasurement>): Int {
+        if (options.size < 2) return 0
+        val top = options.first()
+        if (mass[top.start.bin] < 3f && mass[top.end.bin] < 3f) return 0
+        fun cost(m: GestureMeasurement) = distance(m.start) + distance(m.end)
+        var best = cost(top) - 0.30f
+        var winner = 0
+        for (i in 1 until options.size) {
+            val candidate = options[i]
+            val score = cost(candidate)
+            if (score < best) { best = score; winner = i }
+        }
+        return winner
+    }
+
+    fun learn(actual: GestureMeasurement, expected: Int, chosen: Int, label: GestureLabel) {
+        counters[label.ordinal]++
+        if (expected != 0) {
+            counters[5]++
+            if (chosen == expected) counters[3]++
+            if (chosen == 0) counters[4]++
+            if (chosen == 0 && label == GestureLabel.KEPT) counters[6]++
+        }
+        fun update(e: KeyError) {
+            val i = e.bin
+            mass[i] = (mass[i] + label.weight).coerceAtMost(32f)
+            val rate = label.weight/mass[i]
+            x[i] += (e.x.coerceIn(-1.35f,1.35f)-x[i])*rate
+            y[i] += (e.y.coerceIn(-1.35f,1.35f)-y[i])*rate
+        }
+        update(actual.start)
+        update(actual.end)
+    }
+
+    fun summary(): String = "Gesty $total · wybór z paska ${counters[0]} · ponowne wpisanie ${counters[1]} · bez poprawki ${counters[2]}\n" +
+        "Inny wynik ${counters[5]} · zgodny z poprawką $fixes · możliwe pogorszenie $risks " +
+        "(w tym ${counters[6]} bez jawnego potwierdzenia)"
+
+    fun encode(): String = counters.joinToString(",") + "," + (mass + x + y).joinToString(",")
+    companion object {
+        fun read(raw: String?): GestureProfile {
+            if (raw.isNullOrEmpty()) return GestureProfile()
+            return runCatching {
+                val parts = raw.split(',')
+                require(parts.size == 55)
+                val model = GestureProfile()
+                for (i in 0..6) model.counters[i] = parts[i].toInt().also { require(it >= 0) }
+                for (i in 0..15) {
+                    model.mass[i] = parts[7+i].toFloat().also { require(it in 0f..32f) }
+                    model.x[i] = parts[23+i].toFloat().also { require(it in -1.35f..1.35f) }
+                    model.y[i] = parts[39+i].toFloat().also { require(it in -1.35f..1.35f) }
+                }
+                model
+            }.getOrElse { GestureProfile() }
+        }
+    }
+}
+
+/** All candidate text lives in one transient selection window only. */
+internal class GestureTrial private constructor(
+    val epoch: Long, val words: List<String>, private val options: List<GestureMeasurement>,
+    private val prediction: Int
+) {
+    var selected = 0
+    fun choose(word: String): Boolean {
+        val index = words.indexOf(word.lowercase())
+        if (index < 0) return false
+        selected = index
+        return true
+    }
+    fun settle(model: GestureProfile, label: GestureLabel) =
+        model.learn(options[selected],prediction,selected,label)
+
+    companion object {
+        fun create(points: GestureEndpoints, anchor: String, candidates: List<String>, model: GestureProfile): GestureTrial? {
+            val a = anchor.lowercase()
+            val words = mutableListOf(a)
+            val options = mutableListOf(points.measure(a) ?: return null)
+            for (candidate in candidates.take(10)) {
+                val w = candidate.lowercase()
+                if (w.length < 2 || w in words) continue
+                // Only compare words with the same interior or a missed first / last key.
+                if (w.drop(1) != a.drop(1) && w.dropLast(1) != a.dropLast(1) &&
+                    w.drop(1) != a && a.drop(1) != w && w.dropLast(1) != a && a.dropLast(1) != w) continue
+                val m = points.measure(w) ?: continue
+                words.add(w)
+                options.add(m)
+            }
+            return GestureTrial(points.epoch,words,options,model.predict(options))
+        }
+    }
+}
+
+/** Bounded numeric profile, no dictionary, tokens or per-gesture records on disk. */
+internal object GestureProfiles {
+    @Volatile var epoch = 0L
+        private set
+    private var current: GestureProfile? = null
+    private var dirty = false
+    private fun prefs(context: Context) = context.getSharedPreferences("pl_gesture_profile", Context.MODE_PRIVATE)
+    private fun model(context: Context) = current ?: GestureProfile.read(prefs(context).getString("offsets",null))
+        .also { current = it }
+
+    @Synchronized fun begin(context: Context, endpoints: GestureEndpoints, word: String, words: List<String>) =
+        if (endpoints.epoch == epoch) GestureTrial.create(endpoints,word,words,model(context)) else null
+
+    @Synchronized fun learn(context: Context, trial: GestureTrial, label: GestureLabel) {
+        if (trial.epoch != epoch) return
+        val model = model(context)
+        trial.settle(model,label)
+        dirty = true
+        if (model.total % 16 == 0) flush(context)
+    }
+    @Synchronized fun flush(context: Context) {
+        if (!dirty) return
+        prefs(context).edit().putString("offsets",current?.encode()).apply()
+        dirty = false
+    }
+    @Synchronized fun summary(context: Context) = model(context).summary()
+    @Synchronized fun invalidate() { epoch++ }
+    @Synchronized fun reset(context: Context) {
+        epoch++
+        current = GestureProfile()
+        dirty = false
+        prefs(context).edit().clear().apply()
+    }
+}

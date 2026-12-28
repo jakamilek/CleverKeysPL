@@ -23,7 +23,8 @@ data class PredictionResult @JvmOverloads constructor(
     val combinedPolish: Boolean = false,
     val reviewScores: Map<String, SwipeEvidence> = emptyMap(),
     val shortPolishHint: String? = null,
-    val polishStartKeys: String = ""
+    val polishStartKeys: String = "",
+    val gestureEndpoints: GestureEndpoints? = null
 )
 
 /** Pre-display votes and geometric posterior, each on its own 0..1000 scale. */
