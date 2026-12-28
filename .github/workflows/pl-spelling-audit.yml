@@ -16,12 +16,19 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Build and evaluate offline spelling assets
-        run: python3 -u scripts/pl_tiny_context/spell58.py
       - name: Count entries in the previously audited SGJP table
         run: |
           curl -fsS --retry 2 --max-time 100 https://download.sgjp.pl/morfeusz/20261213/sgjp-20261213.tab.gz -o "$RUNNER_TEMP/sgjp.gz"
           python3 scripts/pl_tiny_context/spelling57.py sgjp "$RUNNER_TEMP/sgjp.gz"
+          python3 - "$RUNNER_TEMP/sgjp.gz" <<'PY'
+          import gzip,sys
+          with gzip.open(sys.argv[1],'rt',encoding='utf-8-sig') as source:
+              for line in source:
+                  if line.split('\t',1)[0].lower() in {'gryb','grzyb','gzyb','kutry','żółti'}:
+                      print('PL58 analysis',line.rstrip())
+          PY
+      - name: Build and evaluate offline spelling assets
+        run: python3 -u scripts/pl_tiny_context/spell58.py
       - name: Check Morfeusz analysis paths
         if: ${{ !cancelled() }}
         run: |
