@@ -47,7 +47,7 @@ internal class PolishSpellingCache : AutoCloseable {
 /** An alternative for the display slot only. Scores never enter hybrid voting. */
 internal class PolishSpelling private constructor(
     private val x: FloatArray, private val y: FloatArray,
-    private val w: Float, private val h: Float
+    private val w: Float, private val h: Float, private val base: GeometricDictionary
 ) {
     companion object {
         private const val N = 32
@@ -85,7 +85,7 @@ internal class PolishSpelling private constructor(
             val xs = FloatArray(26) { letters[it].cx / w }
             val ys = FloatArray(26) { letters[it].cy / h }
             if (xs.any { it !in 0f..15.9f } || ys.any { it !in 0f..15.9f }) return null
-            val index = PolishSpelling(xs,ys,w,h)
+            val index = PolishSpelling(xs,ys,w,h,base)
             // Empty values veto ambiguous matches. Delete ordinary spellings in a
             // second pass so we never store a duplicate full dictionary.
             val variants = HashMap<String, String>()
@@ -122,8 +122,15 @@ internal class PolishSpelling private constructor(
             for (i in 0 until base.size) {
                 if (i % 512 == 0 && Thread.currentThread().isInterrupted) return null
                 val word = base.word(i)
-                if (word.length >= 4) fold(word)?.let { variants.remove(collapse(it)) }
+                if (word.length >= 4) fold(word)?.let { path ->
+                    val compact = collapse(path)
+                    variants.remove(compact)
+                    if (path.length in 5..12 && compact == path && word.all { c -> c.isLowerCase() }) {
+                        index.turns[index.used++] = (path.hashCode().toLong() shl 32) or i.toLong()
+                    }
+                }
             }
+            index.turns.sort(0,index.used)
             for ((path,word) in variants) {
                 if (Thread.currentThread().isInterrupted) return null
                 val line = index.line(path)
@@ -133,6 +140,61 @@ internal class PolishSpelling private constructor(
             for (group in index.groups) group.sortBy { it.length }
             return index
         }
+    }
+
+    // Built on the existing background worker. Keep the ordinal, never a
+    // second set of strings. Resolve hash collisions against the exact path.
+    private val turns = LongArray(base.size)
+    private var used = 0
+
+    private fun reading(path: String): String? {
+        val key = path.hashCode().toLong() shl 32
+        var lo = 0
+        var hi = used
+        while (lo < hi) {
+            val mid = (lo+hi) ushr 1
+            if (turns[mid] < key) lo = mid+1 else hi = mid
+        }
+        // Sorted by frequency inside one bucket.
+        for (i in lo until minOf(lo+8,used)) {
+            if ((turns[i] shr 32) != (key shr 32)) break
+            val word = base.word(turns[i].toInt())
+            if (fold(word) == path) return word
+        }
+        return null
+    }
+
+    /** A single interior neighbour may explain a deeper turn. The whole
+     * trajectory must fit, including its direction and both endpoints. */
+    private fun turn(raw: Line, ordinary: List<String>, blocked: Set<String>): String? {
+        val path = fold(ordinary.firstOrNull() ?: return null) ?: return null
+        if (path.length !in 5..12 || path != collapse(path) || path in blocked) return null
+        var best = minOf(0.38f, ordinaryCost(raw,line(path))-0.11f)
+        if (best <= 0f) return null
+        var choice: String? = null
+        var second = Float.POSITIVE_INFINITY
+        for (i in 1 until path.lastIndex) {
+            val a = path[i]-'a'
+            for (b in x.indices) {
+                val dx = x[b]-x[a]
+                val dy = y[b]-y[a]
+                if (dx*dx + dy*dy !in 0.55f..2.30f) continue
+                val letter = 'a'+b
+                if (letter == path[i-1] || letter == path[i+1]) continue
+                val alt = path.replaceRange(i,i+1,letter.toString())
+                if (alt in blocked) continue
+                val word = reading(alt) ?: continue
+                val score = ordinaryCost(raw,line(alt))
+                if (score < best) {
+                    if (choice != null) second = minOf(second,best)
+                    choice = word
+                    best = score
+                } else second = minOf(second,score)
+            }
+        }
+        val result = choice ?: return null
+        if (second-best < GAP || ordinary.take(3).any { fold(it) == fold(result) }) return null
+        return result
     }
 
     private class Entry(val path: String, val word: String, val length: Float, val points: ByteArray)
@@ -212,7 +274,7 @@ internal class PolishSpelling private constructor(
             val path = fold(ordinary[i])?.let(::collapse) ?: continue
             if (path.length < 2) continue
             best = minOf(best,ordinaryCost(raw,line(path))-0.20f)
-            if (best <= 0f) return null
+            if (best <= 0f) return if (i < 3) null else turn(raw,ordinary,blocked)
         }
         val starts = nearest(coords[0],coords[1])
         val ends = nearest(coords[coords.size-2],coords.last())
@@ -254,7 +316,7 @@ internal class PolishSpelling private constructor(
                 } else if (winner?.word != entry.word) next = minOf(next,cost)
             }
         }
-        val result = winner ?: return null
+        val result = winner ?: return turn(raw,ordinary,blocked)
         if (result.word.isEmpty() || result.path in blocked || next-best < GAP) return null
         return result.word
     }

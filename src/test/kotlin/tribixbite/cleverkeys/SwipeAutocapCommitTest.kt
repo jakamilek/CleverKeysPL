@@ -2186,6 +2186,37 @@ class SwipeAutocapCommitTest {
         verify(exactly = 1) { ic.commitText("pi ", 1) }
     }
 
+    @Test fun deeperInteriorTurnOffersNearbyPolishWordWithoutReplacingTop() {
+        val keys = ArrayList<SwipeKey>()
+        listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").forEachIndexed { row, labels ->
+            labels.forEachIndexed { col, ch ->
+                keys.add(SwipeKey(keys.size, ch.toString(), (col+0.5f+row*0.5f)/10f,
+                    (row+0.5f)/4f, 0.1f, 0.25f, row, col, true))
+            }
+        }
+        val words = arrayOf("rośnie","różnie","karta","karma","rożnie")
+        val index = checkNotNull(PolishSpelling.build(ArrayBackedDictionary("pl",1L,words),keys))
+        fun offer(path: String, rivals: List<String>, blocked: Set<String> = emptySet(), offset: Float = 0f): String? {
+            val stroke = path.mapIndexed { i,ch ->
+                val key = keys.single { it.label.single() == ch }
+                TracePoint(key.cx*1000f,key.cy*400f-(if (ch == 'z') offset else 0f),i*30L)
+            }
+            return index.suggest(stroke,1000f,400f,rivals,blocked)
+        }
+        val slate = listOf("rośnie","roślin","rosną")
+        check(offer("roznie",slate) == "różnie")
+        check(offer("roznie",slate,offset=15f) == "różnie")
+        check(offer("roznie",slate + "różnie") == "różnie")
+        check(offer("roznie",listOf("rośnie","różnie")) == null)
+        check(offer("roznie",slate,setOf("roznie")) == null)
+        check(offer("rosnie",slate) == null)
+        check(offer("roznie",listOf("roślin")) == null)
+        check(offer("rosnie",listOf("różnie")) == "rośnie")
+        check(offer("roznie",emptyList()) == null)
+        check(offer("karma",listOf("karta")) == null) // distant keys
+        check(slate.first() == "rośnie")
+    }
+
     @Test fun spellingPathsRespectDictionaryAmbiguityAndGeometry() {
         val keys = ArrayList<SwipeKey>()
         listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").forEachIndexed { row, labels ->

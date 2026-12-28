@@ -228,6 +228,19 @@ internal fun SettingsActivity.SettingsScreen() {
             // Test Keyboard Section (#1134: test input without leaving settings)
             TestKeyboardSection()
 
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable {
+                    startActivity(android.content.Intent(this@SettingsScreen,
+                        tribixbite.cleverkeys.PolishSpellTestActivity::class.java))
+                }
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(stringResource(R.string.pl_spell_section), fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.pl_spell_desc), fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+
             // Activities Section (Special Feature Managers) - at top for quick access
             ActivitiesSection()
 

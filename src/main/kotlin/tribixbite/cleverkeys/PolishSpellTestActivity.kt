@@ -117,67 +117,81 @@ class PolishSpellTestActivity : Activity() {
             editor.text.clear()
             return
         }
-        val listener = object : SpellCheckerSession.SpellCheckerSessionListener {
-            override fun onGetSuggestions(results: Array<out SuggestionsInfo>?) = Unit
-            override fun onGetSentenceSuggestions(results: Array<out SentenceSuggestionsInfo>?) {
-                val hits = mutableSetOf<Int>()
-                var passed = 0
-                for ((index,sentence) in results.orEmpty().withIndex()) {
-                    if (index > 0) {
-                        val (s,target,fix) = examples.getOrNull(index-1) ?: continue
-                        for (i in 0 until sentence.suggestionsCount) {
-                            if (sentence.getOffsetAt(i) != s.indexOf(target) || sentence.getLengthAt(i) != target.length) continue
-                            val a = sentence.getSuggestionsInfoAt(i) ?: continue
-                            if (a.cookie != 58 || a.sequence != attempt) continue
-                            val flags = a.suggestionsAttributes
-                            val ok = if (fix.isEmpty()) flags and SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY != 0
-                                else flags and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_GRAMMAR_ERROR != 0 &&
-                                    a.suggestionsCount > 0 && a.getSuggestionAt(0) == fix
-                            if (ok) passed++
-                            break
+        var requestId = 0
+        fun connect(retry: Boolean) {
+            val serial = ++requestId
+            val listener = object : SpellCheckerSession.SpellCheckerSessionListener {
+                override fun onGetSuggestions(results: Array<out SuggestionsInfo>?) = Unit
+                override fun onGetSentenceSuggestions(results: Array<out SentenceSuggestionsInfo>?) {
+                    val hits = mutableSetOf<Int>()
+                    var passed = 0
+                    for ((index,sentence) in results.orEmpty().withIndex()) {
+                        if (index > 0) {
+                            val (s,target,fix) = examples.getOrNull(index-1) ?: continue
+                            for (i in 0 until sentence.suggestionsCount) {
+                                if (sentence.getOffsetAt(i) != s.indexOf(target) || sentence.getLengthAt(i) != target.length) continue
+                                val a = sentence.getSuggestionsInfoAt(i) ?: continue
+                                if (a.cookie != 58 || a.sequence != attempt) continue
+                                val flags = a.suggestionsAttributes
+                                val ok = if (fix.isEmpty()) flags and SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY != 0
+                                    else flags and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_GRAMMAR_ERROR != 0 &&
+                                        a.suggestionsCount > 0 && a.getSuggestionAt(0) == fix
+                                if (ok) passed++
+                                break
+                            }
+                            continue
                         }
-                        continue
+                        for (i in 0 until sentence.suggestionsCount) {
+                            val at = sentence.getOffsetAt(i)
+                            val word = expected[at] ?: continue
+                            val answer = sentence.getSuggestionsInfoAt(i) ?: continue
+                            if (answer.cookie != 57 || answer.sequence != attempt || sentence.getLengthAt(i) != 5) continue
+                            if (answer.suggestionsAttributes and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO != 0 &&
+                                (0 until answer.suggestionsCount).any { answer.getSuggestionAt(it) == word }) hits.add(at)
+                        }
                     }
-                    for (i in 0 until sentence.suggestionsCount) {
-                        val at = sentence.getOffsetAt(i)
-                        val word = expected[at] ?: continue
-                        val answer = sentence.getSuggestionsInfoAt(i) ?: continue
-                        if (answer.cookie != 57 || answer.sequence != attempt || sentence.getLengthAt(i) != 5) continue
-                        if (answer.suggestionsAttributes and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO != 0 &&
-                            (0 until answer.suggestionsCount).any { answer.getSuggestionAt(it) == word }) hits.add(at)
-                    }
-                }
-                ui.post {
-                    if (generation == attempt) {
-                        system.text = report(hits)
-                        if (extended) contextResult.text = getString(R.string.pl_context_result,passed)
-                        session?.close()
-                        session = null
+                    ui.post {
+                        if (generation == attempt && serial == requestId && session != null) {
+                            system.text = report(hits)
+                            if (extended) contextResult.text = getString(R.string.pl_context_result,passed)
+                            session?.close()
+                            session = null
+                        }
                     }
                 }
             }
+            session = runCatching {
+                if (Build.VERSION.SDK_INT >= 31 && extended) {
+                    val params = SpellCheckerSession.SpellCheckerSessionParams.Builder()
+                        .setLocale(Locale("pl","PL"))
+                        .setShouldReferToSpellCheckerLanguageSettings(false)
+                        .setSupportedAttributes(SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY or
+                            SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO or
+                            SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_GRAMMAR_ERROR)
+                        .build()
+                    manager.newSpellCheckerSession(params,mainExecutor,listener)
+                } else manager.newSpellCheckerSession(null, Locale("pl","PL"),listener,false)
+            }.getOrNull()
+            if (session == null) {
+                system.setText(R.string.pl_spell_failed)
+                contextResult.visibility = android.view.View.GONE
+            } else {
+                val checks = mutableListOf(TextInfo(sample,57,attempt))
+                if (extended) checks.addAll(examples.map { TextInfo(it.first,58,attempt) })
+                session?.getSentenceSuggestions(checks.toTypedArray(),5)
+            }
+            // Only retry a disconnected diagnostic session. Never close another
+            // editor or replay a request that is still being processed.
+            if (!retry && session != null) ui.postDelayed({
+                if (generation == attempt && session?.isSessionDisconnected == true) {
+                    session?.close()
+                    session = null
+                    system.setText(R.string.pl_spell_retrying)
+                    connect(true)
+                }
+            }, 5000L)
         }
-        session = runCatching {
-            if (Build.VERSION.SDK_INT >= 31 && extended) {
-                val params = SpellCheckerSession.SpellCheckerSessionParams.Builder()
-                    .setLocale(Locale("pl","PL"))
-                    .setShouldReferToSpellCheckerLanguageSettings(false)
-                    .setSupportedAttributes(SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY or
-                        SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO or
-                        SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_GRAMMAR_ERROR)
-                    .build()
-                manager.newSpellCheckerSession(params,mainExecutor,listener)
-            } else manager.newSpellCheckerSession(null, Locale("pl","PL"),listener,false)
-        }.getOrNull()
-        if (session == null) {
-            system.setText(R.string.pl_spell_failed)
-            contextResult.visibility = android.view.View.GONE
-        }
-        else {
-            val checks = mutableListOf(TextInfo(sample,57,attempt))
-            if (extended) checks.addAll(examples.map { TextInfo(it.first,58,attempt) })
-            session?.getSentenceSuggestions(checks.toTypedArray(),5)
-        }
+        connect(false)
 
         editor.requestFocus()
         editor.text.clear()
@@ -197,7 +211,8 @@ class PolishSpellTestActivity : Activity() {
         for (delay in listOf(2700L,5000L,8000L,12000L)) ui.postDelayed({
             if (attempt != generation) return@postDelayed
             if (delay == 12000L && session != null) {
-                system.setText(R.string.pl_spell_timeout)
+                system.setText(if (session?.isSessionDisconnected == true)
+                    R.string.pl_spell_unbound else R.string.pl_spell_timeout)
                 contextResult.visibility = android.view.View.GONE
                 session?.close()
                 session = null

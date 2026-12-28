@@ -2,14 +2,14 @@
     <string name="pl_spell_service">CleverKeysPL</string>
     <string name="pl_spell_language">Polski (Polska)</string>
     <string name="pl_spell_test">Test sprawdzania pisowni</string>
-    <string name="pl_spell_help">Trzy próby na tym samym przykładzie. Sprawdzamy słownik, odpowiedź przez Androida i oznaczenia w zwykłym polu tekstowym.</string>
+    <string name="pl_spell_help">Poniżej sprawdzisz słownik, połączenie z Androidem i podkreślenia.</string>
     <string name="pl_spell_local">1. Słownik PL</string>
     <string name="pl_spell_session">2. Odpowiedź przez Androida</string>
     <string name="pl_spell_editor">3. Podkreślenia w polu Androida</string>
     <string name="pl_spell_missing">Nie udało się odczytać słownika. Sprawdź, czy paczka PL jest zainstalowana.</string>
     <string name="pl_spell_disabled">Włącz systemowe sprawdzanie pisowni i wybierz CleverKeysPL.</string>
     <string name="pl_spell_failed">Brak sesji. Sprawdź wybór języka polskiego w ustawieniach korektora.</string>
-    <string name="pl_spell_timeout">Brak odpowiedzi po 12 sekundach.</string>
+    <string name="pl_spell_timeout">Android połączył się z korektorem. Brak wyniku po 12 sekundach. Powtórz test.</string>
     <string name="pl_spell_wait">Sprawdzam…</string>
     <string name="pl_spell_again">Powtórz test</string>
     <string name="pl_spell_edited">Tekst zmieniony. Powtórz test, aby przywrócić przykład.</string>
@@ -20,4 +20,8 @@
     <string name="pl_context_label">Kontekst SI offline (test, Android 12+). Sygnalizuj podejrzane słowa bez automatycznej zmiany.</string>
     <string name="pl_context_result">%1$d/4 · Kontekst przez Androida. Dwie poprawki (pomóc, który) i dwa poprawne zdania bez ostrzeżeń.</string>
     <string name="pl_index_size">%1$s · SGJP %2$d</string>
+    <string name="pl_spell_section">Korektor języka polskiego</string>
+    <string name="pl_spell_desc">Sprawdzanie pisowni, kontekst SI offline i test połączenia z Androidem</string>
+    <string name="pl_spell_retrying">Ponawiam połączenie z usługą…</string>
+    <string name="pl_spell_unbound">Android nie połączył się z korektorem mimo ponownej próby. Zamknij aplikacje z otwartymi polami tekstowymi i powtórz test. Jeśli problem po aktualizacji nadal występuje, uruchom telefon ponownie.</string>
 </resources>
