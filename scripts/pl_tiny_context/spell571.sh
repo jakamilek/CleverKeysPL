@@ -77,6 +77,29 @@ for kind in ['local','session','editor']:
     assert rows.get('pl_result_'+kind,'').startswith('2/2'), kind
 PY
 
+# Enable the local classifier from the actual settings screen. No editor data
+# is collected: only the fixed four public examples in the self-test.
+python3 - <<'PY'
+import re, subprocess, xml.etree.ElementTree as ET
+nodes = list(ET.parse('spelling.xml').iter('node'))
+assert any('SGJP 4925425' in n.get('text','') for n in nodes)
+switch = next(n for n in nodes if n.get('resource-id','').endswith('/pl_context'))
+assert switch.get('checked') == 'false', switch.attrib
+x,y,X,Y = map(int,re.findall(r'\d+',switch.get('bounds')))
+subprocess.run(['adb','shell','input','tap',str((x+X)//2),str((y+Y)//2)],check=True)
+PY
+sleep 6
+adb shell uiautomator dump /sdcard/context.xml
+adb exec-out cat /sdcard/context.xml > context.xml
+adb shell dumpsys meminfo "$pkg:pl_spell" | grep -E 'TOTAL PSS|TOTAL RSS|Java Heap|Native Heap' || true
+python3 - <<'PY'
+import xml.etree.ElementTree as ET
+nodes = list(ET.parse('context.xml').iter('node'))
+rows = {n.get('resource-id','').split('/')[-1]:n.get('text') for n in nodes if n.get('text')}
+print('PL58 Android service',rows.get('pl_result_local'),rows.get('pl_result_session'),rows.get('pl_result_context'))
+assert rows.get('pl_result_context','').startswith('4/4'), rows
+PY
+
 # Test the independent strip with Android spell checking OFF in a real Compose field.
 adb shell settings put secure spell_checker_enabled 0
 adb shell settings put secure show_ime_with_hard_keyboard 1

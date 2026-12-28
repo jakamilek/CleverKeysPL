@@ -23,6 +23,8 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
           cache: gradle
+      - name: Prepare offline Polish spelling and context assets
+        run: python3 -u scripts/pl_tiny_context/spell58.py
       - name: Build debug with x86_64
         run: |
           chmod +x gradlew
