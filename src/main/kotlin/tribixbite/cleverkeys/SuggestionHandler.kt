@@ -534,6 +534,87 @@ class SuggestionHandler(
         val connection: InputConnection, val info: EditorInfo?, val word: String,
         val separator: String, val cursor: Int, val original: String? = null
     )
+    private fun typedChoiceMetas(original: String, applied: Boolean) = listOf(
+        SuggestionMeta(SuggestionOrigin.AUTOCORRECT, note = ProvenanceNote.AutocorrectedFrom(original),
+            preserveExactCase = true, typedChoice = if (applied) TypedChoice.ACCEPTED else TypedChoice.CORRECT),
+        SuggestionMeta(SuggestionOrigin.AUTOCORRECT, note = ProvenanceNote.TypedWordUndo,
+            preserveExactCase = true, typedChoice = if (applied) TypedChoice.RESTORE else TypedChoice.KEEP)
+    )
+
+    internal fun showTypedChoice(ic: InputConnection?, info: EditorInfo?, typed: String, proposed: String,
+        words: List<String>, scores: List<Int>, metas: List<SuggestionMeta>): Boolean {
+        if (ic == null || !polishProse(info) || !config.autocorrect_enabled || pendingTypedWord != typed ||
+            typed.isEmpty() || proposed.isEmpty() || words.size != scores.size || words.size != metas.size) return false
+        val before = editorTextBeforeCursor(ic, 72) ?: return false
+        if (AutocorrectContextGuard.isNonProseContext(before + " ")) return false
+        val surface = preserveCapitalization(typed, proposed)
+        val corrected = if (keyeventhandler.lowerTypedWord()) PolishStripCase.lowerInitial(surface) else capitalizeIWord(surface)
+        if (corrected == typed) return false
+        val mark = AutocorrectBookmark(ic, info, typed, "", autocorrectCursor(ic) ?: return false, corrected)
+        if (!bookmarkMatches(mark, ic, info)) return false
+        val rest = words.indices.filter { i ->
+            !words[i].equals(typed,true) && !words[i].equals(corrected,true) &&
+                Suggestion.parse(words[i]) !is Suggestion.ExactAdd
+        }
+        previewBookmark = mark
+        suggestionBar?.setSuggestionsWithScores(
+            listOf(corrected, typed) + rest.map { words[it] },
+            listOf(0,0) + rest.map { scores[it] },
+            typedChoiceMetas(typed, applied = false) + rest.map { metas[it] })
+        suggestionBar?.resetScrollPosition()
+        return true
+    }
+
+    // Only the active editor can accept or veto a typed-word replacement. No new
+    // dictionary entry, swipe observation or implicit training on a literal tap.
+    private fun consumeTypedChoice(choice: TypedChoice, word: String, ic: InputConnection?, info: EditorInfo?): Boolean {
+        val preview = choice == TypedChoice.KEEP || choice == TypedChoice.CORRECT
+        val mark = if (preview) previewBookmark else typedAutocorrectBookmark
+        val current = if (choice == TypedChoice.KEEP || choice == TypedChoice.ACCEPTED) mark?.word else mark?.original
+        if (mark == null || ic == null || current != word || !polishProse(info) ||
+            !bookmarkMatches(mark, ic, info) || (preview && pendingTypedWord != mark.word)) {
+            suggestionBar?.clearSuggestions()
+            return true
+        }
+        if (choice == TypedChoice.CORRECT) return false // ordinary exact manual selection
+        if (choice == TypedChoice.ACCEPTED) {
+            specialPromptActive = false
+            suggestionBar?.clearSuggestions()
+            return true
+        }
+        val suffix = if (preview) suggestionSpaceSuffix(ic, info) else mark.separator
+        val cursor = mark.cursor - mark.word.length - mark.separator.length + word.length + suffix.length
+        if (preview) {
+            if (suffix.isNotEmpty() && !ic.commitText(suffix, 1)) return true
+        } else {
+            // Preserve the separator actually kept by the editor. Do not delete and
+            // reinsert surrounding characters if a guarded replacement fails.
+            val start = mark.cursor - mark.word.length - mark.separator.length
+            val end = start + mark.word.length
+            val changed = if (Build.VERSION.SDK_INT >= 34) {
+                runCatching {
+                    ic.beginBatchEdit()
+                    try {
+                        ic.replaceText(start, end, word, 1, null).also { ok ->
+                            if (ok) ic.setSelection(cursor, cursor)
+                        }
+                    } finally { ic.endBatchEdit() }
+                }.getOrDefault(false)
+            } else {
+                val old = ReviewEditor.read(ic) ?: return true
+                if (old.start != mark.cursor || old.end != mark.cursor || !old.text.startsWith(mark.word, start)) return true
+                ReviewEditor.submit(ic, old, ReviewText(old.text.replaceRange(start, end, word), cursor, cursor))
+            }
+            if (!changed) return true
+            rollbackRejectedWord(mark.word)
+        }
+        if (!preview || suffix.isNotEmpty()) keyeventhandler.noteEditorTextMutation(ic)
+        predictionCoordinator.getWordPredictor()?.reset()
+        offerRestoredWord(word, ic, info, suffix.isNotEmpty(), cursor, true)
+        return true
+    }
+
+    private var previewBookmark: AutocorrectBookmark? = null
     private var typedAutocorrectBookmark: AutocorrectBookmark? = null
     private var restoredAutocorrectOffer: AutocorrectBookmark? = null
 
@@ -880,6 +961,7 @@ class SuggestionHandler(
     }
 
     private fun clearAutocorrectBookmarks() {
+        previewBookmark = null
         wordChoices = null
         typedAutocorrectBookmark = null
         restoredAutocorrectOffer = null
@@ -2163,6 +2245,9 @@ class SuggestionHandler(
         // either way the commit is tagged NEXT_WORD below. Consumed either way —
         // any selection ends the next-word display state.
         val selectedMeta = suggestionBar?.getMetaForSuggestion(word)
+        val choice = selectedMeta?.typedChoice
+        if (isManualSelection && choice != null &&
+            consumeTypedChoice(choice, word, ic, editorInfo)) return null
         val preserveExactCase = selectedMeta?.preserveExactCase == true
         val tappedOrigin = selectedMeta?.origin
         val wasNextWordSelection =
@@ -2215,7 +2300,7 @@ class SuggestionHandler(
             lastAutocorrectOriginal != null &&
             word.equals(lastAutocorrectOriginal, ignoreCase = true)
         ) {
-            handleAutocorrectUndo(word, lastAutocorrectOriginal, ic, editorInfo)
+            if (activeLanguageCode() != "pl") handleAutocorrectUndo(word, lastAutocorrectOriginal, ic, editorInfo)
             return null
         }
 
@@ -3592,7 +3677,11 @@ class SuggestionHandler(
     }
 
     override fun onAutocorrectUndoRestored(originalWord: String, ic: InputConnection,
-        info: EditorInfo?, originalCompleted: Boolean, expectedCursor: Int) {
+        info: EditorInfo?, originalCompleted: Boolean, expectedCursor: Int) =
+        offerRestoredWord(originalWord, ic, info, originalCompleted, expectedCursor, false)
+
+    private fun offerRestoredWord(originalWord: String, ic: InputConnection,
+        info: EditorInfo?, originalCompleted: Boolean, expectedCursor: Int, explicitChoice: Boolean) {
         onEditorCursorChanged()
         predictionTasks.cancelCurrent()
         clearAutocorrectBookmarks()
@@ -3615,7 +3704,7 @@ class SuggestionHandler(
         // Selection history just learned the restored word. It must not masquerade
         // as an explicit dictionary entry and suppress this add action.
         val known = predictor?.isInDictionary(originalWord, false) ?: true
-        if (!isPasswordMode && config.word_prediction_enabled && config.show_exact_typed_word && originalWord.length >= 2 &&
+        if (!isPasswordMode && config.word_prediction_enabled && (explicitChoice || config.show_exact_typed_word) && originalWord.length >= 2 &&
             !known && dictionary?.isUserWordIgnoringCase(originalWord) != true &&
             predictor?.isWordDisabled(originalWord) != true) {
             restoredAutocorrectOffer = bookmark
@@ -3639,6 +3728,7 @@ class SuggestionHandler(
      * @param editorInfo Editor info for app detection
      */
     fun handleRegularTyping(text: String, ic: InputConnection?, editorInfo: EditorInfo?) {
+        val preview = previewBookmark?.takeIf { text == " " && it.connection === ic && it.info === editorInfo }
         settleObservation(ic, editorInfo, continued = text.firstOrNull()?.isLetter() == true, typed = text)
         dismissStartupWords()
         structuredCompletionOffer = null
@@ -3819,10 +3909,14 @@ class SuggestionHandler(
                             }
                         }
 
+                        val polishSpace = text == " " && activeLanguageCode() == "pl"
                         if (config.autocorrect_enabled && predictionCoordinator.getWordPredictor() != null &&
                             text == " " && !inTermuxApp && !inNonProseToken && !stemUnmerged &&
-                            activeLanguageCode() != "pl") {
-                            var correctedWord = predictionCoordinator.getWordPredictor()?.autoCorrect(completedWord)
+                            (!polishSpace || (typedThisSession && polishProse(editorInfo) &&
+                                beforeTap?.endsWith("$completedWord ") == true && contextTracker.getCurrentWordSuffix().isEmpty()))) {
+                            val cached = preview?.takeIf { polishSpace && it.word == completedWord && ic != null &&
+                                autocorrectCursor(ic) == it.cursor + 1 }?.original
+                            var correctedWord = cached ?: predictionCoordinator.getWordPredictor()?.autoCorrect(completedWord)
 
                             // If correction was made, replace the typed word
                             if (correctedWord != null && correctedWord != completedWord) {
@@ -3894,8 +3988,14 @@ class SuggestionHandler(
                                     predictionTasks.cancelCurrent()
                                     specialPromptActive = true
 
-                                    // Show original word as first suggestion for easy undo
-                                    suggestionBar?.setSuggestionsWithScores(
+                                    if (polishSpace && typedAutocorrectBookmark == null) {
+                                        specialPromptActive = false
+                                        suggestionBar?.clearSuggestions()
+                                    } else if (polishSpace) {
+                                        suggestionBar?.setSuggestionsWithScores(
+                                            listOf(correctedWord, completedWord), listOf(0,0),
+                                            typedChoiceMetas(completedWord, applied = true))
+                                    } else suggestionBar?.setSuggestionsWithScores(
                                         listOf(completedWord, correctedWord), // Original word first for undo
                                         listOf(0, 0),
                                         listOf(
@@ -4186,6 +4286,9 @@ class SuggestionHandler(
         if (contextTracker.getCurrentWordLength() > 0) {
             val partial = contextTracker.getCurrentWord()
             val suffixAtSubmit = contextTracker.getCurrentWordSuffix()
+            val previewEligible = config.autocorrect_enabled && partial.length in 2..48 &&
+                pendingTypedWord == partial && pendingJoinerStem == null && suffixAtSubmit.isEmpty() &&
+                partial.all(Char::isLetter) && polishProse(liveEditorProvider?.invoke()?.second)
 
             // Check if first letter is uppercase (user typed with Shift, or cursor-synced from a
             // capitalized token). Mirrors the legacy IC cursor-sync rawPrefix capitalization check.
@@ -4366,9 +4469,14 @@ class SuggestionHandler(
                     finalMetas = mergedMetas
                 }
 
-                // Post result to UI thread
-                // v1.2.6 FIX: Check if task was cancelled or special prompt is active
-                if (finalWords.isNotEmpty() && suggestionBar != null &&
+                // Share the existing cancellable prediction worker. No spell-service
+                // lookup and no synchronous dictionary scan on a letter press.
+                if (Thread.currentThread().isInterrupted) return@cancelAndSubmit
+                val proposed = if (previewEligible && typingLanguage == "pl")
+                    predictionCoordinator.getWordPredictor()?.autoCorrect(partial)
+                        ?.takeIf { it.isNotBlank() && it != partial && it.all(Char::isLetter) }
+                else null
+                if ((finalWords.isNotEmpty() || proposed != null) && suggestionBar != null &&
                     !Thread.currentThread().isInterrupted && !specialPromptActive) {
                     // Use Handler.post() instead of View.post() — View.post() silently
                     // drops runnables when the View is not attached to a window
@@ -4427,6 +4535,8 @@ class SuggestionHandler(
                                     (shouldCapitalize || initial) && streetChoices == null,streetTitle)
                                 if (manualLower && mode != PolishStripCase.Mode.LOCKED) PolishStripCase.lowerChoices(w,s,m)
                                 else PolishStripCase.finish(w,mode,provider)
+                                if (proposed != null && streetChoices == null && compound == null &&
+                                    showTypedChoice(live.first, live.second, partial, proposed, w, s, m)) return@post
                                 bar.setSuggestionsWithScores(w,s,m)
                                 return@post
                             }

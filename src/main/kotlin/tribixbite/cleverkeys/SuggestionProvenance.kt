@@ -134,7 +134,11 @@ data class SuggestionMeta(
     val note: ProvenanceNote? = null,
     /** Source-backed surface selected from the bar; commit its exact displayed casing. */
     val preserveExactCase: Boolean = false,
+    val typedChoice: TypedChoice? = null,
 )
+
+/** Present only on the two explicit, adjacent Polish autocorrection actions. */
+enum class TypedChoice { CORRECT, KEEP, ACCEPTED, RESTORE }
 
 /** Structured details which must not carry display-language text through the pipeline. */
 sealed class ProvenanceNote {

@@ -1503,6 +1503,59 @@ class SwipeAutocapCommitTest {
         verify(exactly = 1) { ic.commitText(any(),any()) }
     }
 
+    @Test fun polishKeepActionNeverSavesUntilTheSeparatePlusTap() {
+        val (h,info) = liveFixture(contextText = "kottt")
+        config.word_prediction_enabled = true
+        config.autocorrect_enabled = true
+        config.show_exact_typed_word = false
+        val ctx = mockk<android.content.Context>(relaxed = true)
+        h.setField("context", ctx)
+        h.setField("pendingTypedWord", "kottt")
+        every { ic.getSelectedText(0) } returns null
+        every { ic.commitText(" ",1) } answers {
+            every { ic.getTextBeforeCursor(any(),any()) } returns "kottt "
+            val after = objenesis.newInstance(ExtractedText::class.java).apply {
+                selectionStart = 6
+                selectionEnd = 6
+                startOffset = 0
+            }
+            every { ic.getExtractedText(any(),any()) } returns after
+            true
+        }
+        every { predictor.isInDictionary("kottt",false) } returns false
+        every { dictionary.addUserWord("kottt") } returns true
+        val originalAdd = Suggestion.ExactAdd("kottt").wire
+        val words = listOf("kottt","kott",originalAdd,"koty")
+        check(h.showTypedChoice(ic,info,"kottt","kott",words,listOf(4,3,2,1),
+            words.map { SuggestionMeta(SuggestionOrigin.DICTIONARY_PREFIX) }))
+        check(barWords == listOf("kott","kottt","koty")) { barWords.toString() }
+        check(barMetas.map { it.typedChoice } == listOf(TypedChoice.CORRECT,TypedChoice.KEEP,null))
+        h.onSuggestionSelected("kottt",ic,info,resources,true)
+        verify(exactly = 1) { ic.commitText(" ",1) }
+        verify(exactly = 0) { ic.deleteSurroundingText(any(),any()) }
+        verify(exactly = 0) { dictionary.addUserWord(any()) }
+        verify(exactly = 0) { predictor.addWordToContext(any(),any()) }
+        check(barWords == listOf(originalAdd)) { barWords.toString() }
+        h.onSuggestionSelected(originalAdd,ic,info,resources,true)
+        verify(exactly = 1) { dictionary.addUserWord("kottt") }
+    }
+
+    @Test fun polishVetoDoesNotTouchADifferentEditorOrTechnicalToken() {
+        val (h,info) = liveFixture(contextText = "kottt")
+        h.setField("pendingTypedWord", "kottt")
+        config.word_prediction_enabled = true
+        config.autocorrect_enabled = true
+        every { ic.getSelectedText(0) } returns null
+        fun show() = h.showTypedChoice(ic,info,"kottt","kot",emptyList(),emptyList(),emptyList())
+        check(show())
+        val other = mockk<InputConnection>(relaxed = true)
+        h.onSuggestionSelected("kottt",other,info,resources,true)
+        verify(exactly = 0) { other.commitText(any(),any()) }
+        verify(exactly = 0) { dictionary.addUserWord(any()) }
+        every { ic.getTextBeforeCursor(any(),any()) } returns "https://kottt"
+        check(!show())
+    }
+
     @Test fun liveReviewOnlyChangesPunctuation() {
         val model = PolishReview.punctuation(
             java.io.File("src/main/assets/pl_tiny/review.bin").inputStream(),

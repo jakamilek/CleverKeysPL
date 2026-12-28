@@ -266,7 +266,7 @@ class SuggestionBar : LinearLayout {
             setOnClickListener {
                 if (index < currentSuggestions.size) {
                     // Record selection statistics for swipe predictions
-                    SwipePerformanceStats.getInstance(context).recordSelection(index)
+                    if (metaAt(index)?.typedChoice == null) SwipePerformanceStats.getInstance(context).recordSelection(index)
 
                     listener?.onSuggestionSelected(currentSuggestions[index])
                 }
@@ -366,6 +366,8 @@ class SuggestionBar : LinearLayout {
         reconcileChildren(desired)
     }
 
+    private val choiceBackgrounds = java.util.IdentityHashMap<TextView, android.graphics.drawable.Drawable?>()
+
     /**
      * Rebind text, layout, typeface and color for a recycled suggestion view.
      * All per-frame display transforms flow through the typed [Suggestion] here —
@@ -377,6 +379,7 @@ class SuggestionBar : LinearLayout {
         suggestion: Suggestion,
         isCenteredPrompt: Boolean
     ) {
+        if (choiceBackgrounds.containsKey(view)) view.background = choiceBackgrounds.remove(view)
         // Display text derived from the typed suggestion.
         val baseText: CharSequence = when (suggestion) {
             is Suggestion.AddToDictionary ->
@@ -474,6 +477,25 @@ class SuggestionBar : LinearLayout {
                 // Audit H-4: the Theme-Creator's "Suggestion Text" colour.
                 view.setTextColor(theme?.suggestionTextColor?.takeIf { it != 0 } ?: Color.WHITE)
             }
+        }
+        val choice = meta?.typedChoice
+        if (choice != null && suggestion is Suggestion.Word) {
+            val original = choice == TypedChoice.KEEP || choice == TypedChoice.RESTORE
+            val label = when (choice) {
+                TypedChoice.KEEP -> R.string.pl_keep_typed
+                TypedChoice.RESTORE -> R.string.pl_restore_typed
+                TypedChoice.CORRECT -> R.string.pl_space_choice
+                TypedChoice.ACCEPTED -> R.string.pl_space_accepted
+            }
+            choiceBackgrounds[view] = view.background
+            view.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (original) Color.rgb(255,221,157) else Color.rgb(182,245,222))
+                cornerRadius = dpToPx(context, 9).toFloat()
+            }
+            view.setTextColor(Color.rgb(13,40,52))
+            view.typeface = Typeface.DEFAULT_BOLD
+            view.text = (if (original) "✎ " else "✓ ") + suggestion.text
+            view.contentDescription = context.getString(label, suggestion.text)
         }
         view.visibility = VISIBLE
     }

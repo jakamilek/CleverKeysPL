@@ -385,7 +385,7 @@
     <string name="appearance_border_line_width_title">Grubość obramowania</string>
     <string name="appearance_border_line_width_desc">Grubość obramowania klawiszy (dp)</string>
     <string name="autocorrect_enable_title">Włącz autokorektę</string>
-    <string name="autocorrect_enable_desc">Automatycznie poprawiaj błędnie napisane słowa. W języku polskim spacja zachowuje ręcznie wpisany wyraz.</string>
+    <string name="autocorrect_enable_desc">Po spacji zastosuj poprawkę. Po polsku zielone ✓ wskazuje poprawkę, a żółte ✎ zachowuje wpisane słowo bez dodawania go do słownika.</string>
     <string name="autocorrect_backspace_undo_title">Backspace cofa autokorektę</string>
     <string name="autocorrect_backspace_undo_desc">Naciśnięcie Backspace bezpośrednio po autokorekcie przywraca oryginalne słowo</string>
     <string name="autocorrect_min_word_length_title">Minimalna długość słowa</string>
@@ -2354,4 +2354,8 @@
     <string name="pl_profile_cancel">Anuluj</string>
     <string name="pl_selected_spelling">Poprawki zaznaczonego słowa</string>
     <string name="pl_selected_spelling_desc">Zaznacz całe słowo, aby zobaczyć na pasku poprawki z lokalnej usługi CleverKeysPL. Samo pisanie i przesuwanie kursora nie uruchamia sprawdzania.</string>
+    <string name="pl_keep_typed">Zachowaj wpisane słowo %1$s bez dodawania do słownika</string>
+    <string name="pl_restore_typed">Cofnij podmianę i przywróć %1$s</string>
+    <string name="pl_space_choice">Po spacji zostanie wstawione %1$s</string>
+    <string name="pl_space_accepted">Zostaw poprawione słowo %1$s</string>
 </resources>
