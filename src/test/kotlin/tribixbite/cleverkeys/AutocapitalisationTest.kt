@@ -375,7 +375,8 @@ class AutocapitalisationTest {
         clearMocks(mockCallback, answers = false)
         autocap.typed(". ")
         runCapturedCallback()
-        verify(exactly = 1) { mockCallback.update_shift_state(true,true) }
+        // typed() requests an update without permission to disable Shift.
+        verify(exactly = 1) { mockCallback.update_shift_state(true,false) }
     }
 
     @Test fun committedAddressUpdatesTheVisibleShiftBeforeTheNextLetter() {

@@ -1028,6 +1028,31 @@ class SwipeAutocapCommitTest {
         verify(exactly = 3) { ic.commitText(any(),any()) }
     }
 
+    @Test fun tappedTypingCompletionCanBeChangedAgainWithoutDeletingTheOldPrefixTwice() {
+        var buffer = "Dwa ges"
+        val (h,info) = liveFixture(contextText = buffer)
+        config.word_prediction_enabled = true
+        config.herbert_live_enabled = false
+        every { ic.getTextBeforeCursor(any(),any()) } answers { buffer.takeLast(firstArg<Int>()) }
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.getExtractedText(any(),any()) } returns null
+        every { ic.commitText(any(),any()) } answers { buffer += firstArg<CharSequence>().toString(); true }
+        every { ic.deleteSurroundingText(any(),0) } answers { buffer = buffer.dropLast(firstArg<Int>()); true }
+        every { contextTracker.wasLastInputSwipe() } returns false
+        every { contextTracker.getCurrentWord() } returns "ges"
+        every { contextTracker.getCharsToDeleteForPrediction() } returns (3 to 0)
+        every { bar.getCurrentSuggestions() } answers { barWords }
+        barWords = listOf("gestu","gesty")
+        barMetas = barWords.map { SuggestionMeta(SuggestionOrigin.DICTIONARY_PREFIX) }
+        h.onSuggestionSelected("gestu",ic,info,resources,isManualSelection = true)
+        check(buffer == "Dwa gestu " && "gesty" in barWords)
+        every { contextTracker.getCurrentWord() } returns ""
+        h.onSuggestionSelected("gesty",ic,info,resources,isManualSelection = true)
+        check(buffer == "Dwa gesty ") { buffer }
+        verify(exactly = 1) { ic.deleteSurroundingText(3,0) }
+        verify(exactly = 1) { ic.deleteSurroundingText(6,0) }
+    }
+
     @Test fun nearbyEndingAddsOnlyEnabledWordsAndPreservesEarlierChoices() {
         val w = mutableListOf("gestu","testu","testy")
         val s = mutableListOf(100,90,80)
