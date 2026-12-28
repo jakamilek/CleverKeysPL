@@ -160,8 +160,12 @@ tap_mark()
 after = field().get('text')
 print('STRIP after first edit',after)
 assert 'ktury żaba' in after,after
-shell('input','keyevent','KEYCODE_MOVE_HOME')
-select_five('RIGHT')
+# Exercise touch selection too. The launcher field is left-aligned with
+# a 16 dp inset. Aim inside the first word, away from the separator.
+x,y,X,Y = map(int,re.findall(r'\d+',field().get('bounds')))
+shell('input','swipe',x+58,(y+Y)//2,x+58,(y+Y)//2,760)
+time.sleep(1)
+print('STRIP long press first word',[(s.strip())[:210] for s in shell('dumpsys','input_method').decode(errors='replace').splitlines() if 'SelStart' in s or 'SelEnd' in s or 'mSelection' in s][-6:])
 tap_mark()
 after = field().get('text')
 print('STRIP after second edit',after)
