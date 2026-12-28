@@ -794,10 +794,14 @@ class KeyEventHandler(
 
     override fun onPolishSymbol(c: Char) {
         cursorWordCapitalization.disarm()
-        sendText(c.toString(), literalSymbol = true)
+        sendTextInternal(c.toString(), isKeyRepeat = false, literalSymbol = true)
     }
 
-    private fun sendText(text: CharSequence, isKeyRepeat: Boolean = false, literalSymbol: Boolean = false) {
+    private fun sendText(text: CharSequence, isKeyRepeat: Boolean = false) {
+        sendTextInternal(text, isKeyRepeat, literalSymbol = false)
+    }
+
+    private fun sendTextInternal(text: CharSequence, isKeyRepeat: Boolean, literalSymbol: Boolean) {
         val boundary = dictionaryBoundary
         dictionaryBoundary = null
         // Tag dialog mode — highest priority modal overlay
