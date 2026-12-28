@@ -84,12 +84,26 @@ internal data class ReviewScope(val offset: Int, val text: String, val beginsSen
 }
 
 /** Models fitted on UD Polish-LFG only. Scoring never touches an editor. */
-internal class PolishReview private constructor(private val data: ByteArray, private val pairs: Set<Int>, private val extra: ReviewV5?) {
+internal class PolishReview private constructor(private val data: ByteArray, private val pairs: Set<Int>, private val extra: ReviewV5?,
+                                                private val mode: Mode = Mode.FULL) {
+    private enum class Mode { FULL, PUNCTUATION, ENDINGS }
     companion object {
         private const val N = 131072
         private val letters = Regex("[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]+")
         private val duplicates = Regex("(?<=[\\p{L}]),(,+)(?= |$)")
         private val address = Regex("""(?i)https?://|www\.|@|\S+\.\S+""")
+        // The IME only needs the comma weights and the two boundary classifiers.
+        fun punctuation(input: InputStream, boundary: InputStream): PolishReview = boundary.use {
+            val bytes = ByteArray(N)
+            DataInputStream(GZIPInputStream(input)).use { stream -> stream.readFully(bytes) }
+            PolishReview(bytes, emptySet(), ReviewV5(it, boundariesOnly = true), Mode.PUNCTUATION)
+        }
+
+        fun endings(input: InputStream): PolishReview {
+            val model = load(input)
+            return PolishReview(model.data, model.pairs, null, Mode.ENDINGS)
+        }
+
         fun load(input: InputStream, extra: ReviewV5? = null): PolishReview = DataInputStream(GZIPInputStream(input)).use { stream ->
             val bytes = ByteArray(2*N)
             stream.readFully(bytes)
@@ -145,7 +159,7 @@ internal class PolishReview private constructor(private val data: ByteArray, pri
                 (ms.lastOrNull()?.value?.length ?: 0) >= 2 && !s.contains('\n')) {
                 extra.terminal(ws)?.let { changes.add(ReviewEdit(pass.end,"",it,ReviewKind.TERMINAL)) }
             }
-            for (d in duplicates.findAll(s)) {
+            if (mode != Mode.ENDINGS) for (d in duplicates.findAll(s)) {
                 val g = d.groups[1]!!
                 changes.add(ReviewEdit(base+g.range.first, g.value, "", ReviewKind.DELETE))
             }
@@ -155,14 +169,15 @@ internal class PolishReview private constructor(private val data: ByteArray, pri
                 if (w != m.value || w.length > 48) continue
                 val at = base+m.range.first
                 if (i == 0) {
-                    if ((range.first > 0 || scope.beginsSentence) && s.take(m.range.first).isBlank())
+                    if (mode == Mode.FULL && (range.first > 0 || scope.beginsSentence) && s.take(m.range.first).isBlank())
                         changes.add(ReviewEdit(at, w.take(1), w.take(1).uppercase(), ReviewKind.CAPITAL))
                     continue
                 }
                 val gap = s.substring(ms[i-1].range.last+1, m.range.first)
                 if (gap != " " && gap != ", ") continue
-                if (gap == " " && score(ws, i, w, false) >= (if (extra == null) 12 else 4))
+                if (mode != Mode.ENDINGS && gap == " " && score(ws, i, w, false) >= (if (extra == null) 12 else 4))
                     changes.add(ReviewEdit(at-1, "", ",", ReviewKind.COMMA))
+                if (mode == Mode.PUNCTUATION) continue
                 val replacement = pass.gestures[at]?.let { extra?.alternative(ws,i,it) }
                 if (replacement != null) {
                     changes.add(ReviewEdit(at,w,replacement,ReviewKind.ALTERNATIVE))

@@ -56,6 +56,14 @@ internal object PolishSpellPack {
 
 /** The system binds in :pl_spell. Never start the IME, ML runtimes or learning stores. */
 class PolishSpellCheckerService : SpellCheckerService() {
+    private val endings by lazy {
+        try {
+            assets.open("pl_tiny/review.bin").use { PolishReview.endings(it) }
+        } catch (_: Exception) {
+            null // An unavailable grammar model must not disable spelling.
+        }
+    }
+
     override fun createSession(): Session = PolishSession()
 
     private inner class PolishSession : Session() {
@@ -83,16 +91,27 @@ class PolishSpellCheckerService : SpellCheckerService() {
         ): Array<SentenceSuggestionsInfo> {
             if (textInfos.isNullOrEmpty()) return emptyArray()
             val engine = dictionary()
+            val grammar = engine != null && android.os.Build.VERSION.SDK_INT >= 31 &&
+                (supportedAttributes and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_GRAMMAR_ERROR) != 0
             var remaining = 256
             return Array(textInfos.size) { i ->
                 val info = textInfos[i]
                 val text = info.text
                 val spans = if (remaining > 0) PolishSpellText.spans(text).take(remaining) else emptyList()
                 remaining -= spans.size
+                val forms = if (grammar && spans.isNotEmpty() && text.length <= 1024) {
+                    endings?.let { PolishSpellText.endingWords(text, spans, it) }.orEmpty()
+                } else emptyMap()
                 val answers = Array(spans.size) { j ->
                     val span = spans[j]
                     val word = text.substring(span.start, span.start + span.length)
-                    result(info, engine?.check(word,suggestionsLimit) ?: SpellVerdict())
+                    val verdict = engine?.check(word, suggestionsLimit) ?: SpellVerdict()
+                    val form = forms[span.start]
+                    if (android.os.Build.VERSION.SDK_INT >= 31 && form != null && verdict.known &&
+                        engine?.check(form, 0)?.known == true) {
+                        SuggestionsInfo(SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_GRAMMAR_ERROR,
+                            if (suggestionsLimit > 0) arrayOf(form) else emptyArray(), info.cookie, info.sequence)
+                    } else result(info, verdict)
                 }
                 SentenceSuggestionsInfo(answers, IntArray(spans.size) { spans[it].start },
                     IntArray(spans.size) { spans[it].length })

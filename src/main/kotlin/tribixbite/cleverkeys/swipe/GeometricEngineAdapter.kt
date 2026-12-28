@@ -457,11 +457,6 @@ class GeometricEngineAdapter(
                         gestureEndpoints = endpoints,
                         shortPolishHint = hint, polishStartKeys = startKeys,
                         combinedPolish = true,
-                        reviewScores = ranked.words.take(10).mapIndexed { index, word ->
-                            val position = base.words.indexOf(word)
-                            word to tribixbite.cleverkeys.SwipeEvidence(
-                                ranked.scores[index],base.scores.getOrNull(position) ?: 0)
-                        }.toMap(),
                         polishCasePicker = if (cases == null) null else cases::pickAtCursor
                     ) else if (hint == null && startKeys.isEmpty() && endpoints == null) displayed
                     else displayed.copy(shortPolishHint = hint, polishStartKeys = startKeys, gestureEndpoints = endpoints)

@@ -6,6 +6,18 @@ import org.junit.Test
 class PolishSpellTargetTest {
     private fun at(s: String, a: Int, b: Int = a) = PolishSpellTarget.locate(s,0,a,b)
 
+    @Test fun requestsRequireExplicitSelection() {
+        for (i in 0..11) assertFalse(PolishSpellTarget.explicitSelection(i,i))
+        assertFalse(PolishSpellTarget.explicitSelection(-1,4))
+        assertFalse(PolishSpellTarget.explicitSelection(0,2))
+        assertFalse(PolishSpellTarget.explicitSelection(0,49))
+        assertTrue(PolishSpellTarget.explicitSelection(6,11))
+        assertTrue(PolishSpellTarget.explicitSelection(11,6))
+        assertNull(at("ktury rzaba",6,10))
+        assertNull(at("ktury rzaba",0,11))
+        assertEquals("rzaba",at("ktury rzaba",11,6)?.word)
+    }
+
     @Test fun bothTyposAtAnyPosition() {
         val s = "ktury rzaba"
         for (i in 0..5) assertEquals("ktury",at(s,i)?.word)

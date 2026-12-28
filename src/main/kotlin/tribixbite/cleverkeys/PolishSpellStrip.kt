@@ -56,13 +56,15 @@ internal class PolishSpellStrip(
         bar.spelling(emptyList())
     }
 
-    fun changed() {
+    fun selection(start: Int, end: Int) {
         clear()
-        if (closed) return
+        // Gate before scheduling an editor read, binding the service or sending a word.
+        if (closed || !PolishSpellTarget.explicitSelection(start,end)) return
         main.postDelayed({
             if (!live()) return@postDelayed
             val snapshot = read() ?: return@postDelayed
-            if (!accepts(snapshot)) return@postDelayed
+            if (snapshot.left != minOf(start,end) || snapshot.right != maxOf(start,end) ||
+                !accepts(snapshot)) return@postDelayed
             target = snapshot
             if (remote != null) send()
             else if (!bound) {

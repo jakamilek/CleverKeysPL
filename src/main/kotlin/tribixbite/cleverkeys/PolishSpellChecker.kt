@@ -18,6 +18,21 @@ internal object PolishSpellText {
     private val letters = Regex("""[\p{L}\p{M}]+""")
     private val technical = Regex("""[\d@#_:/\\=]|[\p{L}]\.[\p{L}]|[\p{L}]['’\-][\p{L}]""")
 
+    // Android highlights and replaces the entire word, not just its last letter.
+    fun endingWords(text: String, spans: List<SpellSpan>, model: PolishReview): Map<Int, String> {
+        if (spans.isEmpty() || text.length !in 3..1024) return emptyMap()
+        val byLast = model.suggest(ReviewScope(0, text, false))
+            .filter { it.kind == ReviewKind.SPELLING }.associateBy { it.start }
+        if (byLast.isEmpty()) return emptyMap()
+        val words = HashMap<Int, String>()
+        for (span in spans) {
+            val last = span.start + span.length - 1
+            val change = byLast[last] ?: continue
+            words[span.start] = text.substring(span.start, last) + change.replacement
+        }
+        return words
+    }
+
     fun spans(text: String): List<SpellSpan> {
         if (text.length > 4096) return emptyList()
         val out = ArrayList<SpellSpan>()

@@ -17,6 +17,16 @@ import tribixbite.cleverkeys.ui.settings.saveSetting
 @Composable
 internal fun SettingsActivity.EditingFormatControls() {
     Text(stringResource(R.string.edit_format_header))
+    val selectedSpelling = remember { mutableStateOf(prefs.getBoolean("polish_selected_spelling",false)) }
+    SettingsSwitch(
+        title = stringResource(R.string.pl_selected_spelling),
+        description = stringResource(R.string.pl_selected_spelling_desc),
+        checked = selectedSpelling.value,
+        onCheckedChange = {
+            selectedSpelling.value = it
+            saveSetting("polish_selected_spelling",it)
+        }
+    )
     val numbers = remember { mutableStateOf(prefs.getBoolean("polish_number_layer",true)) }
     SettingsSwitch(
         title = stringResource(R.string.pl_number_layer),
@@ -78,6 +88,8 @@ internal fun SettingsActivity.EditingFormatControls() {
     Text(stringResource(R.string.edit_format_help))
     OutlinedButton(onClick = {
         val editor = prefs.edit()
+        editor.remove("polish_selected_spelling")
+        selectedSpelling.value = false
         editor.remove("polish_number_layer")
         numbers.value = true
         editor.remove("punctuation_remove_space")

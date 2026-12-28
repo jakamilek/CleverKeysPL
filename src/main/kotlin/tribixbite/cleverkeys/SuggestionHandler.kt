@@ -1349,8 +1349,6 @@ class SuggestionHandler(
      *   drives the possessive gate per word; null keeps the language-wide gate
      *   ([shouldAugmentPossessives]) in charge, which is correct for every single-language path.
      */
-    internal var onReviewSwipe: ((InputConnection,Int,ReviewGesture) -> Unit)? = null
-    private var reviewStart = -1
     private var swipeAccepted = false
     private data class ObservedGesture(val trial: GestureTrial, val ic: InputConnection, val info: EditorInfo,
                                        val started: Long, var tapped: Boolean = false)
@@ -1398,7 +1396,6 @@ class SuggestionHandler(
         polishForms: Map<String, List<String>> = emptyMap(),
         polishCasePicker: PolishCasePicker? = null,
         combinedPolish: Boolean = false,
-        reviewScores: Map<String, SwipeEvidence> = emptyMap(),
         shortPolishHint: String? = null,
         polishStartKeys: String = "",
         gestureEndpoints: GestureEndpoints? = null
@@ -1727,20 +1724,10 @@ class SuggestionHandler(
 
                     settleObservation(ic,editorInfo,continued = gestureEndpoints != null)
                     swipeAccepted = false
-                    reviewStart = -1
                     val committedWord = onSuggestionSelected(
                         topPrediction, ic, editorInfo, resources, isManualSelection = false,
                         allowPolishComma = allowComma
                     )
-
-                    if (polishField && promotedIndex == null && ic != null && committedWord != null &&
-                        reviewStart >= 0 && !committedWord.startsWith("raw:")) {
-                        if (combinedPolish && committedWord in reviewScores && onReviewSwipe != null) {
-                            val words = barWords.take(5).filter { it != committedWord }.distinct().take(4)
-                            val evidence = reviewScores.filterKeys { it == committedWord || it in words }
-                            onReviewSwipe?.invoke(ic,reviewStart,ReviewGesture(committedWord,words,evidence))
-                        }
-                    }
 
                     // D5 LANDED (step 6): swipe ML capture through MLDataCollector — the single
                     // implementation the tap path (SuggestionBridge) already uses.
@@ -2638,10 +2625,6 @@ class SuggestionHandler(
                 if (accepted && isSwipeAutoInsert) {
                     swipeAccepted = true
                     processedWord = capitalizedWord
-                    if (preCommitCursorPos >= 0 && comma == null && addedTrailingSpace &&
-                        textToInsert.endsWith(capitalizedWord + " ")) {
-                        reviewStart = preCommitCursorPos + textToInsert.length - capitalizedWord.length - 1
-                    }
                 }
                 keyeventhandler.noteEditorTextMutation(inputConnection)
                 if (accepted) keyeventhandler.suggestionCommitted(textToInsert)
@@ -3837,7 +3820,8 @@ class SuggestionHandler(
                         }
 
                         if (config.autocorrect_enabled && predictionCoordinator.getWordPredictor() != null &&
-                            text == " " && !inTermuxApp && !inNonProseToken && !stemUnmerged) {
+                            text == " " && !inTermuxApp && !inNonProseToken && !stemUnmerged &&
+                            activeLanguageCode() != "pl") {
                             var correctedWord = predictionCoordinator.getWordPredictor()?.autoCorrect(completedWord)
 
                             // If correction was made, replace the typed word

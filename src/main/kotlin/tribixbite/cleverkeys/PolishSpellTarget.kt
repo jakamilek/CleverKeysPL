@@ -17,6 +17,8 @@ internal data class PolishSpellTarget(
 
     companion object {
         const val WINDOW = 80
+        fun explicitSelection(start: Int, end: Int): Boolean =
+            start >= 0 && end >= 0 && kotlin.math.abs(end-start) in 3..48
         fun locate(text: String, base: Int, a: Int, b: Int): PolishSpellTarget? {
             val lo = minOf(a,b)
             val hi = maxOf(a,b)

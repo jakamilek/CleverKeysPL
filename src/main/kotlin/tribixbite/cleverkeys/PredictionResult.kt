@@ -21,7 +21,6 @@ data class PredictionResult @JvmOverloads constructor(
     val polishForms: Map<String, List<String>> = emptyMap(),
     val polishCasePicker: PolishCasePicker? = null,
     val combinedPolish: Boolean = false,
-    val reviewScores: Map<String, SwipeEvidence> = emptyMap(),
     val shortPolishHint: String? = null,
     val polishStartKeys: String = "",
     val gestureEndpoints: GestureEndpoints? = null

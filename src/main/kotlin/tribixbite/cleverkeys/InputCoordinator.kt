@@ -481,7 +481,6 @@ class InputCoordinator(
         polishForms: Map<String, List<String>> = emptyMap(),
         polishCasePicker: PolishCasePicker? = null,
         combinedPolish: Boolean = false,
-        reviewScores: Map<String, SwipeEvidence> = emptyMap(),
         shortPolishHint: String? = null,
         polishStartKeys: String = "",
         gestureEndpoints: GestureEndpoints? = null
@@ -500,7 +499,7 @@ class InputCoordinator(
         }
         delegate.handleSwipePredictionResults(
             predictions, scores, ic, editorInfo, resources, shiftActive, shiftLocked, this, origin,
-            languages, polishForms, polishCasePicker, combinedPolish, reviewScores, shortPolishHint, polishStartKeys, gestureEndpoints
+            languages, polishForms, polishCasePicker, combinedPolish, shortPolishHint, polishStartKeys, gestureEndpoints
         )
     }
 
@@ -738,7 +737,6 @@ class InputCoordinator(
                     SuggestionOrigin.forRoutedEngine(SwipeEngineRouter.Engine.GEOMETRIC),
                     polishCasePicker = result.polishCasePicker,
                     combinedPolish = result.combinedPolish,
-                    reviewScores = result.reviewScores,
                     shortPolishHint = result.shortPolishHint,
                     polishStartKeys = result.polishStartKeys,
                     gestureEndpoints = result.gestureEndpoints

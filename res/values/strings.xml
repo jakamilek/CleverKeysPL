@@ -580,7 +580,7 @@
 
     <!-- AutoCorrectionSection -->
     <string name="autocorrect_enable_title">Enable Auto-Correction</string>
-    <string name="autocorrect_enable_desc">Automatically correct misspelled words</string>
+    <string name="autocorrect_enable_desc">Automatically correct misspelled words. In Polish, pressing space keeps the word you typed.</string>
     <string name="autocorrect_backspace_undo_title">Backspace Undo Autocorrect</string>
     <string name="autocorrect_backspace_undo_desc">Pressing backspace immediately after autocorrect reverts to the original word</string>
     <string name="autocorrect_min_word_length_title">Minimum Word Length</string>
@@ -2661,4 +2661,6 @@
     <string name="pl_profile_forget">Clear gesture offsets and counts. Keep your dictionary.</string>
     <string name="pl_profile_clear">Reset</string>
     <string name="pl_profile_cancel">Cancel</string>
+    <string name="pl_selected_spelling">Spelling suggestions for a selected word</string>
+    <string name="pl_selected_spelling_desc">Select a whole word to show corrections from the local CleverKeysPL service on the strip. Typing and moving the cursor do not trigger checks.</string>
 </resources>

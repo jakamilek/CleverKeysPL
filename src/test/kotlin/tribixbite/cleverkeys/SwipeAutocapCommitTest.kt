@@ -1503,6 +1503,33 @@ class SwipeAutocapCommitTest {
         verify(exactly = 1) { ic.commitText(any(),any()) }
     }
 
+    @Test fun liveReviewOnlyChangesPunctuation() {
+        val model = PolishReview.punctuation(
+            java.io.File("src/main/assets/pl_tiny/review.bin").inputStream(),
+            java.io.File("src/main/assets/pl_tiny/v5.bin").inputStream())
+        for ((s, expected) in listOf(
+            "Kiedy będziesz w domu" to "Kiedy będziesz w domu?",
+            "Nie wiem kiedy będziesz w domu" to "Nie wiem, kiedy będziesz w domu.",
+            "Rozmawiam z moja żoną." to "Rozmawiam z moja żoną.",
+            "wiem,, że tak." to "wiem, że tak."
+        )) {
+            val edits = model.suggest(ReviewScope(0, s, true), ReviewPass(s.length))
+            check(edits.all { it.kind in setOf(ReviewKind.COMMA, ReviewKind.DELETE, ReviewKind.TERMINAL) })
+            check(ReviewText(s,s.length,s.length).edit(edits).text == expected) { edits.toString() }
+        }
+    }
+
+    @Test fun systemEndingsReturnWholeWordsInUtf16WithoutPunctuation() {
+        val model = java.io.File("src/main/assets/pl_tiny/review.bin").inputStream().use { PolishReview.endings(it) }
+        val text = "Rozmawiam z moja żoną."
+        val spans = PolishSpellText.spans(text)
+        val fix = PolishSpellText.endingWords(text, spans, model)
+        check(fix == mapOf(text.indexOf("moja") to "moją")) { fix.toString() }
+        check(PolishSpellText.endingWords(text, emptyList(), model).isEmpty())
+        check(PolishSpellText.endingWords(text.padEnd(1025), spans, model).isEmpty())
+        check(model.suggest(ReviewScope(0, "wiem,, że tak.", true)).none { it.kind != ReviewKind.SPELLING })
+    }
+
     private fun reviewModel() = java.io.File("src/main/assets/pl_tiny/review.bin").inputStream()
         .use { PolishReview.load(it) }
 

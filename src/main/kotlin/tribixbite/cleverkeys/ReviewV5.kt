@@ -12,12 +12,12 @@ internal data class ReviewPass(
     val gestures: Map<Int,ReviewGesture> = emptyMap()
 )
 
-internal class ReviewV5(input: InputStream) {
-    private val weights = ByteArray(3*65536)
+internal class ReviewV5(input: InputStream, boundariesOnly: Boolean = false) {
+    private val weights = ByteArray((if (boundariesOnly) 2 else 3) * 65536)
     init {
         DataInputStream(GZIPInputStream(input)).use {
             it.readFully(weights)
-            require(it.read() == -1)
+            if (!boundariesOnly) require(it.read() == -1)
         }
     }
 
