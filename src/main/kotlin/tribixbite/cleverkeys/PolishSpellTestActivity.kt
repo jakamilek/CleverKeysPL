@@ -125,9 +125,20 @@ class PolishSpellTestActivity : Activity() {
 
         editor.requestFocus()
         editor.text.clear()
-        editor.append(sample)
-        editor.setSelection(sample.length)
-        for (delay in listOf(1600L,4000L,8000L,12000L)) ui.postDelayed({
+        // AOSP resolves the spelling locale asynchronously. The first edit can
+        // open a session without checking the new range. Simulate distinct edits
+        // with the caret away from both words, and never overwrite a user edit.
+        editor.append(sample.substring(13))
+        editor.setSelection(editor.length())
+        for ((delay,from,to) in listOf(Triple(700L,6,13),Triple(1400L,0,6))) {
+            ui.postDelayed({
+                if (generation == attempt && sample.substring(to).contentEquals(editor.text)) {
+                    editor.text.insert(0,sample.substring(from,to))
+                    editor.setSelection(editor.length())
+                }
+            },delay)
+        }
+        for (delay in listOf(2700L,5000L,8000L,12000L)) ui.postDelayed({
             if (attempt != generation) return@postDelayed
             if (delay == 12000L && session != null) {
                 system.setText(R.string.pl_spell_timeout)

@@ -24,6 +24,10 @@ for attempt in $(seq 1 25); do
   sleep 2
 done
 sleep 12
+ime="$pkg/tribixbite.cleverkeys.CleverKeysService"
+adb shell ime enable "$ime"
+adb shell ime set "$ime"
+adb shell settings get secure default_input_method
 # Android's legacy subtype key for locale pl_PL with empty extraValue.
 hash=$(python3 - <<'PY'
 import ctypes
@@ -36,13 +40,14 @@ PY
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 for round in 1 2; do
+  if [ "$round" = 2 ]; then adb shell input keyevent KEYCODE_BACK; sleep 1; fi
   adb shell settings put secure spell_checker_enabled 1
   adb shell settings put secure selected_spell_checker "$pkg/tribixbite.cleverkeys.PolishSpellCheckerService"
   adb shell settings put secure selected_spell_checker_subtype "$hash"
   adb shell settings list secure | grep -i spell
   sleep 2
-  adb shell am start -W -S -n "$pkg/tribixbite.cleverkeys.PolishSpellTestActivity"
-  sleep 14
+  adb shell am start -W -n "$pkg/tribixbite.cleverkeys.PolishSpellTestActivity"
+  sleep 15
   adb shell settings list secure | grep -i spell
   adb shell dumpsys textservices | grep -Ei 'mId=|Bind|client|current|selected'
   adb shell uiautomator dump /sdcard/spelling.xml
