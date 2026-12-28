@@ -1,5 +1,13 @@
 # Cursor-Aware Predictions
 
+## Polish spelling actions v5.8
+
+[Offline spelling and contextual review](../../scripts/pl_tiny_context/V58.md)
+run in :pl_spell. The IME never maps the SGJP index or loads the LFG word-class
+model. An opt-in in PolishSpellTestActivity enables context suggestions on
+supported sentence requests. Single-word checks and strip actions do not run
+context scoring. The typed-word preview continues to use the typing dictionary.
+
 ## Polish spelling actions v5.7.3
 
 [Device checks and scope](../../scripts/pl_tiny_context/V573.md). When enabled,

@@ -135,6 +135,13 @@ checks run in the system spelling service for clients supporting grammar.
 Polish typed autocorrection shows the correction and literal together.
 Keeping the literal and adding it to the dictionary are separate actions.
 
+[v5.8](scripts/pl_tiny_context/V58.md) generates the SGJP automaton, required
+notices, exact token supplement and Polish-LFG model before the Android build.
+Run `python3 scripts/pl_tiny_context/spell58.py` from the repository root to
+reproduce these assets locally. The two Polish APK workflows do this automatically.
+Keep the mapped dictionary and optional sentence classifier in :pl_spell.
+Run the separate Context58Test audit for real-word substitutions and clean controls.
+
 ## Dictionary Manager large-list loading (2026-10-11)
 
 The first exact-lookup fix passed CI but the maintainer still reports slow loading
