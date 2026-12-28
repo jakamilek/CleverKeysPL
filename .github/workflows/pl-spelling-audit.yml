@@ -4,6 +4,7 @@ on:
     branches: [research/polish-review-v5]
     paths:
       - 'scripts/pl_tiny_context/spelling57.py'
+      - 'scripts/pl_tiny_context/spell58.py'
       - '.github/workflows/pl-spelling-audit.yml'
 permissions:
   contents: read
@@ -15,6 +16,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Build and evaluate offline spelling assets
+        run: python3 -u scripts/pl_tiny_context/spell58.py
       - name: Count entries in the previously audited SGJP table
         run: |
           curl -fsS --retry 2 --max-time 100 https://download.sgjp.pl/morfeusz/20261213/sgjp-20261213.tab.gz -o "$RUNNER_TEMP/sgjp.gz"
