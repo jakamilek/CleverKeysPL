@@ -1,4 +1,18 @@
 <resources>
     <string name="pl_spell_service">CleverKeysPL</string>
     <string name="pl_spell_language">Polish (Poland)</string>
+    <string name="pl_spell_test">Test spell checking</string>
+    <string name="pl_spell_help">Three checks on the same sample. We test the dictionary, the Android response and marks in a standard text field.</string>
+    <string name="pl_spell_local">1. Polish dictionary</string>
+    <string name="pl_spell_session">2. Response through Android</string>
+    <string name="pl_spell_editor">3. Marks in the Android field</string>
+    <string name="pl_spell_missing">Cannot read the dictionary. Check that the Polish pack is installed.</string>
+    <string name="pl_spell_disabled">Enable system spell checking and select CleverKeysPL.</string>
+    <string name="pl_spell_failed">No session. Check the Polish language selection in spell checker settings.</string>
+    <string name="pl_spell_timeout">No response after 12 seconds.</string>
+    <string name="pl_spell_wait">Checking…</string>
+    <string name="pl_spell_again">Run again</string>
+    <string name="pl_spell_edited">Text changed. Run again to restore the sample.</string>
+    <string name="pl_spell_note">A score of 2/2 in all rows means the standard Android field received marks for both words. Other apps may handle spelling differently.</string>
+    <string name="pl_spell_back">Back</string>
 </resources>

@@ -74,6 +74,17 @@ class PolishSpellCheckerTest {
         }
     }
 
+    @Test fun diagnosticPhraseUsesRealOffsetsAndNeedsBothSpellingRules() {
+        val phrase = "ktury rzaba. Dalej."
+        val hits = PolishSpellText.spans(phrase).mapNotNull { span ->
+            val word = phrase.substring(span.start,span.start + span.length)
+            engine.check(word,5).replacements.firstOrNull()?.let { span to it }
+        }
+        assertEquals(listOf(SpellSpan(0,5) to "który", SpellSpan(6,5) to "żaba"),hits)
+        assertTrue(File("res/xml/pl_spell_checker.xml").readText().contains(
+            "android:settingsActivity=\"tribixbite.cleverkeys.PolishSpellTestActivity\""))
+    }
+
     @Test fun serviceIsProtectedAndPolishOnly() {
         val manifest = File("AndroidManifest.xml").readText()
         val entry = manifest.substringAfter("cleverkeys.PolishSpellCheckerService").substringBefore("</service>")

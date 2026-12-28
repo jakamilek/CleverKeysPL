@@ -8,8 +8,8 @@ import android.view.textservice.TextInfo
 import java.io.File
 import tribixbite.cleverkeys.langpack.LanguagePackManager
 
-/** The system binds in :pl_spell. Never start the IME, ML runtimes or learning stores. */
-class PolishSpellCheckerService : SpellCheckerService() {
+/** Shared by the service and its local self-test in :pl_spell. No editor data. */
+internal object PolishSpellPack {
     private data class PackId(val device: Long, val inode: Long, val size: Long, val modified: Long)
     private var loaded: PackId? = null
     private var checker: PolishSpellChecker? = null
@@ -21,9 +21,9 @@ class PolishSpellCheckerService : SpellCheckerService() {
 
     // Only called on request threads. The pack manager replaces its directory by rename.
     // Stat once per batch, so sessions also notice replacement and deletion across processes.
-    @Synchronized private fun current(): PolishSpellChecker? {
+    @Synchronized fun current(context: android.content.Context): PolishSpellChecker? {
         try {
-            val file = LanguagePackManager.getInstance(this).getDictionaryPath("pl")
+            val file = LanguagePackManager.getInstance(context).getDictionaryPath("pl")
             val id = file?.let(::identity)
             if (id == loaded) return checker
             checker = null
@@ -52,6 +52,10 @@ class PolishSpellCheckerService : SpellCheckerService() {
         }
     }
 
+}
+
+/** The system binds in :pl_spell. Never start the IME, ML runtimes or learning stores. */
+class PolishSpellCheckerService : SpellCheckerService() {
     override fun createSession(): Session = PolishSession()
 
     private inner class PolishSession : Session() {
@@ -59,7 +63,7 @@ class PolishSpellCheckerService : SpellCheckerService() {
 
         private fun dictionary(): PolishSpellChecker? {
             val code = locale.orEmpty().substringBefore('_').substringBefore('-')
-            return if (code.isEmpty() || code.equals("pl",true)) current() else null
+            return if (code.isEmpty() || code.equals("pl",true)) PolishSpellPack.current(this@PolishSpellCheckerService) else null
         }
 
         private fun result(info: TextInfo, verdict: SpellVerdict): SuggestionsInfo {

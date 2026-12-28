@@ -1,4 +1,18 @@
 <resources>
     <string name="pl_spell_service">CleverKeysPL</string>
     <string name="pl_spell_language">Polski (Polska)</string>
+    <string name="pl_spell_test">Test sprawdzania pisowni</string>
+    <string name="pl_spell_help">Trzy próby na tym samym przykładzie. Sprawdzamy słownik, odpowiedź przez Androida i oznaczenia w zwykłym polu tekstowym.</string>
+    <string name="pl_spell_local">1. Słownik PL</string>
+    <string name="pl_spell_session">2. Odpowiedź przez Androida</string>
+    <string name="pl_spell_editor">3. Podkreślenia w polu Androida</string>
+    <string name="pl_spell_missing">Nie udało się odczytać słownika. Sprawdź, czy paczka PL jest zainstalowana.</string>
+    <string name="pl_spell_disabled">Włącz systemowe sprawdzanie pisowni i wybierz CleverKeysPL.</string>
+    <string name="pl_spell_failed">Brak sesji. Sprawdź wybór języka polskiego w ustawieniach korektora.</string>
+    <string name="pl_spell_timeout">Brak odpowiedzi po 12 sekundach.</string>
+    <string name="pl_spell_wait">Sprawdzam…</string>
+    <string name="pl_spell_again">Powtórz test</string>
+    <string name="pl_spell_edited">Tekst zmieniony. Powtórz test, aby przywrócić przykład.</string>
+    <string name="pl_spell_note">Wynik 2/2 w każdym wierszu oznacza, że standardowe pole Androida otrzymało oznaczenia obu słów. Inne aplikacje mogą obsługiwać korektę inaczej.</string>
+    <string name="pl_spell_back">Wróć</string>
 </resources>

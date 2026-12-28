@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <LinearLayout android:orientation="vertical" android:padding="20dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+        <TextView android:text="@string/pl_spell_test" android:textSize="24sp" android:textStyle="bold"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView android:text="@string/pl_spell_help" android:layout_marginTop="10dp"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView android:text="@string/pl_spell_local" android:layout_marginTop="18dp"
+            android:textSize="16sp" android:textStyle="bold"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView android:id="@+id/pl_result_local" android:textSize="17sp" android:accessibilityLiveRegion="polite"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView android:text="@string/pl_spell_session" android:layout_marginTop="18dp"
+            android:textSize="16sp" android:textStyle="bold"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView android:id="@+id/pl_result_session" android:textSize="17sp" android:accessibilityLiveRegion="polite"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView android:text="@string/pl_spell_editor" android:layout_marginTop="18dp"
+            android:textSize="16sp" android:textStyle="bold"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView android:id="@+id/pl_result_editor" android:textSize="17sp" android:accessibilityLiveRegion="polite"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <EditText android:id="@+id/pl_sample" android:inputType="textMultiLine|textAutoCorrect"
+            android:contentDescription="@string/pl_spell_editor" android:saveEnabled="false"
+            android:minHeight="60dp" android:imeOptions="flagNoPersonalizedLearning"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView android:text="@string/pl_spell_note" android:layout_marginTop="12dp" android:layout_marginBottom="12dp"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <Button android:id="@+id/pl_repeat" android:text="@string/pl_spell_again"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <Button android:id="@+id/pl_leave" android:text="@string/pl_spell_back"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+    </LinearLayout>
+</ScrollView>

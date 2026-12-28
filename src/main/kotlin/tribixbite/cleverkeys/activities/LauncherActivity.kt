@@ -501,6 +501,13 @@ fun LauncherScreen(
                 )
             }
 
+            TextButton(
+                onClick = { context.startActivity(Intent(context, PolishSpellTestActivity::class.java)) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.pl_spell_test))
+            }
+
             // Test Field - use sentences capitalization for proper autocaps behavior
             OutlinedTextField(
                 value = testText,

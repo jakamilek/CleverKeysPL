@@ -37,6 +37,12 @@
       <meta-data android:name="android.view.textservice.scs" android:resource="@xml/pl_spell_checker" />
     </service>
 
+    <activity android:name="tribixbite.cleverkeys.PolishSpellTestActivity"
+              android:label="@string/pl_spell_test"
+              android:theme="@style/settingsTheme"
+              android:process=":pl_spell" android:exported="true"
+              android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
+
     <!-- CleverKeys Keyboard Service -->
     <!-- FIX: Removed applicationIdSuffix ".debug" from build.gradle to fix keyboard crash -->
     <service android:name="tribixbite.cleverkeys.CleverKeysService"
