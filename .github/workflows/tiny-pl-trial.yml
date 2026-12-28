@@ -16,6 +16,7 @@ jobs:
     env:
       # The full compiler exceeds the phone wrapper's 1 GiB default on this runner.
       # Keep guarded single-worker/no-daemon execution with an explicit CI-only cap.
+      PL58_REQUIRED: "true"
       ORG_GRADLE_PROJECT_arm64Only: "true"
       GRADLE_GUARD_XMX: 2048m
       GRADLE_GUARD_METASPACE: 512m
@@ -34,9 +35,23 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
+    - name: Prepare offline Polish spelling and context assets
+      run: python3 -u scripts/pl_tiny_context/spell58.py
     - name: Build with Gradle
       run: bash scripts/gradle-guard.sh assembleDebug --stacktrace
 
+    - name: Check that the ARM64 APK includes mappable forms and license notices
+      run: |
+        python3 - <<'PY'
+        import glob,zipfile
+        apk, = glob.glob("build/outputs/apk/debug/*.apk")
+        with zipfile.ZipFile(apk) as z:
+            prefix = "assets/pl_spell/"
+            assert z.getinfo(prefix+"forms.ck58").compress_type == zipfile.ZIP_STORED
+            for name in ("NOTICE-SGJP.txt","NOTICE-LFG.txt","context.tsv"):
+                assert z.getinfo(prefix+name).file_size > 100
+            print("PL58 APK verified",apk)
+        PY
     - name: Run pure JVM tests
       run: bash scripts/gradle-guard.sh runPureTests --stacktrace
       # MockK tests (runMockTests) require android.jar stubs + specific classpath

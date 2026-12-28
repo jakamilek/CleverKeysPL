@@ -7,6 +7,10 @@
             android:layout_width="match_parent" android:layout_height="wrap_content" />
         <TextView android:text="@string/pl_spell_help" android:layout_marginTop="10dp"
             android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <CheckBox android:id="@+id/pl_context" android:text="@string/pl_context_label"
+            android:minHeight="48dp" android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView android:id="@+id/pl_result_context" android:visibility="gone" android:accessibilityLiveRegion="polite"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
         <TextView android:text="@string/pl_spell_local" android:layout_marginTop="18dp"
             android:textSize="16sp" android:textStyle="bold"
             android:layout_width="match_parent" android:layout_height="wrap_content" />

@@ -53,12 +53,14 @@ internal object PolishSpellText {
  * Collisions are linked by ordinal so "laska" and "łaska" can both be correct.
  * Unrecognized words are neutral unless there is evidence for a specific correction.
  */
-internal class PolishSpellChecker private constructor(private val lexicon: GeometricDictionary) {
-    private val head = HashMap<String, Int>(lexicon.size * 4 / 3 + 1)
-    private val link = IntArray(lexicon.size) { -1 }
+internal class PolishSpellChecker private constructor(
+    private val lexicon: GeometricDictionary?, internal val forms: PolishForms?
+) {
+    private val head = HashMap<String, Int>((lexicon?.size ?: 0) * 4 / 3 + 1)
+    private val link = IntArray(lexicon?.size ?: 0) { -1 }
 
     init {
-        for (i in lexicon.size - 1 downTo 0) {
+        if (lexicon != null) for (i in lexicon.size - 1 downTo 0) {
             val word = lexicon.word(i)
             if (word.length !in 2..48) continue
             val key = fold(word.lowercase(Locale.ROOT))
@@ -67,6 +69,7 @@ internal class PolishSpellChecker private constructor(private val lexicon: Geome
     }
 
     private inline fun visit(key: String, action: (String) -> Unit) {
+        if (lexicon == null) return
         var i = head[key] ?: return
         // Guard against malicious packs containing many duplicate entries.
         repeat(32) {
@@ -84,6 +87,7 @@ internal class PolishSpellChecker private constructor(private val lexicon: Geome
         val lower = token.lowercase(Locale.ROOT)
         val plain = fold(lower)
         if (!plain.all { it in 'a'..'z' }) return SpellVerdict()
+        if (forms != null && forms.flags(lower) != 0) return SpellVerdict(known = true)
         val candidates = linkedSetOf<String>()
         fun offer(word: String) {
             if (candidates.size < 5) candidates.add(
@@ -94,16 +98,38 @@ internal class PolishSpellChecker private constructor(private val lexicon: Geome
             if (it.equals(lower, ignoreCase = true)) return SpellVerdict(known = true)
             offer(it)
         }
+        fun collect(key: String, accept: (String) -> Boolean = { true }) {
+            visit(key) { if (accept(it)) offer(it) }
+            if (forms != null && candidates.size < 5) {
+                for (word in forms.variants(key)) if (accept(word)) offer(word)
+            }
+        }
+        forms?.variants(plain)?.forEach { offer(it) }
         // One spelling confusion plus optional missing diacritics. Never convert u to plain o.
         if (lower.length >= 4) {
             for ((from,to) in pairs) {
                 var at = lower.indexOf(from)
                 while (at >= 0) {
                     val changed = lower.replaceRange(at, at + from.length, to)
-                    visit(fold(changed)) { word ->
-                        if (word.regionMatches(at,to,0,to.length,ignoreCase = true)) offer(word)
+                    collect(fold(changed)) { word ->
+                        word.regionMatches(at,to,0,to.length,ignoreCase = true)
                     }
                     at = lower.indexOf(from, at + 1)
+                }
+            }
+        }
+        // A missing component of the digraph rz, or a mistyped vowel.
+        // Prefer a literal spelling match over other folded variants.
+        if (forms != null && candidates.isEmpty() && lower.length in 4..32) {
+            fun prefer(value: String) {
+                if (forms.flags(value) != 0) offer(value)
+                collect(fold(value))
+            }
+            for (i in lower.indices) {
+                when (lower[i]) {
+                    'z' -> if (i == 0 || lower[i-1] != 'r') prefer(lower.substring(0,i)+"r"+lower.substring(i))
+                    'r' -> if (lower.getOrNull(i+1) != 'z') prefer(lower.substring(0,i+1)+"z"+lower.substring(i+1))
+                    'i', 'y' -> if (i == lower.lastIndex) prefer(lower.dropLast(1) + if (lower[i]=='i') "y" else "i")
                 }
             }
         }
@@ -114,11 +140,11 @@ internal class PolishSpellChecker private constructor(private val lexicon: Geome
                 val a = chars[i-1]
                 val b = chars[i]
                 if (a == b) {
-                    visit(plain.removeRange(i,i+1)) { offer(it) }
+                    collect(plain.removeRange(i,i+1))
                 } else {
                     chars[i-1] = b
                     chars[i] = a
-                    visit(String(chars)) { offer(it) }
+                    collect(String(chars))
                     chars[i-1] = a
                     chars[i] = b
                 }
@@ -130,7 +156,7 @@ internal class PolishSpellChecker private constructor(private val lexicon: Geome
     companion object {
         const val MAX_BYTES = 24 * 1024 * 1024
         private val pairs = listOf("rz" to "ż", "ż" to "rz", "u" to "ó", "ó" to "u", "ch" to "h", "h" to "ch")
-        private fun fold(text: String): String {
+        internal fun fold(text: String): String {
             val result = text.toCharArray()
             for (i in result.indices) {
                 val pos = "ąćęłńóśźż".indexOf(result[i])
@@ -139,11 +165,13 @@ internal class PolishSpellChecker private constructor(private val lexicon: Geome
             return String(result)
         }
 
-        fun fromPack(bytes: ByteArray): PolishSpellChecker {
+        fun standalone(forms: PolishForms) = PolishSpellChecker(null,forms)
+
+        fun fromPack(bytes: ByteArray, forms: PolishForms? = null): PolishSpellChecker {
             require(bytes.size in 48..MAX_BYTES)
             val header = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
             require(header.getInt(12) in 1..400_000)
-            return PolishSpellChecker(CkdtDictionaryReader.read(bytes, "pl"))
+            return PolishSpellChecker(CkdtDictionaryReader.read(bytes, "pl"), forms)
         }
     }
 }

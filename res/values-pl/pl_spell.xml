@@ -17,4 +17,6 @@
     <string name="pl_spell_back">Wróć</string>
     <string name="pl_strip_word">✓ %1$s</string>
     <string name="pl_strip_replace">Popraw pisownię na %1$s</string>
+    <string name="pl_context_label">Kontekst SI offline (test, Android 12+). Sygnalizuj podejrzane słowa bez automatycznej zmiany.</string>
+    <string name="pl_context_result">%1$d/4 · Kontekst przez Androida. Dwie poprawki (pomóc, który) i dwa poprawne zdania bez ostrzeżeń.</string>
 </resources>

@@ -29,6 +29,13 @@ class PolishSpellTestActivity : Activity() {
     private lateinit var system: TextView
     private lateinit var marks: TextView
     private lateinit var editor: EditText
+    private lateinit var contextResult: TextView
+    private val examples = listOf(
+        Triple("Czy ktoś może mi pomoc?", "pomoc", "pomóc"),
+        Triple("Nie wiem, kutry wybrać.", "kutry", "który"),
+        Triple("Dziękuję za pomoc.", "pomoc", ""),
+        Triple("Te kutry są duże.", "kutry", ""))
+    private val options by lazy { getSharedPreferences(PolishWordContext.PREFS, MODE_PRIVATE) }
     private val sample = "ktury rzaba. Dalej."
     private val expected = mapOf(0 to "który", 6 to "żaba")
 
@@ -39,6 +46,15 @@ class PolishSpellTestActivity : Activity() {
         system = findViewById(R.id.pl_result_session)
         marks = findViewById(R.id.pl_result_editor)
         editor = findViewById(R.id.pl_sample)
+        contextResult = findViewById(R.id.pl_result_context)
+        findViewById<android.widget.CheckBox>(R.id.pl_context).apply {
+            isEnabled = Build.VERSION.SDK_INT >= 31
+            isChecked = isEnabled && options.getBoolean(PolishWordContext.ENABLED,false)
+            setOnCheckedChangeListener { _, value ->
+                options.edit().putBoolean(PolishWordContext.ENABLED,value).apply()
+                runProbe()
+            }
+        }
         findViewById<Button>(R.id.pl_repeat).setOnClickListener { runProbe() }
         findViewById<Button>(R.id.pl_leave).setOnClickListener { finish() }
     }
@@ -73,6 +89,9 @@ class PolishSpellTestActivity : Activity() {
     private fun runProbe() {
         stopProbe()
         val attempt = generation
+        val extended = Build.VERSION.SDK_INT >= 31 && options.getBoolean(PolishWordContext.ENABLED,false)
+        contextResult.visibility = if (extended) android.view.View.VISIBLE else android.view.View.GONE
+        contextResult.setText(R.string.pl_spell_wait)
         local.setText(R.string.pl_spell_wait)
         system.setText(R.string.pl_spell_wait)
         marks.setText(R.string.pl_spell_wait)
@@ -83,12 +102,16 @@ class PolishSpellTestActivity : Activity() {
             }.keys
             ui.post {
                 if (attempt != generation) return@post
-                if (engine == null) local.setText(R.string.pl_spell_missing) else local.text = report(hits)
+                if (engine == null) local.setText(R.string.pl_spell_missing) else {
+                    val count = engine.forms?.size
+                    local.text = report(hits) + if (count != null) " · SGJP " + count else ""
+                }
             }
         }
         val manager = getSystemService(TextServicesManager::class.java)
         if (manager == null || (Build.VERSION.SDK_INT >= 31 &&
                 (!manager.isSpellCheckerEnabled || manager.currentSpellCheckerInfo?.packageName != packageName))) {
+            contextResult.visibility = android.view.View.GONE
             system.setText(R.string.pl_spell_disabled)
             marks.text = "—"
             editor.text.clear()
@@ -98,7 +121,23 @@ class PolishSpellTestActivity : Activity() {
             override fun onGetSuggestions(results: Array<out SuggestionsInfo>?) = Unit
             override fun onGetSentenceSuggestions(results: Array<out SentenceSuggestionsInfo>?) {
                 val hits = mutableSetOf<Int>()
-                for (sentence in results.orEmpty()) {
+                var passed = 0
+                for ((index,sentence) in results.orEmpty().withIndex()) {
+                    if (index > 0) {
+                        val (s,target,fix) = examples.getOrNull(index-1) ?: continue
+                        for (i in 0 until sentence.suggestionsCount) {
+                            if (sentence.getOffsetAt(i) != s.indexOf(target) || sentence.getLengthAt(i) != target.length) continue
+                            val a = sentence.getSuggestionsInfoAt(i) ?: continue
+                            if (a.cookie != 58 || a.sequence != attempt) continue
+                            val flags = a.suggestionsAttributes
+                            val ok = if (fix.isEmpty()) flags and SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY != 0
+                                else flags and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_GRAMMAR_ERROR != 0 &&
+                                    a.suggestionsCount > 0 && a.getSuggestionAt(0) == fix
+                            if (ok) passed++
+                            break
+                        }
+                        continue
+                    }
                     for (i in 0 until sentence.suggestionsCount) {
                         val at = sentence.getOffsetAt(i)
                         val word = expected[at] ?: continue
@@ -111,6 +150,7 @@ class PolishSpellTestActivity : Activity() {
                 ui.post {
                     if (generation == attempt) {
                         system.text = report(hits)
+                        if (extended) contextResult.text = getString(R.string.pl_context_result,passed)
                         session?.close()
                         session = null
                     }
@@ -118,10 +158,26 @@ class PolishSpellTestActivity : Activity() {
             }
         }
         session = runCatching {
-            manager.newSpellCheckerSession(null, Locale("pl","PL"),listener,false)
+            if (Build.VERSION.SDK_INT >= 31 && extended) {
+                val params = SpellCheckerSession.SpellCheckerSessionParams.Builder()
+                    .setLocale(Locale("pl","PL"))
+                    .setShouldReferToSpellCheckerLanguageSettings(false)
+                    .setSupportedAttributes(SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY or
+                        SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO or
+                        SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_GRAMMAR_ERROR)
+                    .build()
+                manager.newSpellCheckerSession(params,mainExecutor,listener)
+            } else manager.newSpellCheckerSession(null, Locale("pl","PL"),listener,false)
         }.getOrNull()
-        if (session == null) system.setText(R.string.pl_spell_failed)
-        else session?.getSentenceSuggestions(arrayOf(TextInfo(sample,57,attempt)),5)
+        if (session == null) {
+            system.setText(R.string.pl_spell_failed)
+            contextResult.visibility = android.view.View.GONE
+        }
+        else {
+            val checks = mutableListOf(TextInfo(sample,57,attempt))
+            if (extended) checks.addAll(examples.map { TextInfo(it.first,58,attempt) })
+            session?.getSentenceSuggestions(checks.toTypedArray(),5)
+        }
 
         editor.requestFocus()
         editor.text.clear()
@@ -142,6 +198,7 @@ class PolishSpellTestActivity : Activity() {
             if (attempt != generation) return@postDelayed
             if (delay == 12000L && session != null) {
                 system.setText(R.string.pl_spell_timeout)
+                contextResult.visibility = android.view.View.GONE
                 session?.close()
                 session = null
             }

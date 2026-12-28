@@ -17,4 +17,6 @@
     <string name="pl_spell_back">Back</string>
     <string name="pl_strip_word">✓ %1$s</string>
     <string name="pl_strip_replace">Correct spelling to %1$s</string>
+    <string name="pl_context_label">Offline AI context (experimental, Android 12+). Flag unlikely words without replacing them.</string>
+    <string name="pl_context_result">%1$d/4 · Android context checks. Two suggestions (pomóc, który) and two clean controls.</string>
 </resources>

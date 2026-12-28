@@ -196,7 +196,7 @@ def fit(train,dev):
               'Te kutry są duże.', 'Nie wiem, kutry wybrać.', 'Człowiek, kutry tu mieszka.',
               'Kutry z nich jest lepszy?', 'Kutry to numer?', 'W porcie stoją kutry.', 'Nie wiem, kutry jest lepszy.', 'Pociąg, kutry jedzie do domu.', 'Powiedz, kutry mam wybrać.', 'Czy ktoś może nam pomoc?', 'Nie wiem, czy ktoś może mi pomoc.', 'Czy możesz pomoc?', 'Chciałbym ci pomoc.', 'Chcę pomoc.', 'Dziękuję za pomóc.', 'Zobaczyłem kutry rybackie.']:
         seq = re.findall(r'[a-ząćęłńóśźż]+|[,.!?]',s.lower())
-        i = next(i for i,w in enumerate(seq) if w in ('pomoc','kutry'))
+        i = next(i for i,w in enumerate(seq) if w in ('pomoc','pomóc','kutry'))
         print('PL58 sample',s,scores(features(seq,i,types)))
     with (ROOT/'context.tsv').open('w',encoding='utf-8') as out:
         for word in alternatives:

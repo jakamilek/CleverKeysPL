@@ -85,6 +85,60 @@ class PolishSpellCheckerTest {
             "android:settingsActivity=\"tribixbite.cleverkeys.PolishSpellTestActivity\""))
     }
 
+    private val extended = File("src/main/assets/pl_spell/forms.ck58")
+    private fun generated(): PolishForms? {
+        if (!extended.exists() && System.getenv("PL58_REQUIRED") != "true") return null
+        return PolishForms(ByteBuffer.wrap(extended.readBytes()))
+    }
+
+    @Test fun fullIndexHasRealInflectionsAndSuppliesCorrectionsWithoutAPack() {
+        val forms = generated() ?: return
+        assertEquals(4925425,forms.size)
+        val large = PolishSpellChecker.standalone(forms)
+        val good = ("który żaba żabą żaby którego pomoc pomóc gesty gestu krótkie ile będziesz odpowiedzi " +
+            "podpowiedzi ósemkę dziś długopisy świętami teraz podpowiedziami maźnięciem klawiaturami " +
+            "niedociągnięciom rozmawiałbyś wyłączylibyśmy przecinkach edytorowi słownikach napisałybyśmy " +
+            "pytajnikami najodleglejszymi alfabetami przeciągnięciom propozycjami żoną odpowiedziałbym " +
+            "podpowiadałabyś zaproponowalibyście czytelniejszego Kamil Annę Warszawie Bydgoszczy Mysiej " +
+            "Długiej Mikołaja Bartłomiej Krakowie Polska").split(" ")
+        for (word in good) assertTrue(word,large.check(word,5).known)
+        val errors = mapOf("ktury" to "który","rzaba" to "żaba","żółti" to "żółty","gzyb" to "grzyb",
+            "gryb" to "grzyb","ktory" to "który","żeka" to "rzeka","muwić" to "mówić",
+            "krutkie" to "krótkie","ktroy" to "który","gestty" to "gesty","zolw" to "żółw")
+        val results = errors.mapValues { (word,_) -> large.check(word,3).replacements }
+        println("PL58 Kotlin results $results")
+        for ((word,correct) in errors) assertTrue("$word -> ${results[word]}",correct in results.getValue(word))
+        assertTrue(large.check("kutry",5).known)
+        assertTrue(large.check("gzyb",0).typo)
+        assertTrue(large.check("gzyb",0).replacements.isEmpty())
+        assertFalse(large.check("KTuRy",3).typo)
+        assertTrue(PolishSpellChecker.fromPack(pack("nowotestowy"),forms).check("nowotestowy",3).known)
+        assertTrue(PolishSpellChecker.fromPack(pack("nowotestowy"),forms).check("odpowiedziałbym",3).known)
+    }
+
+    @Test fun contextNeedsEvidenceAndNeverFlagsTheSameWordsInNeutralControls() {
+        val forms = generated() ?: return
+        val context = PolishWordContext(File(extended.parent,"context.tsv").inputStream())
+        fun test(sentence: String) = context.suggest(sentence,PolishSpellText.spans(sentence),forms)
+        for ((s,word,expected) in listOf(
+            Triple("Czy ktoś może mi pomoc?","pomoc","pomóc"),
+            Triple("Czy ktoś może mu pomoc?","pomoc","pomóc"),
+            Triple("Czy ktoś może nam pomoc?","pomoc","pomóc"),
+            Triple("Nie wiem, czy ktoś może mi pomoc.","pomoc","pomóc"),
+            Triple("Nie wiem, kutry wybrać.","kutry","który"),
+            Triple("😀 Nie wiem, kutry jest lepszy.","kutry","który"),
+            Triple("Dziękuję za pomóc.","pomóc","pomoc")
+        )) {
+            println("PL58 sentence $s " + test(s))
+            assertEquals(s,mapOf(s.indexOf(word) to expected),test(s))
+        }
+        for (s in listOf("Pomoc.","pomoc","kutry","Te kutry są duże.","W porcie stoją kutry.",
+                "Kutry wróciły do portu.","Proszę o pomoc.","Dziękuję za pomoc.","To wielka pomoc.",
+                "Czy ktoś może mi pomóc?","Nie wiem, który wybrać.","Nie wiem, kutry@firma.pl",
+                "Nie wiem, #kutry wybrać.", "Czy ktoś może mi pomoc?".padEnd(1025)))
+            assertTrue(s,test(s).isEmpty())
+    }
+
     @Test fun serviceIsProtectedAndPolishOnly() {
         val manifest = File("AndroidManifest.xml").readText()
         val entry = manifest.substringAfter("cleverkeys.PolishSpellCheckerService").substringBefore("</service>")

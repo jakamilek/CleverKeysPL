@@ -14,6 +14,21 @@ internal object PolishSpellPack {
     private var loaded: PackId? = null
     private var checker: PolishSpellChecker? = null
 
+    private var attempted = false
+    private var extended: PolishSpellChecker? = null
+
+    private fun loadForms(context: android.content.Context): PolishSpellChecker? = try {
+        context.assets.openFd("pl_spell/forms.ck58").use { asset ->
+            require(asset.length in 16..32_000_000L)
+            val fd = android.os.ParcelFileDescriptor.dup(asset.fileDescriptor)
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).use { input ->
+                val data = input.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY,
+                    asset.startOffset, asset.length)
+                PolishSpellChecker.standalone(PolishForms(data))
+            }
+        }
+    } catch (_: Exception) { null }
+
     private fun identity(file: File): PackId {
         val stat = Os.stat(file.absolutePath)
         return PackId(stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime)
@@ -22,33 +37,37 @@ internal object PolishSpellPack {
     // Only called on request threads. The pack manager replaces its directory by rename.
     // Stat once per batch, so sessions also notice replacement and deletion across processes.
     @Synchronized fun current(context: android.content.Context): PolishSpellChecker? {
+        if (!attempted) {
+            extended = loadForms(context)
+            attempted = true
+        }
         try {
             val file = LanguagePackManager.getInstance(context).getDictionaryPath("pl")
             val id = file?.let(::identity)
-            if (id == loaded) return checker
+            if (id == loaded) return checker ?: extended
             checker = null
             loaded = null
-            if (file == null || id == null || id.size !in 48L..PolishSpellChecker.MAX_BYTES.toLong()) return null
+            if (file == null || id == null || id.size !in 48L..PolishSpellChecker.MAX_BYTES.toLong()) return extended
             val bytes = ByteArray(id.size.toInt())
             java.io.DataInputStream(file.inputStream()).use {
                 it.readFully(bytes)
                 require(it.read() == -1)
             }
-            if (identity(file) != id) return null
+            if (identity(file) != id) return extended
             loaded = id
             checker = try {
-                PolishSpellChecker.fromPack(bytes)
+                PolishSpellChecker.fromPack(bytes, extended?.forms)
             } catch (_: IllegalArgumentException) {
                 null // Do not repeatedly parse a malformed pack until the file changes.
             } catch (_: java.nio.BufferUnderflowException) {
                 null
             }
-            return checker
+            return checker ?: extended
         } catch (_: Exception) {
             // Missing, inaccessible or being replaced. Do not retain or log submitted text.
             loaded = null
             checker = null
-            return null
+            return extended
         }
     }
 
@@ -62,6 +81,12 @@ class PolishSpellCheckerService : SpellCheckerService() {
         } catch (_: Exception) {
             null // An unavailable grammar model must not disable spelling.
         }
+    }
+
+    private val classifier by lazy {
+        try {
+            assets.open("pl_spell/context.tsv").use { PolishWordContext(it) }
+        } catch (_: Exception) { null }
     }
 
     override fun createSession(): Session = PolishSession()
@@ -93,6 +118,9 @@ class PolishSpellCheckerService : SpellCheckerService() {
             val engine = dictionary()
             val grammar = engine != null && android.os.Build.VERSION.SDK_INT >= 31 &&
                 (supportedAttributes and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_GRAMMAR_ERROR) != 0
+            val contextual = grammar && engine?.forms != null &&
+                getSharedPreferences(PolishWordContext.PREFS, MODE_PRIVATE)
+                    .getBoolean(PolishWordContext.ENABLED,false)
             var remaining = 256
             return Array(textInfos.size) { i ->
                 val info = textInfos[i]
@@ -100,7 +128,11 @@ class PolishSpellCheckerService : SpellCheckerService() {
                 val spans = if (remaining > 0) PolishSpellText.spans(text).take(remaining) else emptyList()
                 remaining -= spans.size
                 val forms = if (grammar && spans.isNotEmpty() && text.length <= 1024) {
-                    endings?.let { PolishSpellText.endingWords(text, spans, it) }.orEmpty()
+                    val endingsOnly = endings?.let { PolishSpellText.endingWords(text, spans, it) }.orEmpty()
+                    val dictionary = engine?.forms
+                    if (contextual && dictionary != null) {
+                        endingsOnly + classifier?.suggest(text, spans, dictionary).orEmpty()
+                    } else endingsOnly
                 } else emptyMap()
                 val answers = Array(spans.size) { j ->
                     val span = spans[j]

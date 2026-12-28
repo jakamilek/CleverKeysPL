@@ -255,6 +255,7 @@ android {
   }
 
   aaptOptions {
+    noCompress 'ck58' // Direct read-only mapping in the private Polish spelling process.
     // REPRODUCIBILITY: Disable PNG crunching for deterministic output
     cruncherEnabled = false
     // REPRODUCIBILITY: Force consistent platformBuildVersionCode/Name across environments
