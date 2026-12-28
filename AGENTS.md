@@ -126,6 +126,9 @@ add and editor/cursor/prediction consistency guards are unconditional fixes, not
 The [v5.7 spelling service](scripts/pl_tiny_context/V57.md) reads the installed PL pack
 in a separate process after unlock. Its index has a different lifetime from the IME,
 and pack replacement is detected by file identity. Its JVM suite is PolishSpellCheckerTest.
+The [v5.7.2 strip](scripts/pl_tiny_context/V572.md) uses the same process via a
+non-exported Messenger service. A spelling action is independent of the ranked
+candidate list and rechecks the editor range on tap.
 
 ## Dictionary Manager large-list loading (2026-10-11)
 

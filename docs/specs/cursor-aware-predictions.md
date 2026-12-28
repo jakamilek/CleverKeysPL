@@ -1,5 +1,14 @@
 # Cursor-Aware Predictions
 
+## Polish spelling actions v5.7.2
+
+[Device checks and scope](../../scripts/pl_tiny_context/V572.md). PolishSpellStrip checks
+the token at the caret or the exact selection after an idle period. Only the word
+crosses the private service boundary. The IME rejects stale replies by generation,
+editor identity, cursor range and a bounded surrounding text comparison. The strip
+uses independent action views, so the normal suggestion indices and swipe labels
+are preserved. The replacement reuses ReviewEditor when a full snapshot is available.
+
 ## Overview
 
 System for synchronizing prediction context with cursor position. When user moves cursor mid-word, the prediction system rebuilds state from InputConnection to enable accurate predictions and proper deletion of both prefix and suffix when selecting a suggestion.
