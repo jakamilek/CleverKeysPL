@@ -17,10 +17,7 @@ def download(folder, name, url, digest):
     subprocess.run(['curl','-fsSL','--retry','3','--max-time','140','--max-filesize',
                     '50000000',url,'-o',str(dest)], check=True)
     data = dest.read_bytes()
-    if len(digest) == 40:
-        actual = hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
-    else:
-        actual = hashlib.sha256(data).hexdigest()
+    actual = hashlib.sha256(data).hexdigest()
     if actual != digest:
         raise ValueError(f'Unexpected {name} revision')
     print('PL58', name, hashlib.sha256(data).hexdigest())
@@ -98,6 +95,8 @@ def dictionary(path):
         output.byteswap()
     data = struct.pack('<4sII', b'PL58',len(rows),root)+output.tobytes()
     print('PL58 compressed index',len(nodes)+1,'nodes',len(data),'bytes',hashlib.sha256(data).hexdigest())
+    if hashlib.sha256(data).hexdigest() != 'a41180af5c32d3905bf609b98daa8bf48a2876a0380ea24091237117778583f3':
+        raise ValueError('Unexpected automaton')
     (ROOT/'forms.ck58').write_bytes(data)
     if not ('Saloni' in note and ('BSD' in note or 'MERCHANTABILITY' in note or 'GWARANCJI' in note)):
         raise ValueError('Missing SGJP copyright or conditions')
@@ -184,6 +183,7 @@ def fit(train,dev):
                 x[2] += t
     weights = {f:[round(100*(b-a)),round(100*(c-a))] for f,(a,b,c) in weights.items()}
     def scores(fs):
+        fs = tuple(fs)
         return [sum(weights[f][k] for f in fs if f in weights) for k in range(2)]
     valid = [(scores(fs),y) for fs,y in examples(dev)]
     for k in range(2):
@@ -194,7 +194,7 @@ def fit(train,dev):
               'Czy możesz mi pomoc?', 'Dziękuję za pomoc.', 'To wielka pomoc.',
               'Potrzebna jest pomoc.', 'Proszę o pomoc.', 'Kutry wróciły do portu.',
               'Te kutry są duże.', 'Nie wiem, kutry wybrać.', 'Człowiek, kutry tu mieszka.',
-              'Kutry z nich jest lepszy?', 'Kutry to numer?', 'W porcie stoją kutry.']:
+              'Kutry z nich jest lepszy?', 'Kutry to numer?', 'W porcie stoją kutry.', 'Nie wiem, kutry jest lepszy.', 'Pociąg, kutry jedzie do domu.', 'Powiedz, kutry mam wybrać.', 'Czy ktoś może nam pomoc?', 'Nie wiem, czy ktoś może mi pomoc.', 'Czy możesz pomoc?', 'Chciałbym ci pomoc.', 'Chcę pomoc.', 'Dziękuję za pomóc.', 'Zobaczyłem kutry rybackie.']:
         seq = re.findall(r'[a-ząćęłńóśźż]+|[,.!?]',s.lower())
         i = next(i for i,w in enumerate(seq) if w in ('pomoc','kutry'))
         print('PL58 sample',s,scores(features(seq,i,types)))
@@ -213,7 +213,7 @@ if __name__ == '__main__':
     ROOT.mkdir(exist_ok=True,parents=True)
     with TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        train = download(folder,'train',CORPUS+'train.conllu','609bf989a15cd3a14ab29c46a01b26fff73e5289')
-        dev = download(folder,'dev',CORPUS+'dev.conllu','0ae0b47a82f8364c0f1f4d61ee6c74408c53a60c')
+        train = download(folder,'train',CORPUS+'train.conllu','ac2ca65589af5789d2f18255fd80bb5cd07a7b278179e62165f1cf65bfc9acc2')
+        dev = download(folder,'dev',CORPUS+'dev.conllu','70cd9b0b6360caa806e4c9380cdb5201f7419038832bf9d080051d4a143b1443')
         fit(list(corpus(train)),list(corpus(dev)))
         dictionary(download(folder,'sgjp.gz',SOURCE,'756a395fe4ad771ad76eb2de8066010af304da15e3c85aa67003090c80af15f9'))
