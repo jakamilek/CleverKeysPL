@@ -24,6 +24,19 @@
   <!-- No explicit permission needed for app-specific directories (getExternalFilesDir()) -->
 
   <application android:label="@string/app_name" android:allowBackup="true" android:fullBackupContent="@xml/backup_rules" android:dataExtractionRules="@xml/data_extraction_rules" android:icon="@mipmap/ic_launcher" android:hardwareAccelerated="true" android:supportsRtl="true">
+    <!-- Independent of IME selection. Only Android can bind, after user unlock. -->
+    <service android:name="tribixbite.cleverkeys.PolishSpellCheckerService"
+             android:label="@string/pl_spell_service"
+             android:permission="android.permission.BIND_TEXT_SERVICE"
+             android:process=":pl_spell"
+             android:exported="true"
+             android:directBootAware="false">
+      <intent-filter>
+        <action android:name="android.service.textservice.SpellCheckerService" />
+      </intent-filter>
+      <meta-data android:name="android.view.textservice.scs" android:resource="@xml/pl_spell_checker" />
+    </service>
+
     <!-- CleverKeys Keyboard Service -->
     <!-- FIX: Removed applicationIdSuffix ".debug" from build.gradle to fix keyboard crash -->
     <service android:name="tribixbite.cleverkeys.CleverKeysService"

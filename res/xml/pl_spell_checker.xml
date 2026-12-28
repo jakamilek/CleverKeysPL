@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<spell-checker xmlns:android="http://schemas.android.com/apk/res/android"
+    android:label="@string/pl_spell_service">
+    <subtype android:label="@string/pl_spell_language"
+        android:subtypeLocale="pl_PL"
+        android:languageTag="pl-PL" />
+</spell-checker>
