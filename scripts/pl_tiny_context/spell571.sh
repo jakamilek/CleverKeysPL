@@ -128,8 +128,21 @@ def field():
     return candidates[0]
 def tap_mark():
     time.sleep(2)
-    raw = adb('exec-out','screencap')
-    w,h,fmt = struct.unpack_from('<III',raw)
+    # The emulator can disconnect while streaming the raw framebuffer.
+    # Retry only truncated transfers. A missing button in a complete frame fails.
+    for attempt in range(3):
+        try:
+            raw = adb('exec-out','screencap')
+            if len(raw) >= 16:
+                w,h,fmt = struct.unpack_from('<III',raw)
+                if (w,h)==(900,1920) and len(raw) >= w*h*4+12:
+                    break
+        except sp.CalledProcessError:
+            pass
+        print('STRIP incomplete framebuffer',attempt)
+        time.sleep(2)
+    else:
+        raise AssertionError('No complete emulator framebuffer')
     assert fmt in (1,2), (w,h,fmt)
     pixels = raw[-w*h*4:]
     # Find the first opaque mint action, independent of display density or translation.
