@@ -8,7 +8,7 @@ import org.junit.Test
 class Context58Test {
     @Test fun heldOut() {
         val dir = File("src/main/assets/pl_spell")
-        val forms = PolishForms(ByteBuffer.wrap(File(dir,"forms.ck58").readBytes()))
+        val forms = PolishForms(ByteBuffer.wrap(File(dir,"forms.ck58").readBytes()), File(dir,"exact.txt").readLines().toSet())
         val model = PolishWordContext(File(dir,"context.tsv").inputStream())
         val spelling = PolishSpellChecker.standalone(forms)
         val data = File("heldout58.txt").readLines().distinct()
