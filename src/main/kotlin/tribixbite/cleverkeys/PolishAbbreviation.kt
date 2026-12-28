@@ -8,9 +8,10 @@ import tribixbite.cleverkeys.langpack.LanguageIntelligenceProvider
 /** The lexical spelling, punctuation and sentence boundary are separate decisions. */
 internal object PolishAbbreviation {
     private val open = setOf("itp", "itd")
-    private val automatic = open + setOf("np","dot","tj","tzn","tzw","godz","ul")
+    private val professional = setOf("prof", "inż")
+    private val automatic = open + professional + setOf("np","dot","tj","tzn","tzw","godz","ul")
     private val multi = setOf("m.in","p.n.e","n.e","p.o")
-    private val known = automatic + multi + setOf("prof","im","dr","mgr","inż","ok","art","ust","nr",
+    private val known = automatic + multi + setOf("hab","arch","im","dr","mgr","ok","art","ust","nr",
         "św","ds","poz","zob","tel","al","str","min")
     private val token = Regex("""(?:^|[\s\u00a0\u202f(„«"])([\p{L}.]{1,10})\.$""")
     private val words = Regex("""\p{L}+""")
@@ -28,11 +29,13 @@ internal object PolishAbbreviation {
     // only: "na ul. Długiej" continues, "To był ul. Potem ..." may end a sentence.
     private val street = Regex("""(?i)(?:^|[\s\u00a0\u202f(„«"])(?:przy|na|do|od|z|ze)[ \t\u00a0\u202f]*\z""")
     fun streetContext(left: String): Boolean = street.containsMatchIn(left.takeLast(48))
-    fun eligible(word: String) = automatic(word) || word in dottedTitles
+    fun eligible(word: String) = automatic(word) || word in dottedTitles || word in chain
 
     fun addPeriod(word: String, left: String): Boolean =
         automatic(word) ||
-            (word in dottedTitles && key(left) == "ul")
+            (word in dottedTitles && key(left) == "ul") ||
+            (word == "hab" && bareTitle(left) == "dr") ||
+            (word == "arch" && key(left) == "inż")
 
     fun typedPeriod(before: String, word: String): Boolean {
         if (!before.endsWith(word)) return false
@@ -53,15 +56,32 @@ internal object PolishAbbreviation {
     // contractions (dr, płk, bp...) and the ordinary word marsz alone.
     private val dottedTitles = setOf("św","gen","ks","prof","kpt","por","ppor",
         "kard","bł","inż","adm","plut","sierż","prym")
-    private val titles = dottedTitles + setOf("dr","płk","ppłk","mjr","bp","abp","marsz")
+    private val bare = setOf("dr", "mgr")
+    private val chain = setOf("hab", "arch")
+    private val titles = dottedTitles + bare + chain + setOf("płk","ppłk","mjr","bp","abp","marsz")
+
+    // Titles can introduce a proper name without introducing a sentence.
+    // Keep this separate from address detection and the review segmenter.
+    private val bareEnd = Regex("""(?i)(?:^|[\s\u00a0\u202f(„«"])(dr|mgr)[ \t\u00a0\u202f]*\z""")
+    private fun bareTitle(before: String): String? =
+        bareEnd.find(before.takeLast(48))?.groupValues?.get(1)?.lowercase()
+
+    fun expectsName(before: String): Boolean =
+        afterStreet(before) || key(before).let { it in professional || it in chain } ||
+            bareTitle(before) != null
+
+    fun bareTitleCommit(text: String): Boolean = text.trim().lowercase() in bare
+    fun titleContinuation(lower: String, left: String): Boolean =
+        expectsName(left) && (lower in bare || addPeriod(lower, left))
 
     fun automaticTitle(word: String): String? =
-        word.lowercase().takeIf { it in dottedTitles && word == it.replaceFirstChar { c -> c.uppercaseChar() } }
+        word.lowercase().takeIf { (it in dottedTitles || it in bare || it in chain) && word == it.replaceFirstChar { c -> c.uppercaseChar() } }
 
-    fun streetCandidate(word: String): Boolean = word == "ul" || word == "Ul" || word in dottedTitles
+    fun streetCandidate(word: String): Boolean = word == "ul" || word == "Ul" || word in dottedTitles || word in chain ||
+            (word.lowercase() in professional && automatic(word))
 
     fun offerPeriod(word: String, left: String?): Boolean =
-        word == "ul" || word == "Ul" || (word in dottedTitles && left != null && key(left) == "ul")
+        streetCandidate(word) && addPeriod(word, left.orEmpty())
     private val address = Regex("""(?i)(?:^|[\s\u00a0\u202f(„«"])ul\.([ \t\u00a0\u202f]+[\p{L}]{1,6}\.?)?[ \t\u00a0\u202f]*\z""")
 
     fun afterStreet(before: String): Boolean {
@@ -74,7 +94,7 @@ internal object PolishAbbreviation {
     fun streetName(before: String?, word: String): Boolean =
         before != null && word.length in 2..48 && word.all { it.isLetter() } &&
             (word == word.lowercase() || word.drop(1).all { it.isLowerCase() }) &&
-            word.lowercase() !in titles && afterStreet(before)
+            word.lowercase() !in titles && expectsName(before)
 
     // Only the just-completed token, at the end of the field. ReviewEditor
     // verifies the editor snapshot again before changing a single character.
@@ -129,7 +149,7 @@ internal object PolishAbbreviation {
             val text = ic.getTextBeforeCursor(192 + partial.length, 0)?.toString() ?: return null
             if (!text.endsWith(partial)) return null
             val left = text.dropLast(partial.length)
-            if ((key(left) == null && !afterStreet(left) && !ellipsis(left)) || !ic.getSelectedText(0).isNullOrEmpty() ||
+            if ((key(left) == null && !expectsName(left) && !ellipsis(left)) || !ic.getSelectedText(0).isNullOrEmpty() ||
                 ic.getTextAfterCursor(1,0)?.isEmpty() != true) return null
             left
         }.getOrNull()
@@ -155,7 +175,7 @@ internal object PolishAbbreviation {
     }
 
     // Only mask whole tokens for the address check, preserving real links elsewhere.
-    private val dotted = Regex("""(?i)(?<!\S)(?:m\.in|p\.n\.e|n\.e|p\.o|itp|itd|np|dot|tj|tzn|tzw|godz)\.(?=[,;:]?(?:\s|$))""")
+    private val dotted = Regex("""(?i)(?<!\S)(?:m\.in|p\.n\.e|n\.e|p\.o|itp|itd|np|dot|tj|tzn|tzw|godz|prof|inż|hab|arch)\.(?=[,;:]?(?:\s|$))""")
     fun mask(s: String) = dotted.replace(s) { " ".repeat(it.value.length) }
 
     fun compound(partial: String): String? = when (partial) {
@@ -167,8 +187,9 @@ internal object PolishAbbreviation {
     }
 
     fun streetChoices(partial: String, before: String): List<String>? {
-        if (!streetCandidate(partial) || !before.endsWith(partial)) return null
+        if ((!streetCandidate(partial) && partial !in bare) || !before.endsWith(partial)) return null
         val left = before.dropLast(partial.length)
+        if (partial in bare && expectsName(left)) return listOf(partial)
         if (!offerPeriod(partial,left)) return null
         if (left.isNotEmpty() && !left.last().isWhitespace()) return null
         return if (addPeriod(partial,left)) listOf("$partial.",partial) else listOf(partial,"$partial.")

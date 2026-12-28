@@ -798,6 +798,45 @@ class SwipeAutocapCommitTest {
         }
     }
 
+    @Test fun professionalTitlesShareTheNameCueButHaveDifferentDotRules() {
+        for (t in listOf("inż","prof","Inż","Prof")) {
+            check(PolishAbbreviation.typedPeriod("To $t",t))
+            check(PolishAbbreviation.streetChoices(t,"To $t") == listOf("$t.",t))
+            check(!PolishAbbreviation.typedPeriod("$t.",t))
+        }
+        for (t in listOf("dr","mgr","wg","gen","hab","arch"))
+            check(!PolishAbbreviation.typedPeriod("To $t",t))
+        check(PolishAbbreviation.titleContinuation("dr","prof. "))
+        check(PolishAbbreviation.titleContinuation("hab","prof. dr "))
+        check(PolishAbbreviation.titleContinuation("inż","prof. dr hab. "))
+        check(PolishAbbreviation.titleContinuation("arch","inż. "))
+        check(PolishAbbreviation.streetChoices("dr","prof. dr") == listOf("dr"))
+        for (prefix in listOf("inż. ","prof. dr ","prof. dr hab. ","mgr inż. ","dr ","mgr ","inż. arch. ")) {
+            check(PolishAbbreviation.streetName(prefix,"jan")) { prefix }
+            check(!PolishAbbreviation.streetName(prefix,"inż"))
+        }
+        for (prefix in listOf("wg ","np. ","www.inż. ","adres@mgr ","inż.\n","kadr ","mgr Kowalski "))
+            check(!PolishAbbreviation.expectsName(prefix)) { prefix }
+        check(ReviewScope.parts("To prof. dr hab. inż. Jan Kowalski.").size == 1)
+    }
+
+    @Test fun swipeAfterTitleAllowsTheNameOrAnExplicitLowercaseChoice() {
+        val (h,info) = liveFixture(contextText = "Rozmawiam z inż. ")
+        config.autocapitalisation = true
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.edit_behavior = EditBehaviorOptions(showCaseVariants = true)
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.commitText(any(),any()) } returns true
+        h.handleSwipePredictionResults(listOf("nowak","nowy","nowe"),listOf(220,170,110),
+            ic,info,resources,false,false,inputCoordinator)
+        verify(exactly = 1) { ic.commitText("Nowak ",1) }
+        check(barWords.take(2) == listOf("Nowak","nowak"))
+    }
+
+    @Test fun shiftOffOverridesProfessionalTitle() =
+        cancelledShiftSwipe("mgr inż. ","Nowak","nowak")
+
     @Test fun addressTitleUsesOnePeriodAndKeepsTheNameInTheSameSentence() {
         val left = "Ania mieszka przy ul. Mysiej a Ada przy ul. Długiej. Tomek natomiast przy ul. "
         for (word in listOf("św","gen","ks","prof","bł","inż","kpt")) {
@@ -806,9 +845,10 @@ class SwipeAutocapCommitTest {
             check(PolishAbbreviation.typedPeriod("ul.\u00a0"+word,word))
             check(PolishAbbreviation.streetChoices(word,left+word) == listOf("$word.",word))
             check(!PolishAbbreviation.typedPeriod(left+word+".",word))
-            check(!PolishAbbreviation.typedPeriod("To jest "+word,word))
-            check(!PolishAbbreviation.typedPeriod("www.ul. "+word,word))
-            check(!PolishAbbreviation.typedPeriod("ul.\n"+word,word))
+            val independent = word == "inż" || word == "prof"
+            for (prefix in listOf("To jest ", "www.ul. ", "ul.\n"))
+                check(PolishAbbreviation.typedPeriod(prefix+word,word) == independent)
+            check(!PolishAbbreviation.typedPeriod("www."+word,word))
         }
         check(PolishAbbreviation.streetChoices("gen","To jest gen") == null)
         for (word in listOf("dr","bp","mjr","płk","marsz","ŚW","Mysiej"))

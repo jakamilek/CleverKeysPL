@@ -858,8 +858,7 @@ class KeyEventHandler(
             dot = null
             return
         }
-        // An automatic street Shift may have produced "Św". Correct only a
-        // verified title after ul., never a manual capital or a name in prose.
+        // Only recase a title in a verified sequence after automatic Shift.
         if (autocap.typedStreet && !isKeyRepeat && config.smart_punctuation &&
             (text == " " || text == ".") && Build.VERSION.SDK_INT >= 34 &&
             learningHooks?.polishProse(editor) == true && !needsBoundary) {
@@ -1019,19 +1018,20 @@ class KeyEventHandler(
             val snapshot = et.text ?: return false
             if (et.selectionStart > snapshot.length) return false
             val left = snapshot.subSequence(maxOf(0,et.selectionStart-48),et.selectionStart).toString()
-            if (!left.endsWith(word) || PolishAbbreviation.key(left.dropLast(word.length)) != "ul") return false
+            if (!left.endsWith(word) || !PolishAbbreviation.titleContinuation(lower, left.dropLast(word.length))) return false
             if (conn.getTextBeforeCursor(left.length,0)?.toString() != left) return false
             et.startOffset + et.selectionStart
         }.getOrNull() ?: return false
         val addSpace = spaceKey || (Config.globalConfig().edit_behavior ?: EditBehaviorOptions()).punctuationAddSpace
-        val suffix = if (addSpace) ". " else "."
+        val dot = !spaceKey || !PolishAbbreviation.bareTitleCommit(lower)
+        val suffix = (if (dot) "." else "") + (if (addSpace) " " else "")
         if (!conn.replaceText(end-word.length,end,lower+suffix,1,null)) return false
         noteEditorTextMutation(conn)
         if (addSpace) {
-            if (spaceKey) rememberDot(conn,lower,end+2)
-            recv.markAutoSpacePending(end+2)
+            if (spaceKey && dot) rememberDot(conn,lower,end+suffix.length)
+            recv.markAutoSpacePending(end+suffix.length)
         } else recv.setLastSpaceAutoInserted(false)
-        lastTypedChar = '.'
+        lastTypedChar = if (dot) '.' else ' '
         autocap.clearWordChoice()
         autocap.typed(suffix)
         recv.handle_text_typed(suffix)

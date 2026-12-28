@@ -51,7 +51,8 @@ class Autocapitalisation(
         clearWordChoice()
         shouldEnableShift = false
         // Suggestion commits bypass typed(). Refresh Shift after automatic dots too.
-        shouldUpdateCapsMode = text.trimEnd().lastOrNull()?.let { it in ".!?…" } == true
+        shouldUpdateCapsMode = text.trimEnd().lastOrNull()?.let { it in ".!?…" } == true ||
+            PolishAbbreviation.bareTitleCommit(text)
         callback(true)
     }
 
@@ -180,7 +181,7 @@ class Autocapitalisation(
             val prefix = if (config.autocapitalisation && (capsMode == 0 ||
                 capsMode == InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) &&
                 polishProse?.invoke(editorInfo) == true) PolishAbbreviation.prefix(ic,editorInfo) else null
-            streetLatch = prefix != null && !config.herbert_live_enabled && PolishAbbreviation.afterStreet(prefix)
+            streetLatch = prefix != null && !config.herbert_live_enabled && PolishAbbreviation.expectsName(prefix)
             shouldEnableShift = if (prefix != null) streetLatch ||
                 PolishAbbreviation.startsSentence(prefix,editorInfo) ||
                 (!config.herbert_live_enabled && config.polish_tiny_v3 &&

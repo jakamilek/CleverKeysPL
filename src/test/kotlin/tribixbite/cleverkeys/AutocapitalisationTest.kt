@@ -365,13 +365,26 @@ class AutocapitalisationTest {
         assertThat(autocap.manualShift).isNull()
     }
 
+    @Test fun manualDotAfterEngineerTurnsOnShiftBeforeTheName() {
+        enableAutocap()
+        autocap.polishProse = { true }
+        mockConfig.herbert_live_enabled = false
+        every { mockIc.getSelectedText(any()) } returns null
+        every { mockIc.getTextAfterCursor(any(),any()) } returns ""
+        every { mockIc.getTextBeforeCursor(any(),any()) } returns "mgr inż. "
+        clearMocks(mockCallback, answers = false)
+        autocap.typed(". ")
+        runCapturedCallback()
+        verify(exactly = 1) { mockCallback.update_shift_state(true,true) }
+    }
+
     @Test fun committedAddressUpdatesTheVisibleShiftBeforeTheNextLetter() {
         enableAutocap()
         autocap.polishProse = { true }
         mockConfig.herbert_live_enabled = false
         every { mockIc.getSelectedText(any()) } returns null
         every { mockIc.getTextAfterCursor(any(),any()) } returns ""
-        for (prefix in listOf("Sklep na ul. ","Sklep na ul. św. ","Zapytaj np. ")) {
+        for (prefix in listOf("Sklep na ul. ","Sklep na ul. św. ","mgr ","prof. dr ","mgr inż. ","Zapytaj np. ")) {
             every { mockIc.getTextBeforeCursor(any(),any()) } returns prefix
             clearMocks(mockCallback,answers = false)
             autocap.suggestionCommitted(prefix.substringBeforeLast(' ').substringAfterLast(' ') + " ")

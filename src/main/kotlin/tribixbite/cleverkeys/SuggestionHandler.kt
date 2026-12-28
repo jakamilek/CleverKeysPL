@@ -1961,7 +1961,7 @@ class SuggestionHandler(
             PolishAbbreviation.keepStreetCase(contextWords.lastOrNull().orEmpty().trimEnd('.').lowercase()))
         val live = if (probe) liveEditorProvider?.invoke()?.takeIf { it.second === info } else null
         val prefix = live?.let { PolishAbbreviation.prefix(it.first,info) }
-        val street = prefix != null && !config.herbert_live_enabled && PolishAbbreviation.afterStreet(prefix)
+        val street = prefix != null && !config.herbert_live_enabled && PolishAbbreviation.expectsName(prefix)
         val initial = when {
             live == null -> false
             prefix != null -> PolishAbbreviation.startsSentence(prefix, info, config.auto_space_before_suggestion) ||
@@ -3083,7 +3083,7 @@ class SuggestionHandler(
     private fun streetChoicesAtCursor(ic: InputConnection?, info: EditorInfo?, partial: String): List<String>? {
         val title = if (partial.firstOrNull()?.isUpperCase() == true && keyeventhandler.automaticStreetInitial())
             PolishAbbreviation.automaticTitle(partial) else null
-        if (!PolishAbbreviation.streetCandidate(title ?: partial) || ic == null || !polishProse(info) ||
+        if ((!PolishAbbreviation.streetCandidate(title ?: partial) && title == null) || ic == null || !polishProse(info) ||
             contextTracker.getCurrentWordSuffix().isNotEmpty()) return null
         return runCatching {
             if (!ic.getSelectedText(0).isNullOrEmpty() || ic.getTextAfterCursor(1,0)?.isEmpty() != true)
@@ -3644,7 +3644,7 @@ class SuggestionHandler(
                         if (text == " " && typedThisSession && !stemUnmerged && !inTermuxApp &&
                             !keyeventhandler.lowerTypedWord() && config.autocapitalisation &&
                             !config.herbert_live_enabled && ic != null &&
-                            beforeTap != null && beforeTap.contains('.') && beforeTap.endsWith("$completedWord ") &&
+                            beforeTap != null && beforeTap.endsWith("$completedWord ") &&
                             PolishAbbreviation.streetName(beforeTap.dropLast(completedWord.length+1).toString(),completedWord) &&
                             completedWord.first().isLowerCase() && polishProse(editorInfo) &&
                             Build.VERSION.SDK_INT >= 34) {
@@ -4266,7 +4266,7 @@ class SuggestionHandler(
                                         lowerIsKnown = (streetTitle || paired) && w.first().lowercase() in prediction.words)
                                 }
                                 val mode = PolishStripCase.mode(capsLockProvider?.invoke() == true,
-                                    shouldCapitalize || initial,streetTitle)
+                                    (shouldCapitalize || initial) && streetChoices == null,streetTitle)
                                 if (manualLower && mode != PolishStripCase.Mode.LOCKED) PolishStripCase.lowerChoices(w,s,m)
                                 else PolishStripCase.finish(w,mode,provider)
                                 bar.setSuggestionsWithScores(w,s,m)
