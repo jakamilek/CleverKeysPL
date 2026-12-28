@@ -2342,4 +2342,14 @@
     <string name="edit_fast_help">Przyspieszenie włącza się po ruchu większym niż wskazana część szerokości ekranu. Zmiana kierunku zeruje dystans.</string>
     <string name="edit_format_help">Hasła i pola techniczne zawsze pomijają formatowanie. Opcje interpunkcji wymagają inteligentnej interpunkcji, a wielka litera po liczbie — automatycznej kapitalizacji.</string>
     <string name="edit_fallback_header">Starszy tryb zaznaczania w dwóch kierunkach</string>
+    <string name="pl_number_layer">Warstwa cyfr i znaków</string>
+    <string name="pl_number_layer_desc">Przytrzymaj literę w górnym rzędzie i wybierz cyfrę. Przytrzymaj znak lub dotknij ABC, aby wrócić. Po wyłączeniu działa pasek cyfr.</string>
+    <string name="pl_gesture_profile">Profil gestów · obserwacja</string>
+    <string name="pl_gesture_profile_desc">Analizuje początek i koniec polskich gestów. Zapisuje tylko zbiorcze odchylenia i liczniki na telefonie. Nie zmienia propozycji ani wpisywanych słów. Wymaga uczenia na urządzeniu.</string>
+    <string name="pl_profile_refresh">Odśwież wynik</string>
+    <string name="pl_profile_reset">Wyzeruj profil</string>
+    <string name="pl_profile_confirm">Wyzerować profil gestów?</string>
+    <string name="pl_profile_forget">Usuniesz odchylenia i liczniki gestów. Słownik pozostanie bez zmian.</string>
+    <string name="pl_profile_clear">Wyzeruj</string>
+    <string name="pl_profile_cancel">Anuluj</string>
 </resources>

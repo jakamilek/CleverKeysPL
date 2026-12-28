@@ -2651,4 +2651,14 @@
     <string name="edit_fast_help">Fast mode starts after traveling further than this percentage of screen width. Reversing resets the travel distance.</string>
     <string name="edit_format_help">Passwords and technical fields never use automatic formatting. Punctuation options require Smart Punctuation; numeric capitals require Auto-Capitalization.</string>
     <string name="edit_fallback_header">Legacy two-axis selection fallback</string>
+    <string name="pl_number_layer">Number and symbol layer</string>
+    <string name="pl_number_layer_desc">Hold a top row letter and select a digit. Hold a symbol or tap ABC to return. Turn off to use the digit strip.</string>
+    <string name="pl_gesture_profile">Gesture profile observation</string>
+    <string name="pl_gesture_profile_desc">Analyze start and end points of Polish swipes. Only aggregate offsets and counts are stored locally. No changes to suggestions or typed words. Requires on-device learning.</string>
+    <string name="pl_profile_refresh">Refresh results</string>
+    <string name="pl_profile_reset">Reset profile</string>
+    <string name="pl_profile_confirm">Reset gesture profile?</string>
+    <string name="pl_profile_forget">Clear gesture offsets and counts. Keep your dictionary.</string>
+    <string name="pl_profile_clear">Reset</string>
+    <string name="pl_profile_cancel">Cancel</string>
 </resources>

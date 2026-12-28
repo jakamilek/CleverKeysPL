@@ -717,7 +717,8 @@ class InputCoordinator(
             ?: config.primary_language
         geometricAdapterOrCreate().decodeAsync(
             keyboard, params, frameW, frameH, swipePath, timestamps, language,
-            observationEpoch = if (language == "pl" && swipeResultDelegate?.observePolishGestures(editorInfo) == true)
+            observationEpoch = if (language == "pl" && swipeResultDelegate?.observePolishGestures(editorInfo) == true &&
+                GestureProfiles.canStart(context))
                 GestureProfiles.epoch else null
         ) { result ->
             // The decode callback replays the InputConnection/EditorInfo captured at swipe

@@ -63,6 +63,7 @@ data class ConfigSnapshot(
     val double_tap_lock_shift: Boolean,
     val keyrepeat_enabled: Boolean,
     val keyrepeat_backspace_only: Boolean,
+    val polish_number_layer: Boolean,
     val longPressTimeout: Long,
     val longPressInterval: Long,
     val selection_delete_vertical_speed: Float,

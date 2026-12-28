@@ -95,6 +95,18 @@ class EditorSpacingIntegrationTest {
         before = "Co "; type('?'); type('!')
         assertEquals("Co?! ", before)
     }
+    @Test fun numberLayerDoesNotFormatSeparatorsEvenBeforeTheNextDigitArrives() {
+        before = "12"
+        handler.onPolishSymbol(',')
+        assertEquals("12,",before)
+        "50+3.14=15.64".forEach { handler.onPolishSymbol(it) }
+        assertEquals("12,50+3.14=15.64",before)
+        verify(exactly = 0) { recv.markAutoSpacePending(any()) }
+        before = "Dobrze"
+        type('!')
+        assertEquals("Dobrze! ",before)
+    }
+
     @Test fun decimalTypingKeepsDigitsTogether() {
         before = "3"; type(','); type('1'); type('4')
         assertEquals("3,14", before)

@@ -19,8 +19,15 @@ class GestureEndpoints internal constructor(
         if (word.length !in 2..40 || !word.all(Char::isLetter)) return null
         val first = key(word.first()) ?: return null
         val last = key(word.last()) ?: return null
-        val next = word.firstNotNullOfOrNull { key(it)?.takeIf { k -> k.id != first.id } } ?: return null
-        val prev = word.reversed().firstNotNullOfOrNull { key(it)?.takeIf { k -> k.id != last.id } } ?: return null
+        fun neighbour(start: SwipeKey, indices: IntProgression): SwipeKey? {
+            for (i in indices) {
+                val k = key(word[i]) ?: return null
+                if (k.id != start.id) return k
+            }
+            return null
+        }
+        val next = neighbour(first,1..word.lastIndex) ?: return null
+        val prev = neighbour(last,word.lastIndex-1 downTo 0) ?: return null
         fun endpoint(a: SwipeKey, b: SwipeKey, u: Float, v: Float, offset: Int): KeyError? {
             val dx = (u-a.cx)/a.w
             val dy = (v-a.cy)/a.h
@@ -61,12 +68,14 @@ internal class GestureProfile {
     fun predict(options: List<GestureMeasurement>): Int {
         if (options.size < 2) return 0
         val top = options.first()
-        if (mass[top.start.bin] < 3f && mass[top.end.bin] < 3f) return 0
+        fun calibrated(a: KeyError, b: KeyError): Boolean =
+            a != b && (mass[a.bin] >= 3f || mass[b.bin] >= 3f)
         fun cost(m: GestureMeasurement) = distance(m.start) + distance(m.end)
         var best = cost(top) - 0.30f
         var winner = 0
         for (i in 1 until options.size) {
             val candidate = options[i]
+            if (!calibrated(top.start,candidate.start) && !calibrated(top.end,candidate.end)) continue
             val score = cost(candidate)
             if (score < best) { best = score; winner = i }
         }
@@ -157,12 +166,24 @@ internal object GestureProfiles {
         private set
     private var current: GestureProfile? = null
     private var dirty = false
-    private fun prefs(context: Context) = context.getSharedPreferences("pl_gesture_profile", Context.MODE_PRIVATE)
+    // The IME is direct-boot aware. Keep the profile in credential-encrypted storage.
+    fun available(context: Context): Boolean = runCatching {
+        android.os.Build.VERSION.SDK_INT < 24 ||
+            context.getSystemService(android.os.UserManager::class.java)?.isUserUnlocked == true
+    }.getOrDefault(false)
+    private fun prefs(context: Context): android.content.SharedPreferences {
+        val app = context.applicationContext ?: context
+        val owner = if (android.os.Build.VERSION.SDK_INT >= 24 && app.isDeviceProtectedStorage)
+            app.createCredentialProtectedStorageContext() else app
+        return owner.getSharedPreferences("pl_gesture_profile", Context.MODE_PRIVATE)
+    }
     private fun model(context: Context) = current ?: GestureProfile.read(prefs(context).getString("offsets",null))
         .also { current = it }
 
+    @Synchronized fun canStart(context: Context) = current != null || available(context)
     @Synchronized fun begin(context: Context, endpoints: GestureEndpoints, word: String, words: List<String>) =
-        if (endpoints.epoch == epoch) GestureTrial.create(endpoints,word,words,model(context)) else null
+        if (endpoints.epoch == epoch && (current != null || available(context)))
+            GestureTrial.create(endpoints,word,words,model(context)) else null
 
     @Synchronized fun learn(context: Context, trial: GestureTrial, label: GestureLabel) {
         if (trial.epoch != epoch) return
@@ -176,10 +197,12 @@ internal object GestureProfiles {
         prefs(context).edit().putString("offsets",current?.encode()).apply()
         dirty = false
     }
-    @Synchronized fun summary(context: Context) = model(context).summary()
+    @Synchronized fun summary(context: Context) =
+        if (available(context)) model(context).summary() else "Profil będzie dostępny po odblokowaniu urządzenia."
     @Synchronized fun invalidate() { epoch++ }
     @Synchronized fun reset(context: Context) {
         epoch++
+        if (!available(context)) return
         current = GestureProfile()
         dirty = false
         prefs(context).edit().clear().apply()

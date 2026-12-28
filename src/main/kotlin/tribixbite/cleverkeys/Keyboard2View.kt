@@ -576,12 +576,12 @@ class Keyboard2View @JvmOverloads constructor(
 
     internal fun digitStripFeedback() = vibrate()
 
-    override fun onTopRowDigit() {
+    override fun onTopRowDigit(useNumberLayer: Boolean) {
         val service = _keyboard2 ?: return
         val base = _keyboard ?: return
         val editor = service.currentInputEditorInfo ?: return
         if (SuggestionBar.isPasswordField(editor) || service.currentInputConnection == null) return
-        val numbers = if (_config.polish_number_layer) PolishNumberLayer.create(base) else null
+        val numbers = if (useNumberLayer) PolishNumberLayer.create(base) else null
         if (numbers == null) {
             service.showDigitStrip()
             return

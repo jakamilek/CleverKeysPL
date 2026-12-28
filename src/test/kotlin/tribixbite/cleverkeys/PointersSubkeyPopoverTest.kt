@@ -441,7 +441,7 @@ class PointersSubkeyPopoverTest {
         var digitRequests = 0
         val symbols = mutableListOf<Char?>()
         override fun onPolishSymbol(c: Char?) { symbols.add(c) }
-        override fun onTopRowDigit() { digitRequests++ }
+        override fun onTopRowDigit(useNumberLayer: Boolean) { digitRequests++ }
         override fun subkeyUseCount(key: KeyValue, slot: PopoverSlot): Int =
             if (slot.direction == favorite) 1 else 0
 

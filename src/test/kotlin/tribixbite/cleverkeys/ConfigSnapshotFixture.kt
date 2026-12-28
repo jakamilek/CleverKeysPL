@@ -62,6 +62,7 @@ internal fun testConfigSnapshot(
     double_tap_lock_shift = double_tap_lock_shift,
     keyrepeat_enabled = keyrepeat_enabled,
     keyrepeat_backspace_only = keyrepeat_backspace_only,
+    polish_number_layer = true,
     longPressTimeout = longPressTimeout,
     longPressInterval = longPressInterval,
     selection_delete_vertical_speed = selection_delete_vertical_speed,

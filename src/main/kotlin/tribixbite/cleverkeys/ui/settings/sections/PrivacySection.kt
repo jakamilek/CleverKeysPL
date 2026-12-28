@@ -124,6 +124,7 @@ internal fun SettingsActivity.PrivacySection() {
                         }
                     }
                 )
+                val profileAvailable = remember(learnedRefreshKey) { GestureProfiles.available(applicationContext) }
                 var observing by remember { mutableStateOf(prefs.getBoolean("polish_gesture_observation",false)) }
                 var forgetProfile by remember { mutableStateOf(false) }
                 var profile by remember(learnedRefreshKey) { mutableStateOf("") }
@@ -132,10 +133,10 @@ internal fun SettingsActivity.PrivacySection() {
                     profile = withContext(Dispatchers.IO) { GestureProfiles.summary(app) }
                 }
                 SettingsSwitch(
-                    title = "Profil gestów · obserwacja",
-                    description = "Polski · analizuje początek i koniec gestu. Zapisuje tylko zbiorcze odchylenia i liczniki na telefonie. Nie zmienia propozycji ani wpisywanych słów. Wymaga uczenia na urządzeniu.",
-                    checked = observing && onDeviceLearningEnabled,
-                    enabled = onDeviceLearningEnabled,
+                    title = stringResource(R.string.pl_gesture_profile),
+                    description = stringResource(R.string.pl_gesture_profile_desc),
+                    checked = observing && onDeviceLearningEnabled && profileAvailable,
+                    enabled = onDeviceLearningEnabled && profileAvailable,
                     onCheckedChange = {
                         observing = it
                         saveSetting("polish_gesture_observation",it)
@@ -145,19 +146,19 @@ internal fun SettingsActivity.PrivacySection() {
                 )
                 Text(profile,style = MaterialTheme.typography.bodySmall)
                 Row {
-                    TextButton(onClick = { learnedRefreshKey++ }) { Text("Odśwież wynik") }
-                    TextButton(onClick = { forgetProfile = true }) { Text("Wyzeruj profil") }
+                    TextButton(onClick = { learnedRefreshKey++ }) { Text(stringResource(R.string.pl_profile_refresh)) }
+                    TextButton(enabled = profileAvailable, onClick = { forgetProfile = true }) { Text(stringResource(R.string.pl_profile_reset)) }
                 }
                 if (forgetProfile) AlertDialog(
                     onDismissRequest = { forgetProfile = false },
-                    title = { Text("Wyzerować profil gestów?") },
-                    text = { Text("Usuniesz odchylenia i liczniki gestów. Słownik pozostanie bez zmian.") },
+                    title = { Text(stringResource(R.string.pl_profile_confirm)) },
+                    text = { Text(stringResource(R.string.pl_profile_forget)) },
                     confirmButton = { TextButton(onClick = {
                         GestureProfiles.reset(applicationContext)
                         learnedRefreshKey++
                         forgetProfile = false
-                    }) { Text("Wyzeruj") } },
-                    dismissButton = { TextButton(onClick = { forgetProfile = false }) { Text("Anuluj") } }
+                    }) { Text(stringResource(R.string.pl_profile_clear)) } },
+                    dismissButton = { TextButton(onClick = { forgetProfile = false }) { Text(stringResource(R.string.pl_profile_cancel)) } }
                 )
                 if (showForgetLearnedDialog) {
                     AlertDialog(

@@ -19,8 +19,8 @@ internal fun SettingsActivity.EditingFormatControls() {
     Text(stringResource(R.string.edit_format_header))
     val numbers = remember { mutableStateOf(prefs.getBoolean("polish_number_layer",true)) }
     SettingsSwitch(
-        title = "Warstwa cyfr i znaków",
-        description = "Polski2 · Przytrzymaj literę i wybierz cyfrę. Przytrzymaj znak lub dotknij ABC, aby wrócić. Po wyłączeniu działa pasek cyfr.",
+        title = stringResource(R.string.pl_number_layer),
+        description = stringResource(R.string.pl_number_layer_desc),
         checked = numbers.value,
         onCheckedChange = {
             numbers.value = it

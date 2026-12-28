@@ -1822,7 +1822,7 @@ class Pointers(
         }
         // Only a committed top-row hold, never a tap, cancellation or numeric layout.
         if (ptr.key.preferDigitOnHold && slot != null && SubkeyPopoverSlots.emitsDigit(slot)) {
-            _handler.onTopRowDigit()
+            _handler.onTopRowDigit(snap.polish_number_layer)
         }
         _handler.onPointerFlagsChanged(null)
     }
@@ -2340,7 +2340,7 @@ class Pointers(
         /** A popover opened; draw [state] until [onSubkeyPopoverDismiss]. */
         fun onSubkeyPopoverShow(state: SubkeyPopoverState) {}
         fun subkeyUseCount(key: KeyValue, slot: PopoverSlot): Int = 0
-        fun onTopRowDigit() {}
+        fun onTopRowDigit(useNumberLayer: Boolean) {}
         fun onPolishSymbol(c: Char?) {}
         fun recordSubkeyUse(key: KeyValue, slot: PopoverSlot) {}
 

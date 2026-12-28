@@ -271,6 +271,8 @@ internal val SETTINGS_DEFAULTS: Map<String, PrefValue> = mapOf(
     "geo_endpoint_inset_kw" to PrefValue.FloatV(Defaults.GEO_ENDPOINT_INSET_KW),
     // Full CTC Settings (CtcSettingsActivity) — G5 ctc engine knob.
     "ctc_beam_width" to PrefValue.IntV(Defaults.CTC_BEAM_WIDTH),
+    "polish_number_layer" to PrefValue.Bool(true),
+    "polish_gesture_observation" to PrefValue.Bool(false),
     "polish_case_ranking" to PrefValue.Bool(false),
     "polish_context_level" to PrefValue.IntV(2),
     "polish_context_caps" to PrefValue.Bool(true),
