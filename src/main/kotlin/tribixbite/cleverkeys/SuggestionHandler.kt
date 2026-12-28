@@ -805,7 +805,55 @@ class SuggestionHandler(
         } catch (_: Exception) { false }
     }
 
+    // A tap is still a manual commit. Never mark it as a new swipe for
+    // Backspace, ML trace relabelling or swipe-correction counters.
+    private data class WordChoices(
+        val connection: InputConnection, val info: EditorInfo, val word: String,
+        val left: String, val cursor: Int?, val generation: Int
+    )
+    private var wordChoices: WordChoices? = null
+
+    private fun choiceText(ic: InputConnection): String? = runCatching {
+        if (!ic.getSelectedText(0).isNullOrEmpty() || ic.getTextAfterCursor(1,0)?.isEmpty() != true)
+            null else ic.getTextBeforeCursor(80,0)?.toString()
+    }.getOrNull()
+
+    private fun keepWordChoices(ic: InputConnection?, info: EditorInfo?): Boolean {
+        val slot = wordChoices ?: return false
+        if (ic === slot.connection && info === slot.info && polishProse(info) &&
+            suggestionBar?.contentGeneration() == slot.generation &&
+            choiceText(slot.connection) == slot.left &&
+            (slot.cursor == null || editorCursor(slot.connection) == slot.cursor)) return true
+        wordChoices = null
+        return false
+    }
+
+    private fun showWordChoices(ic: InputConnection, info: EditorInfo?, word: String): Boolean {
+        val bar = suggestionBar ?: return false
+        if (info == null || !polishProse(info) || specialPromptActive ||
+            word.length !in 1..48 || !word.all(Char::isLetter) || PolishAbbreviation.eligible(word)) return false
+        val previous = bar.getCurrentSuggestions()
+        if (word !in previous) return false
+        val left = choiceText(ic) ?: return false
+        val count = SmartAutoSpace.committedWordDeleteCount(left,word) ?: return false
+        if (left.dropLast(count).lastOrNull()?.isLetterOrDigit() == true) return false
+        val predictor = predictionCoordinator.getWordPredictor() ?: return false
+        val alternatives = previous.filter { bar.getMetaForSuggestion(it)?.origin != SuggestionOrigin.NEXT_WORD }
+        val words = PolishSuggestionOrder.nearbyForms(word,alternatives,predictor)
+        if (words.size < 2) return false
+        val scores = words.map { bar.scoreAt(previous.indexOf(it)) }
+        val metas = words.map {
+            (bar.getMetaForSuggestion(it) ?: SuggestionMeta(SuggestionOrigin.DICTIONARY_PREFIX))
+                .copy(preserveExactCase = true)
+        }
+        bar.setSuggestionsWithScores(words,scores,metas)
+        bar.resetScrollPosition()
+        wordChoices = WordChoices(ic,info,word,left,editorCursor(ic),bar.contentGeneration())
+        return true
+    }
+
     private fun clearAutocorrectBookmarks() {
+        wordChoices = null
         typedAutocorrectBookmark = null
         restoredAutocorrectOffer = null
     }
@@ -1752,6 +1800,8 @@ class SuggestionHandler(
                             PolishSuggestionOrder.pairStrip(barWords, barScores, barMetas, predictor, visibleHint) { a, b ->
                                 tiny?.preferEnding(endingContext, a, b) == true
                             }
+                            if (visibleHint == null)
+                                PolishSuggestionOrder.adjacentEnding(barWords,barScores,barMetas,predictor)
                         }
                     }
 
@@ -2085,6 +2135,16 @@ class SuggestionHandler(
             is SelectionRoute.CommitWord -> Unit
         }
 
+        val repeatChoice = wordChoices?.takeIf { isManualSelection && !wasNextWordSelection &&
+            suggestionBar?.contentGeneration() == it.generation }
+        if (repeatChoice != null) {
+            if (!keepWordChoices(ic,editorInfo) || suggestionBar?.getCurrentSuggestions()?.contains(word) != true) {
+                wordChoices = null
+                suggestionBar?.clearSuggestions()
+                return null
+            }
+            if (word == repeatChoice.word) return word
+        }
         clearAutocorrectBookmarks()
         // Check if this is an autocorrect undo (user tapped the original word after autocorrect)
         val lastAutocorrectOriginal = contextTracker.getLastAutocorrectOriginalWord()
@@ -2197,6 +2257,7 @@ class SuggestionHandler(
 
         // Swipe-correction tracking: the auto-inserted swipe word this tap REPLACED, if any.
         var replacedSwipeWord: String? = null
+        var keepAlternatives = false
 
         ic?.let { inputConnection ->
             try {
@@ -2242,11 +2303,11 @@ class SuggestionHandler(
                 // CRITICAL: If we just auto-inserted a word from a swipe, delete it for replacement
                 // This allows user to tap a different prediction instead of appending
                 // Only delete if the last commit was from a swipe (not from other sources)
-                if (!contextTracker.getLastAutoInsertedWord().isNullOrEmpty() &&
-                    contextTracker.getLastCommitSource() == PredictionSource.SWIPE
+                if (repeatChoice != null || (!contextTracker.getLastAutoInsertedWord().isNullOrEmpty() &&
+                    contextTracker.getLastCommitSource() == PredictionSource.SWIPE)
                 ) {
                     vlog { "REPLACE: Deleting auto-inserted word: '${contextTracker.getLastAutoInsertedWord()}'" }
-                    val rejectedWord = contextTracker.getLastAutoInsertedWord().orEmpty()
+                    val rejectedWord = repeatChoice?.word ?: contextTracker.getLastAutoInsertedWord().orEmpty()
 
                     val before = inputConnection.getTextBeforeCursor(rejectedWord.length + 2, 0)?.toString()
                     val deleteCount = SmartAutoSpace.committedWordDeleteCount(before, rejectedWord)
@@ -2265,7 +2326,10 @@ class SuggestionHandler(
                             keyeventhandler.send_key_down_up(KeyEvent.KEYCODE_DEL, 0)
                         }
                     } else {
-                        inputConnection.deleteSurroundingText(deleteCount, 0)
+                        if (!inputConnection.deleteSurroundingText(deleteCount, 0) && repeatChoice != null) {
+                            suggestionBar?.clearSuggestions()
+                            return null
+                        }
                     }
                     // Preserve any existing separator BEFORE the word; the leading-space
                     // decision below adds one only when genuinely needed.
@@ -2276,7 +2340,7 @@ class SuggestionHandler(
                     // ends with prev→chosen and never rejected→chosen. Same API and gate contract
                     // as the bar-tap autocorrect undo ([handleAutocorrectUndo]).
                     rollbackRejectedWord(rejectedWord)
-                    replacedSwipeWord = rejectedWord
+                    if (repeatChoice == null) replacedSwipeWord = rejectedWord
 
                     // Clear the tracking variables
                     contextTracker.clearLastAutoInsertedWord()
@@ -2484,7 +2548,10 @@ class SuggestionHandler(
                     else -> null
                 }
                 val accepted = comma?.accepted ?: inputConnection.commitText(textToInsert, 1)
-                if (comma != null && !accepted) return null
+                if (!accepted && (comma != null || repeatChoice != null)) return null
+                keepAlternatives = accepted && isManualSelection && !wasNextWordSelection && !addDot &&
+                    !inPasswordField && !inTermuxApp && !hasSpaceAfter &&
+                    (repeatChoice != null || replacedSwipeWord != null || currentWord.isNotEmpty())
                 if (accepted && isSwipeAutoInsert) {
                     processedWord = capitalizedWord
                     if (preCommitCursorPos >= 0 && comma == null && addedTrailingSpace &&
@@ -2567,8 +2634,12 @@ class SuggestionHandler(
                         processedWord, editorBeforeCursorFor(inputConnection, processedWord)
                     )
                 }
-                (recordSwipeCorrection(correction, editorInfo) ?: takeDeferredSwipeOffer(editorInfo))
-                    ?.let { showSwipePreferenceOffer(it) }
+                val offer = recordSwipeCorrection(correction, editorInfo)
+                if (keepAlternatives && showWordChoices(inputConnection,editorInfo,processedWord)) {
+                    offer?.let { deferSwipeOffer(it) }
+                    return processedWord
+                }
+                (offer ?: takeDeferredSwipeOffer(editorInfo))?.let { showSwipePreferenceOffer(it) }
             }
 
             // Next-word prediction call-site 2 (audit §4.4): after a MANUAL tap
@@ -2688,6 +2759,7 @@ class SuggestionHandler(
      */
     fun handleCursorParkPrediction(editorInfo: EditorInfo?, ic: InputConnection? = null) {
         onEditorCursorChanged()
+        if (keepWordChoices(ic,editorInfo)) return
         if (preserveAutocorrectPrompt(ic, editorInfo)) return
         if (maybeShowStructuredCompletions(ic, editorInfo)) return
         if (maybeShowStructuredEntryAdd(ic, editorInfo)) return
@@ -3984,7 +4056,7 @@ class SuggestionHandler(
         // password input types, so currentWord is normally empty here — this is defence in depth.
         if (isPasswordMode) return
         liveEditorProvider?.invoke()?.let { (ic, info) ->
-            if (preserveAutocorrectPrompt(ic, info)) return
+            if (keepWordChoices(ic,info) || preserveAutocorrectPrompt(ic, info)) return
             if (maybeShowStructuredCompletions(ic, info)) return
             if (maybeShowStructuredEntryAdd(ic, info)) return
         }

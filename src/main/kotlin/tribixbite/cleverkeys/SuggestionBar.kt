@@ -483,6 +483,7 @@ class SuggestionBar : LinearLayout {
 
     /** Provenance meta for suggestion slot [index], or null when none was supplied. */
     fun metaAt(index: Int): SuggestionMeta? = currentMetas.getOrNull(index)
+    internal fun scoreAt(index: Int): Int = currentScores.getOrNull(index) ?: 0
 
     /**
      * Provenance meta for a displayed suggestion word (first match). Used by the

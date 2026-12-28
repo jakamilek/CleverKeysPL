@@ -35,6 +35,50 @@ internal object PolishSuggestionOrder {
         metas.add(target, meta)
     }
 
+    // A neighbouring Y/U release is evidence for an alternative, never an
+    // automatic correction. Do not evict an existing paired spelling.
+    fun adjacentEnding(words: MutableList<String>, scores: MutableList<Int>,
+                       metas: MutableList<SuggestionMeta>, predictor: Predictor) {
+        val anchor = words.firstOrNull() ?: return
+        if (anchor.length !in 4..32 || !anchor.all { it.isLetter() } ||
+            words.size != scores.size || words.size != metas.size) return
+        val last = when (anchor.last()) {
+            'y' -> 'u'; 'u' -> 'y'; 'Y' -> 'U'; 'U' -> 'Y'; else -> return
+        }
+        val other = anchor.dropLast(1) + last
+        if (words.take(3).any { it.equals(other,true) } ||
+            (words.size >= 3 && ending(words[1]) == words[2])) return
+        if (predictor.isInDictionary(other.lowercase(),false) && !predictor.isWordDisabled(other.lowercase()))
+            move(other,minOf(2,words.size),words,scores,metas)
+    }
+
+    // Only on a deliberate tap. Keep real ranked words and add a small
+    // bounded set of dictionary-confirmed alternatives with the same stem.
+    fun nearbyForms(word: String, previous: List<String>, predictor: Predictor): List<String> {
+        val result = linkedSetOf(word)
+        val stem = word.dropLast(1)
+        val prior = previous.filter { it.length in 1..48 && it.all(Char::isLetter) &&
+            !predictor.isWordDisabled(it.lowercase()) }
+        if (word.length in 4..32) {
+            val endings = when (word.last().lowercaseChar()) {
+                'a','ą' -> "aąyęie"
+                'e','ę' -> "eęayąi"
+                'y','u','i' -> "yuiaąe"
+                else -> ""
+            }
+            for (letter in endings) {
+                val form = stem + (if (word.last().isUpperCase()) letter.uppercaseChar() else letter)
+                if (form == word) continue
+                val key = form.lowercase()
+                if (form in prior || predictor.isInDictionary(key,false) && !predictor.isWordDisabled(key))
+                    result.add(form)
+                if (result.size >= 4) break
+            }
+        }
+        result.addAll(prior)
+        return result.toList()
+    }
+
     // The counterpart must be an exact enabled word, never an inferred inflection.
     fun ending(word: String): String? {
         if (word.length !in 3..48 || !word.all { it.isLetter() }) return null

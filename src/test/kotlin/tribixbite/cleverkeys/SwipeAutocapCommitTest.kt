@@ -988,6 +988,60 @@ class SwipeAutocapCommitTest {
         check(buffer == left+"św. Mikołaja ") { buffer }
     }
 
+    @Test fun repeatedPolishChoicesReplaceOneTokenAndSurviveTheEditorEcho() {
+        var buffer = "To żaba "
+        val (h,info) = liveFixture(contextText = buffer)
+        config.word_prediction_enabled = true
+        config.herbert_live_enabled = false
+        every { ic.getTextBeforeCursor(any(),any()) } answers { buffer.takeLast(firstArg<Int>()) }
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.getExtractedText(any(),any()) } returns null
+        every { ic.commitText(any(),any()) } answers { buffer += firstArg<CharSequence>().toString(); true }
+        every { ic.deleteSurroundingText(any(),0) } answers { buffer = buffer.dropLast(firstArg<Int>()); true }
+        every { contextTracker.wasLastInputSwipe() } returns false
+        every { contextTracker.getLastCommitSource() } returns PredictionSource.SWIPE
+        every { contextTracker.getLastAutoInsertedWord() } returns "żaba"
+        every { predictor.isInDictionary(any(),false) } answers { firstArg<String>() in setOf("żaba","żabą","żaby") }
+        every { bar.getCurrentSuggestions() } answers { barWords }
+        barWords = listOf("żaba","żabą","skacze")
+        barMetas = listOf(SuggestionOrigin.DICTIONARY_PREFIX,SuggestionOrigin.DICTIONARY_PREFIX,
+            SuggestionOrigin.NEXT_WORD).map { SuggestionMeta(it) }
+        fun tap(s: String) {
+            h.onSuggestionSelected(s,ic,info,resources,isManualSelection = true)
+            check(buffer == "To $s ") { buffer }
+            check(barWords.first() == s && "skacze" !in barWords) { barWords.toString() }
+            check(barWords.size == barScores.size && barWords.size == barMetas.size)
+        }
+        tap("żabą")
+        check(barWords.take(3) == listOf("żabą","żaba","żaby"))
+        every { contextTracker.getLastAutoInsertedWord() } returns null
+        every { contextTracker.getLastCommitSource() } returns PredictionSource.CANDIDATE_SELECTION
+        syncAfterSwipe(h,info,buffer.length)
+        verify(exactly = 0) { bar.clearSuggestions() }
+        tap("żaby")
+        tap("żaba")
+        tap("żaba")
+        verify(exactly = 3) { ic.deleteSurroundingText(any(),0) }
+        buffer = "Jakaś inna żaba "
+        check(h.onSuggestionSelected("żabą",ic,info,resources,isManualSelection = true) == null)
+        check(buffer == "Jakaś inna żaba ")
+        verify(exactly = 3) { ic.commitText(any(),any()) }
+    }
+
+    @Test fun nearbyEndingAddsOnlyEnabledWordsAndPreservesEarlierChoices() {
+        val w = mutableListOf("gestu","testu","testy")
+        val s = mutableListOf(100,90,80)
+        val m = w.map { SuggestionMeta(SuggestionOrigin.DICTIONARY_PREFIX) }.toMutableList()
+        every { predictor.isInDictionary("gesty",false) } returns true
+        every { predictor.isWordDisabled("gesty") } returns true
+        PolishSuggestionOrder.adjacentEnding(w,s,m,predictor)
+        check("gesty" !in w)
+        every { predictor.isWordDisabled("gesty") } returns false
+        PolishSuggestionOrder.adjacentEnding(w,s,m,predictor)
+        check(w == listOf("gestu","testu","gesty","testy"))
+        check(s == listOf(100,90,0,80) && w.size == m.size)
+    }
+
     @Test fun streetNameSwipeAndManualCaseReplacementUseOnlyOneWord() {
         var buffer = "Czy np. Anna mieszka przy ul. "
         val (h,info) = liveFixture(contextText = buffer)
