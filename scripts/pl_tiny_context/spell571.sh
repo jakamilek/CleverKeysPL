@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Only a fresh CI emulator, never an attached device or an existing installation.
+set -euo pipefail
+[[ "${GITHUB_ACTIONS:-}" == true && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+pkg=tribixbite.cleverkeys.debug
+if adb shell pm path "$pkg" | grep -q '^package:'; then exit 2; fi
+adb install -t build/outputs/apk/debug/*x86_64*.apk
+python3 - <<'PY'
+import struct
+from pathlib import Path
+forms = ['który','żaba','dalej','pomóc','pomoc']
+data = struct.pack('<4sI4sII28x', b'CKDT',2,b'pl',len(forms),48)
+for i, word in enumerate(forms):
+    raw = word.encode()
+    data += struct.pack('<H',len(raw))+raw+bytes([i])
+Path('probe.bin').write_bytes(data)
+PY
+adb push probe.bin /data/local/tmp/spell-probe.bin
+adb shell run-as "$pkg" mkdir -p files/langpacks/pl
+adb shell "cat /data/local/tmp/spell-probe.bin | run-as $pkg tee files/langpacks/pl/dictionary.bin >/dev/null"
+adb shell settings put secure selected_spell_checker "$pkg/tribixbite.cleverkeys.PolishSpellCheckerService"
+adb shell settings put secure spell_checker_enabled 1
+# Android's legacy subtype key for locale pl_PL with empty extraValue.
+hash=$(python3 - <<'PY'
+import ctypes
+h = 0
+for c in 'pl_PL':
+    h = 31*h + ord(c)
+print(ctypes.c_int(961 + 31*h).value)
+PY
+)
+adb shell settings put secure selected_spell_checker_subtype "$hash"
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+adb shell am start -W -n "$pkg/tribixbite.cleverkeys.PolishSpellTestActivity"
+sleep 14
+adb shell dumpsys textservices | head -90
+adb shell uiautomator dump /sdcard/spelling.xml
+adb exec-out cat /sdcard/spelling.xml > spelling.xml
+adb logcat -d -s AndroidRuntime:E SpellChecker:W TextServicesManager:W | tail -60
+python3 - <<'PY'
+import xml.etree.ElementTree as ET
+nodes = ET.parse('spelling.xml').iter('node')
+rows = {n.get('resource-id','').split('/')[-1]:n.get('text') for n in nodes if n.get('text')}
+print('PROBE',rows)
+for kind in ['local','session','editor']:
+    assert rows.get('pl_result_'+kind,'').startswith('2/2'), kind
+PY
