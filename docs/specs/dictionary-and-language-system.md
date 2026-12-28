@@ -1,5 +1,15 @@
 # Dictionary and Multi-Language System
 
+## Android Polish spelling service v5.7 — 2026-12-28
+
+[Implementation, device checks and source comparison](../../scripts/pl_tiny_context/V57.md).
+The optional system service lives in the same APK in the private `:pl_spell` process.
+It creates a separate frequency-ordered index from the installed Polish CKDT v2 pack
+on a request thread and checks the file identity on subsequent batches. No session text
+is stored. A missing dictionary or an unknown word without a supported correction
+produces a neutral response. The keyboard's ranking and gesture profile are independent.
+A larger spelling lexicon remains a separate experiment.
+
 ## Compact source views v11 — 2026-10-13
 
 Current v11 closure (2026-10-13): runtime0b94e323 live38437360577 and CI38437368829

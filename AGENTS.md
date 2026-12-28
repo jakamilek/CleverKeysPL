@@ -121,6 +121,12 @@ in the session. Reversed endpoint requests can trigger state-driven editor resyn
 See `docs/wiki/specs/settings/input-behavior-spec.md` for keys and field guards. Dictionary
 add and editor/cursor/prediction consistency guards are unconditional fixes, not toggles.
 
+## Polish system spelling trial (2026-12-28)
+
+The [v5.7 spelling service](scripts/pl_tiny_context/V57.md) reads the installed PL pack
+in a separate process after unlock. Its index has a different lifetime from the IME,
+and pack replacement is detected by file identity. Its JVM suite is PolishSpellCheckerTest.
+
 ## Dictionary Manager large-list loading (2026-10-11)
 
 The first exact-lookup fix passed CI but the maintainer still reports slow loading
