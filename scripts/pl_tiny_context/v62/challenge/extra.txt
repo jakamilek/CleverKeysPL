@@ -1,0 +1,40 @@
+case To miasto to [Łódź|łódź].
+case Przy pomoście stoi [łódź|Łódź] rybacka.
+case Nasz trener to [Łotysz|łotysz].
+case W grudniu odwiedzę [Żory|żory].
+case Pisarka pochodzi z [Łodzi|łodzi].
+case Sternik pilnował [łodzi|Łodzi] na przystani.
+case Wczoraj zwiedzaliśmy [Ćmielów|ćmielów].
+case Chciałbym pojechać do [Żywca|żywca].
+clause Wynika z tego [że|ze] brakuje jednego podpisu.
+clause Podobno wracasz [ze|że] Szczecina dopiero w piątek.
+clause Czy to znaczy [że|ze] pociąg już odjechał?
+clause Zabraliśmy rowery [ze|że] schowka na parterze.
+clause Nikt nie przypuszczał [że|ze] problem zniknie sam.
+clause Jestem pewien [że|ze] ze wszystkim zdążymy.
+clause Jestem pewien że [ze|że] wszystkim zdążymy.
+clause Sądzę że to ktoś [ze|że] szkoły.
+clause Nie jestem przekonana [że|ze] ta droga jest bezpieczna.
+clause Wszystko zaczęło się [ze|że] dwa lata temu.
+clause Z tego co pamiętam wynika [że|ze] jutro będzie padać.
+clause Czy mogę skorzystać [ze|że] zniżki?
+clause To chyba oczywiste [że|ze] tego nie zrobię.
+clause Co słychać u kolegi [ze|że] studiów?
+clause Na szczęście zauważyliśmy [że|ze] rower zniknął.
+clause To wcale nie wynika [ze|że] złej woli.
+sense Marta zamówiła [paczki|pączki] kurierskie z odbiorem w domu.
+sense Marta zamówiła [pączki|paczki] z różą w naszej cukierni.
+sense To właśnie ten [sąd|sad] wydał wyrok w sprawie spadku.
+sense To właśnie ten [sad|sąd] ucierpiał podczas wiosennych przymrozków.
+sense W końcu udało się pokonać [lęk|lek] wysokości.
+sense Znalazłem skuteczny [lek|lęk] na kaszel.
+sense Powiedział że potrzebna będzie [pomoc|pomóc] drogowa.
+sense Nie bardzo wiem jak ci [pomóc|pomoc] z tym zadaniem.
+novel To jest mój [mąż|maż] i ojciec moich dzieci.
+novel Nie [maż|mąż] mi po zeszycie!
+novel Wysłałem [list|liść] polecony do urzędu.
+novel Z klonu spadł ostatni [liść|list].
+novel Ten stary [zamek|zamęt] ma dwie wieże.
+novel Odwołanie lotu wywołało spory [zamęt|zamek].
+novel W nocy spadł [śnieg|śmiech] i zasypał drogę.
+novel Całą salę ogarnął głośny [śmiech|śnieg].
