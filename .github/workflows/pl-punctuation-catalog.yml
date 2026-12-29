@@ -33,3 +33,18 @@ jobs:
               except (OSError,ValueError) as e:
                   print('Unavailable',name,e)
           PY
+      - name: Verify the Dewpoint projection and token alignment without importing model code
+        run: |
+          python3 - <<'PY'
+          import ast, json, urllib.request
+          root='https://huggingface.co/seamon67/Dewpoint/resolve/5a5febf9bae5f069d6e4ef5612dbf2ef9169fb0f/'
+          for folder in ['mmbert-base','xlm-roberta-large']:
+              with urllib.request.urlopen(root+folder+'/vpunct_config.json',timeout=30) as f:
+                  conf=json.load(f)
+                  print('DETAIL',folder,[(k,str(v)[:90]) for k,v in conf.items() if not isinstance(v,dict)])
+          with urllib.request.urlopen(root+'dewpoint.py',timeout=30) as f:
+              source=f.read(250000).decode()
+          for n in ast.walk(ast.parse(source)):
+              if isinstance(n,ast.Assign) and any(t in ast.unparse(n) for t in ('trunk','head_punct','word_ids','is_pretokenized')):
+                  print('DETAIL layer',repr(ast.unparse(n)[:280]))
+          PY
