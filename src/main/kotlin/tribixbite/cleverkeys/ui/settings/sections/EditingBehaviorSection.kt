@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import tribixbite.cleverkeys.R
+import tribixbite.cleverkeys.Defaults
 import tribixbite.cleverkeys.SettingsActivity
 import tribixbite.cleverkeys.readEditBehaviorPreferences
 import tribixbite.cleverkeys.ui.settings.SettingsSwitch
@@ -27,6 +28,32 @@ internal fun SettingsActivity.EditingFormatControls() {
             saveSetting("polish_review_line",it)
         }
     )
+    val categories = listOf(
+        "pl_review_spelling" to R.string.pl_review_spelling,
+        "pl_review_accents" to R.string.pl_review_accents,
+        "pl_review_endings" to R.string.pl_review_endings,
+        "pl_review_context" to R.string.pl_review_context,
+        "pl_review_punctuation" to R.string.pl_review_punctuation,
+    )
+    val actions = remember {
+        categories.map { (key,_) ->
+            mutableStateOf(runCatching { prefs.getInt(key,Defaults.REVIEW_ACTION) }.getOrDefault(1)
+                .let { if (it in 0..2) it else 1 })
+        }
+    }
+    if (line.value) {
+        Text(stringResource(R.string.pl_review_help))
+        val labels = listOf(R.string.review_off,R.string.pl_review_suggest,R.string.pl_review_apply)
+        categories.forEachIndexed { index, (key,title) ->
+            val action = actions[index]
+            OutlinedButton(onClick = {
+                action.value = (action.value+1)%3
+                saveSetting(key,action.value)
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(title)+" · "+stringResource(labels[action.value]))
+            }
+        }
+    }
     val selectedSpelling = remember { mutableStateOf(prefs.getBoolean("polish_selected_spelling",false)) }
     SettingsSwitch(
         title = stringResource(R.string.pl_selected_spelling),
@@ -99,6 +126,11 @@ internal fun SettingsActivity.EditingFormatControls() {
     OutlinedButton(onClick = {
         val editor = prefs.edit()
         editor.remove("polish_review_line")
+        line.value = true
+        categories.forEachIndexed { i,(key,_) ->
+            editor.remove(key)
+            actions[i].value = Defaults.REVIEW_ACTION
+        }
         editor.remove("polish_selected_spelling")
         selectedSpelling.value = false
         editor.remove("polish_number_layer")

@@ -17,6 +17,7 @@ import tribixbite.cleverkeys.prefs.LayoutsPreference
  * Both Config.kt and SettingsActivity.kt should reference these constants.
  */
 object Defaults {
+    const val REVIEW_ACTION = 2
     const val HERBERT_LIVE_ENABLED = false
     const val HERBERT_CONTEXT_WORDS = 24
     const val HERBERT_MIN_CONTEXT = 8
@@ -684,6 +685,19 @@ class Config private constructor(
     @JvmField var show_exact_typed_word = true  // #42: Tap-to-add exact typed word to dictionary
     @JvmField var polish_review_mode = 2
     @JvmField var polish_review_line = true
+    private var review_spelling = Defaults.REVIEW_ACTION
+    private var review_accents = Defaults.REVIEW_ACTION
+    private var review_endings = Defaults.REVIEW_ACTION
+    private var review_context = Defaults.REVIEW_ACTION
+    private var review_punctuation = Defaults.REVIEW_ACTION
+
+    internal fun reviewPolicy(edit: ReviewEdit): Int = when (edit.kind) {
+        ReviewKind.SPELLING -> if (PolishSpellChecker.fold(edit.old.lowercase()) ==
+            PolishSpellChecker.fold(edit.replacement.lowercase())) review_accents else review_spelling
+        ReviewKind.ALTERNATIVE -> if (edit.ending) review_endings else review_context
+        else -> review_punctuation
+    }
+
     @JvmField var polish_tiny_v3 = false
     @JvmField var herbert_live_enabled = Defaults.HERBERT_LIVE_ENABLED
     @JvmField var herbert_context_words = Defaults.HERBERT_CONTEXT_WORDS
@@ -1100,6 +1114,11 @@ class Config private constructor(
         termux_mode_enabled = _prefs.getBoolean("termux_mode_enabled", Defaults.TERMUX_MODE_ENABLED)
         auto_space_after_suggestion = _prefs.getBoolean("auto_space_after_suggestion", Defaults.AUTO_SPACE_AFTER_SUGGESTION)
         auto_space_before_suggestion = _prefs.getBoolean("auto_space_before_suggestion", Defaults.AUTO_SPACE_BEFORE_SUGGESTION)
+        review_spelling = safeGetInt(_prefs, "pl_review_spelling", Defaults.REVIEW_ACTION).let { if (it in 0..2) it else 1 }
+        review_accents = safeGetInt(_prefs, "pl_review_accents", Defaults.REVIEW_ACTION).let { if (it in 0..2) it else 1 }
+        review_endings = safeGetInt(_prefs, "pl_review_endings", Defaults.REVIEW_ACTION).let { if (it in 0..2) it else 1 }
+        review_context = safeGetInt(_prefs, "pl_review_context", Defaults.REVIEW_ACTION).let { if (it in 0..2) it else 1 }
+        review_punctuation = safeGetInt(_prefs, "pl_review_punctuation", Defaults.REVIEW_ACTION).let { if (it in 0..2) it else 1 }
         polish_review_line = safeGetBoolean(_prefs, "polish_review_line", true)
         polish_review_mode = safeGetInt(_prefs, "polish_review_mode", 2).coerceIn(0, 2)
         polish_tiny_v3 = safeGetBoolean(_prefs, "polish_tiny_v3", false)

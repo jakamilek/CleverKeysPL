@@ -279,6 +279,12 @@ internal val SETTINGS_DEFAULTS: Map<String, PrefValue> = mapOf(
     "polish_context_caps" to PrefValue.Bool(true),
     "polish_review_mode" to PrefValue.IntV(2),
     "polish_review_line" to PrefValue.Bool(true),
+    "pl_review_spelling" to PrefValue.IntV(Defaults.REVIEW_ACTION),
+    "pl_review_accents" to PrefValue.IntV(Defaults.REVIEW_ACTION),
+    "pl_review_endings" to PrefValue.IntV(Defaults.REVIEW_ACTION),
+    "pl_review_context" to PrefValue.IntV(Defaults.REVIEW_ACTION),
+    "pl_review_punctuation" to PrefValue.IntV(Defaults.REVIEW_ACTION),
+
     "polish_auto_comma" to PrefValue.Bool(false),
     "swipe_context_rescoring" to PrefValue.Bool(Defaults.SWIPE_CONTEXT_RESCORING),
     "swipe_debug_detailed_logging" to PrefValue.Bool(Defaults.SWIPE_DEBUG_DETAILED_LOGGING),

@@ -20,7 +20,15 @@
     <string name="review_none">No suggestions</string>
     <string name="review_unconfirmed">The app did not confirm the edit. Check the text before retrying.</string>
     <string name="pl_line_title">Review and next word strip</string>
-    <string name="pl_line_desc">Polish • Requires predictions and AI review. Tap a mark to select a word. Tap again to correct it, type or swipe a replacement. Red marks spelling, orange marks word choice or form and blue marks punctuation. Tap the green word to append it.</string>
+    <string name="pl_review_spelling">Spelling</string>
+    <string name="pl_review_accents">Polish accents</string>
+    <string name="pl_review_endings">Inflection</string>
+    <string name="pl_review_context">AI context</string>
+    <string name="pl_review_punctuation">Punctuation</string>
+    <string name="pl_review_suggest">Suggest</string>
+    <string name="pl_review_apply">Correct</string>
+    <string name="pl_review_help">Tap to cycle each strip setting. Automatic changes require review after a pause. Enable offline AI context separately in the spell checker. Space autocorrection is independent.</string>
+    <string name="pl_line_desc">Tap blue to undo a correction or purple to redo it. Hold any word to choose an alternative, type or swipe. Tap green to add the next word.</string>
     <string name="pl_line_expand">Expand text preview</string>
     <string name="pl_line_collapse">Collapse text preview</string>
     <string name="pl_line_cancel_desc">Cancel selection</string>

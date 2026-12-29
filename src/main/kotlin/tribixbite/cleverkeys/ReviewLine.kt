@@ -9,6 +9,8 @@ import android.text.TextPaint
 import android.text.method.LinkMovementMethod
 import android.text.style.ClickableSpan
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -21,6 +23,7 @@ import android.widget.TextView
 internal class ReviewLine(
     private val top: FrameLayout,
     private val dark: Boolean,
+    private val hold: (ReviewEdit) -> Unit,
     private val tap: (ReviewEdit) -> Unit,
     private val choose: (ReviewEdit,String) -> Unit,
     private val skip: (ReviewEdit) -> Unit,
@@ -66,9 +69,78 @@ internal class ReviewLine(
     private var edits = emptyList<ReviewEdit>()
     private var doc: ReviewText? = null
     private var continuation: String? = null
+    private val plain = Regex("""(?<!\p{L})\p{L}{1,48}(?!\p{L})""")
     private var generation = 0
+    private var history = emptyMap<ReviewEdit,Boolean>()
+    private val targets = ArrayList<Triple<IntRange,ReviewEdit?,()->Unit>>()
+    private var press: Runnable? = null
+    private var fingerDown = false
+    val visible get() = root.isShown
+    val touching get() = fingerDown
+    private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
+
+    private fun cancelPress() {
+        press?.let { line.removeCallbacks(it) }
+        press = null
+        fingerDown = false
+    }
+
+    // Resolve against rendered UTF-16 offsets including punctuation placeholders.
+    // The parent scroll view must still be able to intercept a drag.
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun installTouch() {
+        var x = 0f
+        var y = 0f
+        var click: (() -> Unit)? = null
+        line.setOnTouchListener { _,event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    cancelPress()
+                    x = event.x
+                    y = event.y
+                    val layout = line.layout ?: return@setOnTouchListener false
+                    val localX = x-line.totalPaddingLeft+line.scrollX
+                    val localY = y-line.totalPaddingTop+line.scrollY
+                    val row = layout.getLineForVertical(localY.toInt())
+                    val pos = if (localX < layout.getLineLeft(row) || localX >= layout.getLineRight(row)) -1
+                        else layout.getOffsetForHorizontal(row,localX).let {
+                            if (it > layout.getLineStart(row) && layout.getPrimaryHorizontal(it)>localX) it-1 else it
+                        }
+                    val hit = targets.firstOrNull { pos in it.first }
+                    fingerDown = true
+                    click = hit?.third ?: { tapCancel?.invoke(); Unit }
+                    val edit = hit?.second
+                    if (edit != null) {
+                        val task = Runnable {
+                            click = null
+                            line.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                            hold(edit)
+                        }
+                        press = task
+                        line.postDelayed(task,ViewConfiguration.getLongPressTimeout().toLong())
+                    }
+                }
+                MotionEvent.ACTION_MOVE -> if (kotlin.math.abs(x-event.x)>slop || kotlin.math.abs(y-event.y)>slop) {
+                    cancelPress()
+                    click = null
+                }
+                MotionEvent.ACTION_UP -> {
+                    val run = if (fingerDown) click else null
+                    cancelPress()
+                    click = null
+                    run?.invoke()
+                }
+                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
+                    cancelPress()
+                    click = null
+                }
+            }
+            true
+        }
+    }
 
     init {
+        installTouch()
         root.addView(expand,LinearLayout.LayoutParams(dp(44),dp(44)))
         expand.setOnClickListener { expanded = !expanded; layoutLine(); draw() }
         layoutLine()
@@ -97,6 +169,9 @@ internal class ReviewLine(
     }
 
     fun reset() {
+        cancelPress()
+        targets.clear()
+        history = emptyMap()
         generation++
         doc = null
         edits = emptyList()
@@ -112,12 +187,13 @@ internal class ReviewLine(
         (root.parent as? ViewGroup)?.removeView(root)
     }
 
-    fun display(value: ReviewText, results: List<ReviewEdit>, prediction: String?) {
+    fun display(value: ReviewText, results: List<ReviewEdit>, prediction: String?, tracked: Map<ReviewEdit,Boolean>) {
         if (root.visibility != View.VISIBLE) return
         if (doc != value) {
             active = null
             top.removeView(alternatives)
         }
+        history = tracked
         doc = value
         edits = results
         continuation = prediction
@@ -170,19 +246,17 @@ internal class ReviewLine(
 
     private fun draw(stay: Boolean = false) {
         val item = doc ?: return
+        cancelPress()
+        targets.clear()
         val id = ++generation
         val out = SpannableStringBuilder()
         var at = 0
         var target = 0
         val caret = item.end.coerceIn(0,item.text.length)
-        fun appendTo(end: Int) {
-            if (caret in at..end) target = out.length+caret-at
-            out.append(item.text,at,end)
-            at = end
-        }
-        fun link(text: String, tint: Int, chosen: Boolean, ghost: Boolean, run: () -> Unit) {
+        fun link(text: String, tint: Int, chosen: Boolean, ghost: Boolean, edit: ReviewEdit? = null, run: () -> Unit) {
             val from = out.length
             out.append(text)
+            targets.add(Triple(from until out.length,edit,run))
             out.setSpan(object : ClickableSpan() {
                 override fun onClick(widget: View) { if (id == generation) run() }
                 override fun updateDrawState(ds: TextPaint) {
@@ -193,11 +267,34 @@ internal class ReviewLine(
                 }
             },from,out.length,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
+        fun appendTo(end: Int) {
+            if (caret in at..end) target = out.length+caret-at
+            val offset = out.length-at
+            out.append(item.text,at,end)
+            if (end > at) {
+                for (match in plain.findAll(item.text.substring(at,end))) {
+                    val start = at+match.range.first
+                    val word = match.value
+                    val e = ReviewEdit(start,word,word,ReviewKind.SPELLING)
+                    val from = offset+start
+                    targets.add(Triple(from until from+word.length,e,{ tapCancel?.invoke(); Unit }))
+                    if (active == e) out.setSpan(android.text.style.BackgroundColorSpan(
+                        (ink and 0xffffff) or 0x30000000),from,from+word.length,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
+            at = end
+        }
         for (e in edits) {
             if (e.start < at || !ReviewOps.valid(item,e)) continue
             appendTo(e.start)
             val shown = if (e.old.isEmpty()) "\u2009"+e.replacement+"\u2009" else e.old
-            link(shown,color(e),e==active,false) { tap(e) }
+            val tint = when (history[e]) {
+                true -> tone("#8EBFFF","#1558B1")
+                false -> tone("#D5B6FF","#6B3198")
+                null -> color(e)
+            }
+            val label = if (!ReviewOps.isWord(e) && e.old.isNotEmpty()) " "+shown+" " else shown
+            link(label,tint,e==active,false,e) { tap(e) }
             at += e.old.length
             if (caret in e.start..at) target = out.length
         }

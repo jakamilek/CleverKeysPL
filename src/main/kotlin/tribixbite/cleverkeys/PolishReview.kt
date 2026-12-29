@@ -8,7 +8,7 @@ import java.util.zip.GZIPInputStream
 internal enum class ReviewKind { COMMA, SPELLING, CAPITAL, DELETE, TERMINAL, ALTERNATIVE }
 
 internal data class ReviewEdit(val start: Int, val old: String, val replacement: String, val kind: ReviewKind,
-                               val choices: List<String> = emptyList())
+                               val choices: List<String> = emptyList(), val ending: Boolean = false)
 
 internal data class ReviewText(val text: String, val start: Int, val end: Int) {
     fun edit(changes: List<ReviewEdit>): ReviewText {

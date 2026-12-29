@@ -24,13 +24,17 @@ internal class PolishReviewEngine private constructor(private val context: Conte
         runCatching { context.assets.open("pl_spell/context.tsv").use { PolishWordContext(it) } }.getOrNull()
     }
 
-    fun grammar(text: String, spans: List<SpellSpan>, checker: PolishSpellChecker): Map<Int,String> {
+    fun grammar(text: String, spans: List<SpellSpan>, checker: PolishSpellChecker,
+                endingSites: MutableSet<Int>? = null): Map<Int,String> {
         if (spans.isEmpty() || text.length > 1024) return emptyMap()
         val forms = endings?.let { PolishSpellText.endingWords(text,spans,it) }.orEmpty()
+        endingSites?.addAll(forms.keys)
         val dictionary = checker.forms ?: return forms
         if (Build.VERSION.SDK_INT < 31 || !context.getSharedPreferences(PolishWordContext.PREFS,Context.MODE_PRIVATE)
                 .getBoolean(PolishWordContext.ENABLED,false)) return forms
-        return forms + classifier?.suggest(text,spans,dictionary).orEmpty()
+        val selected = classifier?.suggest(text,spans,dictionary).orEmpty()
+        endingSites?.removeAll(selected.keys)
+        return forms + selected
     }
 
     fun review(scope: ReviewScope, end: Int, words: Boolean): List<ReviewEdit> {
@@ -53,7 +57,8 @@ internal class PolishReviewEngine private constructor(private val context: Conte
                         }
                         val part = sentence.substring(from,until)
                         val spans = PolishSpellText.spans(part)
-                        val forms = grammar(part,spans,engine)
+                        val endingSites = HashSet<Int>()
+                        val forms = grammar(part,spans,engine,endingSites)
                         for (span in spans) {
                             val word = part.substring(span.start,span.start+span.length)
                             val result = engine.check(word,5)
@@ -61,7 +66,7 @@ internal class PolishReviewEngine private constructor(private val context: Conte
                             val at = scope.offset+range.first+from+span.start
                             if (form != null && form != word && result.known && engine.check(form,0).known) {
                                 marks.add(ReviewEdit(at,word,form,ReviewKind.ALTERNATIVE,
-                                    listOf(form) + result.replacements.filter { it != form }))
+                                    listOf(form) + result.replacements.filter { it != form },span.start in endingSites))
                             } else if (result.typo && result.replacements.isNotEmpty()) {
                                 marks.add(ReviewEdit(at,word,result.replacements.first(),ReviewKind.SPELLING,result.replacements))
                             }

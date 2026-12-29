@@ -610,6 +610,8 @@ class SuggestionHandler(
         }
         if (!preview || suffix.isNotEmpty()) keyeventhandler.noteEditorTextMutation(ic)
         predictionCoordinator.getWordPredictor()?.reset()
+        reviewTyped?.invoke(ReviewEdit(cursor-suffix.length-word.length,word,
+            if (preview) mark.original ?: word else mark.word,ReviewKind.SPELLING),false)
         offerRestoredWord(word, ic, info, suffix.isNotEmpty(), cursor, true)
         return true
     }
@@ -2196,6 +2198,7 @@ class SuggestionHandler(
      * nothing survives the filters. The learned stores are read only when the learned tier is
      * open ([NextWordPredictor.candidatesFor]).
      */
+    internal var reviewTyped: ((ReviewEdit, Boolean) -> Unit)? = null
     internal var hasReviewLine: (() -> Boolean)? = null
 
     /** Off the UI thread, using a snapshot of the editor instead of the previous field. */
@@ -3715,6 +3718,8 @@ class SuggestionHandler(
             suggestionBar?.clearSuggestions()
             return
         }
+        if (!explicitChoice) reviewTyped?.invoke(ReviewEdit(expectedCursor-bookmark.separator.length-originalWord.length,
+            originalWord,originalWord,ReviewKind.SPELLING),false)
         val predictor = predictionCoordinator.getWordPredictor()
         val dictionary = predictionCoordinator.getDictionaryManager()
         // Selection history just learned the restored word. It must not masquerade
@@ -3996,6 +4001,10 @@ class SuggestionHandler(
                                                 separator, cursor,
                                                 completedWord)
                                         }.firstOrNull { bookmarkMatches(it, inputConnection, editorInfo) }
+                                        if (polishSpace) typedAutocorrectBookmark?.let { b ->
+                                            reviewTyped?.invoke(ReviewEdit(b.cursor-b.separator.length-b.word.length,
+                                                b.word,completedWord,ReviewKind.SPELLING),true)
+                                        }
                                     }
 
                                     vlog { "AUTOCORRECT: '$completedWord' → '$correctedWord' (tracking for undo)" }

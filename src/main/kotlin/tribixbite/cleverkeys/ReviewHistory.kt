@@ -1,0 +1,125 @@
+package tribixbite.cleverkeys
+
+/** In-memory inverse edits, owned by a single InputConnection. All offsets are UTF-16. */
+internal class ReviewHistory {
+    data class Entry(val edit: ReviewEdit, val applied: Boolean, val visible: Boolean = true)
+    var entries: List<Entry> = emptyList()
+        private set
+    private var previous: String? = null
+    private var floor = 0
+    private var armed = false
+    private val pending = ArrayList<Entry>()
+
+    fun clear() {
+        entries = emptyList()
+        previous = null
+        pending.clear()
+        armed = false
+    }
+
+    // A verified typed correction can arrive before the editor notifies us about its space.
+    fun typed(edit: ReviewEdit, applied: Boolean) {
+        if (pending.size >= 32) pending.removeAt(0)
+        pending.add(Entry(edit,applied,edit.old != edit.replacement))
+    }
+
+    fun observe(doc: ReviewText) {
+        val text = doc.text
+        val old = previous
+        if (old == null) floor = text.length
+        else if (old != text) {
+            val left = old.commonPrefixWith(text).length
+            val tail = old.substring(left).commonSuffixWith(text.substring(left)).length
+            val delta = text.length-old.length
+            // Never search for the same spelling elsewhere in the editor.
+            entries = entries.mapNotNull { item ->
+                val e = item.edit
+                val at = when {
+                    e.start+e.old.length <= left -> e.start
+                    e.start >= old.length-tail -> e.start+delta
+                    else -> return@mapNotNull null
+                }
+                item.copy(edit=e.copy(start=at)).takeIf { valid(doc,it.edit) }
+            }
+            floor = minOf(floor,left)
+            armed = delta > 0 && tail == 0 && doc.start == text.length && doc.end == doc.start
+        }
+        if (doc.start != text.length || doc.start != doc.end) armed = false
+        previous = text
+        for (item in pending) if (valid(doc,item.edit)) put(item)
+        pending.clear()
+    }
+
+    private fun valid(doc: ReviewText, e: ReviewEdit): Boolean {
+        if (!ReviewOps.valid(doc,e)) return false
+        if (ReviewOps.isWord(e)) return e.old.all(Char::isLetter)
+        val before = doc.text.getOrNull(e.start-1)
+        val after = doc.text.getOrNull(e.start+e.old.length)
+        return before != null && !before.isWhitespace() && (after == null || after.isWhitespace())
+    }
+
+    fun item(e: ReviewEdit) = entries.firstOrNull { it.edit == e }
+    fun blocked(e: ReviewEdit) = entries.any { it.edit.start == e.start }
+    private fun put(item: Entry) {
+        entries = (entries.filterNot { it.edit.start == item.edit.start } + item).takeLast(256)
+    }
+    fun ignore(e: ReviewEdit) {
+        if (!blocked(e)) put(Entry(e,false,false))
+    }
+
+    fun plan(doc: ReviewText, edits: List<ReviewEdit>, terminal: Boolean): List<ReviewEdit> {
+        if (!armed || doc.text != previous || doc.start != doc.end || doc.end != doc.text.length) return emptyList()
+        val text = doc.text
+        // Avoid committing a prefix of a word or resetting live composing suggestions.
+        if (text.lastOrNull()?.isLetter() == true && !terminal) return emptyList()
+        val last = text.indexOfLast { !it.isLetter() } + 1
+        val out = ArrayList<ReviewEdit>()
+        var end = maxOf(floor,text.length-1024)
+        for (e in edits.sortedBy { it.start }) {
+            if (e.start < end || blocked(e) || e.old == e.replacement || !ReviewOps.valid(doc,e)) continue
+            if (ReviewOps.isWord(e)) {
+                if (e.start >= last || e.replacement.length !in 1..48 ||
+                    !e.replacement.all(Char::isLetter) || !e.old.all(Char::isLetter)) continue
+            } else when (e.kind) {
+                ReviewKind.TERMINAL -> if (!terminal || e.start != text.length || e.replacement !in listOf(".","?")) continue
+                ReviewKind.COMMA -> if (e.start+1 >= last || e.replacement != ",") continue
+                ReviewKind.DELETE -> if (e.old.any { it != ',' } || e.replacement.isNotEmpty()) continue
+                else -> continue
+            }
+            out.add(e)
+            end = e.start + maxOf(1,e.old.length)
+            if (out.size == 32) break
+        }
+        return out.takeIf { entries.size + it.size <= 256 }.orEmpty()
+    }
+
+    fun stop() { armed = false }
+
+    /** Publish only after the editor confirms the exact output. Keep unrelated entries. */
+    fun committed(after: ReviewText, changes: List<ReviewEdit>, automatic: Boolean) {
+        val ordered = changes.sortedBy { it.start }
+        val saved = entries
+        entries = saved.mapNotNull { item ->
+            val e = item.edit
+            if (ordered.any { it.start == e.start }) return@mapNotNull null
+            val shift = ordered.filter { it.start < e.start }.sumOf { it.replacement.length-it.old.length }
+            item.copy(edit=e.copy(start=e.start+shift)).takeIf { valid(after,it.edit) }
+        }
+        var delta = 0
+        for (e in ordered) {
+            val inverse = e.copy(start=e.start+delta,old=e.replacement,replacement=e.old)
+            val former = saved.firstOrNull { it.edit == e }
+            if (valid(after,inverse)) put(Entry(inverse,former?.applied != true))
+            delta += e.replacement.length-e.old.length
+        }
+        previous = after.text
+        floor = floor.coerceAtMost(after.text.length)
+        armed = automatic && ordered.none { it.kind == ReviewKind.TERMINAL }
+    }
+
+    fun restore(doc: ReviewText, saved: List<Entry>) {
+        entries = saved.filter { valid(doc,it.edit) }
+        previous = doc.text
+        armed = false
+    }
+}

@@ -20,7 +20,15 @@
     <string name="review_none">Brak propozycji zmian</string>
     <string name="review_unconfirmed">Aplikacja nie potwierdziła zapisu. Sprawdź tekst przed ponowną korektą.</string>
     <string name="pl_line_title">Pasek korekty i kolejnego słowa</string>
-    <string name="pl_line_desc">Polski • Przy włączonych podpowiedziach i korekcie SI. Dotknij błędu, aby wybrać słowo. Dotknij ponownie, by je poprawić. Możesz też wpisać słowo lub wykonać gest. Czerwony oznacza pisownię, pomarańczowy słowo lub formę, a niebieski interpunkcję. Zielony wyraz dopiszesz dotknięciem.</string>
+    <string name="pl_review_spelling">Pisownia</string>
+    <string name="pl_review_accents">Polskie znaki</string>
+    <string name="pl_review_endings">Końcówki</string>
+    <string name="pl_review_context">Kontekst SI</string>
+    <string name="pl_review_punctuation">Interpunkcja</string>
+    <string name="pl_review_suggest">Podpowiadaj</string>
+    <string name="pl_review_apply">Poprawiaj</string>
+    <string name="pl_review_help">Dotknij przycisku, aby zmienić tryb paska. Automatyczne poprawki wymagają sprawdzania po pauzie. Kontekst SI offline włącz osobno w korektorze. Autokorekta po spacji ma własne ustawienie.</string>
+    <string name="pl_line_desc">Niebieski oznacza poprawkę. Dotknij, by ją cofnąć. Fioletowy przywraca poprawkę. Przytrzymaj dowolne słowo, by wybrać wariant, wpisać słowo lub użyć gestu. Zielone słowo dopiszesz dotknięciem.</string>
     <string name="pl_line_expand">Rozwiń podgląd tekstu</string>
     <string name="pl_line_collapse">Zwiń podgląd tekstu</string>
     <string name="pl_line_cancel_desc">Anuluj zaznaczenie</string>

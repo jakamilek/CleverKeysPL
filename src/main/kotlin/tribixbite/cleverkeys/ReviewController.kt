@@ -26,6 +26,7 @@ internal class ReviewController(
     dark: Boolean,
     backdrop: Int,
     private val lineEnabled: Boolean,
+    private val policy: (ReviewEdit) -> Int,
     private val predict: (List<String>,List<String>) -> String?,
     private val alternatives: (ReviewEdit) -> List<String>,
     private val acceptWord: (ReviewEdit) -> Boolean
@@ -46,8 +47,22 @@ internal class ReviewController(
     private val handler = Handler(Looper.getMainLooper())
     private val panel = ReviewPanel(context,dark)
     private val client = ReviewClient(context)
-    private val line: ReviewLine? = if (lineEnabled) ReviewLine(top,dark,::tap,::choose,::skip,::append)
+    private val line: ReviewLine? = if (lineEnabled) ReviewLine(top,dark,::pick,::tap,::choose,::skip,::append)
         .apply { tapCancel = { deselect() } } else null
+    private val history = ReviewHistory()
+    private var savedEntries = emptyList<ReviewHistory.Entry>()
+    private fun render(doc: ReviewText, results: List<ReviewEdit>, next: String?) {
+        if (!hasLine() || line?.touching == true) return
+        history.observe(doc)
+        val tracked = history.entries.filter { it.visible }.associate { it.edit to it.applied }
+        val visible = (results.filterNot(history::blocked) + tracked.keys).sortedBy { it.start }
+        line?.display(doc,visible,next,tracked)
+    }
+
+    fun typed(edit: ReviewEdit, applied: Boolean) {
+        if (hasLine()) history.typed(edit,applied)
+    }
+
     private var marks = emptyList<ReviewEdit>()
     private var picked: ReviewEdit? = null
     private var prediction: String? = null
@@ -67,7 +82,7 @@ internal class ReviewController(
             prediction = null
             snapshot = doc
         }
-        line?.display(doc,marks,prediction)
+        render(doc,marks,prediction)
         if (!ReviewOps.mayAppend(doc)) return
         val id = revision
         task?.cancel(true)
@@ -79,7 +94,7 @@ internal class ReviewController(
             handler.post {
                 if (id == revision && hasLine() && picked == null && snapshot == doc && ic === connection()) {
                     prediction = word
-                    line?.display(doc,marks,word)
+                    render(doc,marks,word)
                 }
             }
         }
@@ -92,7 +107,7 @@ internal class ReviewController(
     }
     private fun fresh(e: ReviewEdit): Boolean {
         val doc = snapshot ?: return false
-        if (!hasLine() || editing || e !in marks || !ReviewOps.valid(doc,e)) return false
+        if (!hasLine() || editing || !ReviewOps.valid(doc,e)) return false
         if (connection()?.let { ReviewEditor.read(it) } != doc) {
             changed(true)
             message(R.string.review_stale)
@@ -102,7 +117,19 @@ internal class ReviewController(
     }
     private fun tap(e: ReviewEdit) {
         if (!fresh(e)) return
+        if (history.item(e) != null) {
+            val doc = snapshot ?: return
+            val after = ReviewOps.replace(doc,e,e.replacement,false) ?: return
+            write(connection() ?: return,doc,after,false,listOf(e))
+            return
+        }
         if (picked == e) { choose(e,e.replacement); return }
+        pick(e)
+    }
+
+    private fun pick(e: ReviewEdit) {
+        if (!fresh(e)) return
+        history.stop()
         handler.removeCallbacks(finalCheck)
         handler.removeCallbacks(automatic)
         client.cancel()
@@ -125,9 +152,10 @@ internal class ReviewController(
     }
     private fun skip(e: ReviewEdit) {
         if (picked != e || !fresh(e)) return
+        history.ignore(e)
         marks = marks-e
         deselect()
-        snapshot?.let { line?.display(it,marks,prediction) }
+        snapshot?.let { render(it,marks,prediction) }
         if (marks.isEmpty()) pending = null
         ready()
     }
@@ -137,7 +165,7 @@ internal class ReviewController(
         val ic = connection() ?: return
         val result = ReviewOps.replace(doc,e,value,typing) ?: return
         if (result.text == doc.text) { deselect(); return }
-        write(ic,doc,result,false)
+        write(ic,doc,result,false,listOf(e.copy(replacement=value)))
     }
     private fun choose(e: ReviewEdit, value: String) = choose(e,value,false)
 
@@ -283,7 +311,10 @@ internal class ReviewController(
         line?.show(visible)
         val appeared = visible && !active
         active = visible
-        if (!visible) { cancel(); client.close() } else if (appeared) changed(false)
+        if (!visible) { cancel(); client.close() } else if (appeared) {
+            if (hasLine()) connection()?.let { ReviewEditor.read(it) }?.let(history::observe)
+            changed(false)
+        }
     }
 
     private fun cancel() {
@@ -303,6 +334,8 @@ internal class ReviewController(
         client.close()
         line?.close()
         dismissed.clear()
+        history.clear()
+        savedEntries = emptyList()
         pending = null
         undo = null
         strip.removeOnLayoutChangeListener(layout)
@@ -332,7 +365,7 @@ internal class ReviewController(
         cancel()
         snapshot = null
         retries = 0
-        if (mutation) undo = null
+        if (mutation) { undo = null; savedEntries = emptyList() }
         marks = emptyList()
         prediction = null
         pending = null
@@ -350,7 +383,7 @@ internal class ReviewController(
             if (!open) retryInitialRead()
             return
         }
-        if (open) cancel() else client.cancel()
+        if (open) { cancel(); history.stop() } else client.cancel()
         val ic = connection() ?: run { if (!open) retryInitialRead(); return }
         val doc = ReviewEditor.read(ic)
         if (doc == null) {
@@ -364,6 +397,7 @@ internal class ReviewController(
         if (!open && doc.text.isEmpty() && snapshot == null) retryInitialRead()
         if (snapshot != doc) prediction = null
         snapshot = doc
+        if (hasLine()) history.observe(doc)
         val saved = pending?.takeIf { doc.text.startsWith(it.text,it.offset) &&
             (it.offset+it.text.length == doc.text.length || doc.text.getOrNull(it.offset+it.text.length)?.isWhitespace() == true) }
         val scope = when {
@@ -375,7 +409,7 @@ internal class ReviewController(
         if (scope == null || scope.text.isBlank()) {
             pending = null
             marks = emptyList()
-            line?.display(doc,marks,null)
+            render(doc,marks,null)
             ready()
             if (open) message(R.string.review_none)
             return
@@ -384,13 +418,14 @@ internal class ReviewController(
             !doc.text.endsWith('\n')) doc.text.trimEnd().length else -1
         if (!open && !terminal && doc.start == doc.end && doc.end == doc.text.length &&
             doc.text.trimEnd().lastOrNull()?.isLetter() == true) {
-            handler.postDelayed(finalCheck,1200)
+            handler.removeCallbacks(finalCheck)
+            handler.postDelayed(finalCheck,1700)
         }
         val ignored = dismissed.toSet()
         val id = revision
         if (open) state("#225CBA", R.string.review_busy)
         client.check(scope,end,lineEnabled || open) { raw ->
-                val edits = raw?.filter { ReviewOps.valid(doc,it) && (!ReviewOps.isWord(it) || acceptWord(it)) }
+                val edits = raw?.filter { (!lineEnabled || policy(it) != 0) && ReviewOps.valid(doc,it) && (!ReviewOps.isWord(it) || acceptWord(it)) }
                 val result = edits?.let {
                     if (open) scope to it else {
                         val parts = ReviewScope.parts(scope.text).map { r ->
@@ -405,8 +440,19 @@ internal class ReviewController(
                 }
                 if (closed || id != revision || !button.isShown || ic !== connection()) return@check
                 if (ReviewEditor.read(ic) != doc) { changed(true); return@check }
-                marks = result?.second.orEmpty()
-                line?.display(doc,marks,prediction)
+                if (line?.touching == true) return@check
+                if (!open && mode() == 2 && hasLine() && line?.visible == true && result != null) {
+                    val changes = history.plan(doc,result.second.filter { policy(it) == 2 },terminal)
+                    if (changes.isNotEmpty()) {
+                        val after = doc.edit(changes)
+                        if (after.text.length <= ReviewScope.MAX) {
+                            write(ic,doc,after,false,changes,automaticEdit=true)
+                            return@check
+                        }
+                    }
+                }
+                marks = result?.second.orEmpty().filterNot(history::blocked)
+                render(doc,marks,prediction)
                 if (result == null || result.second.isEmpty()) {
                     pending = null
                     ready()
@@ -427,10 +473,10 @@ internal class ReviewController(
                             pending = null
                             panel.dismiss()
                             marks = emptyList()
-                            line?.display(doc,marks,prediction)
+                            render(doc,marks,prediction)
                             ready()
                         }) { selected ->
-                            write(ic,doc,doc.edit(selected),false)
+                            write(ic,doc,doc.edit(selected),false,selected)
                         }
                     }.onFailure { message(R.string.review_unavailable) }
                 }
@@ -450,7 +496,8 @@ internal class ReviewController(
         write(ic,current,original,true)
     }
 
-    private fun write(ic: InputConnection, before: ReviewText, after: ReviewText, reverting: Boolean) {
+    private fun write(ic: InputConnection, before: ReviewText, after: ReviewText, reverting: Boolean,
+                      changes: List<ReviewEdit> = emptyList(), automaticEdit: Boolean = false) {
         cancel()
         editing = true
         pending = null
@@ -460,6 +507,7 @@ internal class ReviewController(
             editing = false
             if (error != null) {
                 undo = null
+                history.stop()
                 message(error)
                 changed(true)
             } else {
@@ -476,6 +524,16 @@ internal class ReviewController(
             val observed = ReviewEditor.read(ic)
             when (ReviewEditor.status(before,after,observed)) {
                 ReviewEditor.Status.APPLIED -> {
+                    if (hasLine()) {
+                        history.observe(before)
+                        val saved = history.entries
+                        when {
+                            reverting -> history.restore(after,savedEntries)
+                            changes.isNotEmpty() -> history.committed(after,changes,automaticEdit)
+                            else -> { history.observe(after); history.stop() }
+                        }
+                        savedEntries = if (reverting) emptyList() else saved
+                    }
                     snapshot = observed
                     undo = if (reverting) null else before to after
                     updated(ic)

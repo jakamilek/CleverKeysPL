@@ -793,6 +793,7 @@ class CleverKeysService : InputMethodService(),
                         _suggestionHandler.spellingApplied(it)
                     }, Color.red(backdrop)*299 + Color.green(backdrop)*587 + Color.blue(backdrop)*114 < 145000,
                     backdrop,cfg.polish_review_line,
+                    { edit -> cfg.reviewPolicy(edit) },
                     { words,seeds -> _suggestionHandler.linePrediction(info,words,seeds) },
                     { edit ->
                         val predictor = predCoordinator?.getWordPredictor()
@@ -805,6 +806,7 @@ class CleverKeysService : InputMethodService(),
                     })
                 _keyeventhandler.reviewTyping = { review?.typeWord(it) == true }
                 _inputCoordinator.reviewSwipe = { review?.captureSwipe() }
+                _suggestionHandler.reviewTyped = { edit,applied -> review?.typed(edit,applied) }
                 _suggestionHandler.hasReviewLine = { review?.hasLine() == true }
                 host.post { review?.shown() }
             }
@@ -926,7 +928,10 @@ class CleverKeysService : InputMethodService(),
         review = null
         if (::_keyeventhandler.isInitialized) _keyeventhandler.reviewTyping = null
         if (::_inputCoordinator.isInitialized) _inputCoordinator.reviewSwipe = null
-        if (::_suggestionHandler.isInitialized) _suggestionHandler.hasReviewLine = null
+        if (::_suggestionHandler.isInitialized) {
+            _suggestionHandler.reviewTyped = null
+            _suggestionHandler.hasReviewLine = null
+        }
     }
 
     private var digitStrip: LinearLayout? = null
