@@ -32,3 +32,4 @@ jobs:
           bash scripts/pl_tiny_context/v64/prepare.sh
       - name: Measure pretrained classifiers on CPU
         run: |
+          PYTHONPATH=scripts/pl_tiny_context:scripts/pl_tiny_context/v62 .env/bin/python -u scripts/pl_tiny_context/v64/run64.py "${{ matrix.model }}"
