@@ -25,11 +25,11 @@ class PolishSpellCheckerTest {
     }
 
     @Test fun reviewPunctuationAndWordsShareOneUndoSnapshot() {
-        val doc = ReviewText("Czy ktury",9,9)
+        val doc = ReviewText("Czy ktury.",10,10)
         val word = ReviewEdit(4,"ktury","który",ReviewKind.SPELLING)
-        val mark = ReviewEdit(9,"","?",ReviewKind.TERMINAL)
+        val mark = ReviewEdit(9,".","?",ReviewKind.TERMINAL,previewOnly=true)
         assertEquals(ReviewText("Czy który?",10,10),doc.edit(listOf(mark,word)))
-        assertTrue(ReviewOps.inside(ReviewScope(4,"ktury",false),mark))
+        assertTrue(ReviewOps.inside(ReviewScope(4,"ktury.",false),mark))
         assertFalse(ReviewOps.inside(ReviewScope(5,"tury",false),word))
     }
 

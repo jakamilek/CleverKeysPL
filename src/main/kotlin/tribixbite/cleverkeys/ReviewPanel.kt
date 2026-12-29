@@ -85,7 +85,7 @@ internal class ReviewPanel(private val ctx: Context, private val dark: Boolean) 
         body.addView(hint)
         val scroll = ScrollView(ctx).apply { addView(body) }
         root.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
-        val active = edits.toMutableSet()
+        val active = edits.filterNot { it.previewOnly }.toMutableSet()
         val footer = LinearLayout(ctx)
         val accept = label(R.string.review_apply) { if (active.isNotEmpty()) apply(edits.filter { it in active }) }
         footer.addView(label(R.string.review_reject, reject), LinearLayout.LayoutParams(0,-2,1f))
@@ -127,7 +127,7 @@ internal class ReviewPanel(private val ctx: Context, private val dark: Boolean) 
                 setTextColor(color(e.kind))
                 textSize = 15f
                 minHeight = dp(44)
-                isChecked = true
+                isChecked = e in active
                 text = ctx.getString(R.string.review_pair,fragment+e.old+after,fragment+e.replacement+after)
                 setOnCheckedChangeListener { _, on ->
                     if (on) active.add(e) else active.remove(e)

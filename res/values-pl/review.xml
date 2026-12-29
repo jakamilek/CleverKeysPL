@@ -27,7 +27,7 @@
     <string name="pl_review_punctuation">Interpunkcja</string>
     <string name="pl_review_suggest">Podpowiadaj</string>
     <string name="pl_review_apply">Poprawiaj</string>
-    <string name="pl_review_help">Dotknij przycisku, aby zmienić tryb paska. Automatyczne poprawki wymagają sprawdzania po pauzie. Kontekst SI offline włącz osobno w korektorze. Autokorekta po spacji ma własne ustawienie.</string>
+    <string name="pl_review_help">Dotknij przycisku, aby zmienić tryb paska. Automatyczne poprawki wymagają sprawdzania po pauzie. Kontekst SI offline włącz osobno w korektorze. Autokorekta po spacji ma własne ustawienie. Korektor nie dopisuje końca zdania. Dotknij propozycji . → ? lub ? → . na pasku, aby zmienić wpisany znak.</string>
     <string name="pl_line_desc">Niebieski oznacza poprawkę. Dotknij, by ją cofnąć. Fioletowy przywraca poprawkę. Przytrzymaj dowolne słowo, by wybrać wariant, wpisać słowo lub użyć gestu. Zielone słowo dopiszesz dotknięciem.</string>
     <string name="pl_line_expand">Rozwiń podgląd tekstu</string>
     <string name="pl_line_collapse">Zwiń podgląd tekstu</string>

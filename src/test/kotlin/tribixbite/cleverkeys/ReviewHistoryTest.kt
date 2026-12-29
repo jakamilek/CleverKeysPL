@@ -31,23 +31,22 @@ class ReviewHistoryTest {
         assertEquals(doc("🙂 żaba i żaba. Dalej. OK."),more.edit(listOf(redo)))
     }
 
-    @Test fun commaAndWordShiftIndependentlyAndTerminalCanBeUndone() {
+    @Test fun commaAndWordShiftIndependentlyWithoutInventingAnEnding() {
         val h = fresh()
         val d = doc("rzaba gdy pada")
         h.observe(d)
-        val changes = listOf(typo(0),ReviewEdit(5,"",",",ReviewKind.COMMA),
-            ReviewEdit(d.end,"","?",ReviewKind.TERMINAL))
-        val planned = h.plan(d,changes,true)
+        val changes = listOf(typo(0),ReviewEdit(5,"",",",ReviewKind.COMMA))
+        val guess = ReviewEdit(d.end,"","?",ReviewKind.TERMINAL)
+        assertFalse(ReviewOps.valid(d,guess))
+        val planned = h.plan(d,changes + guess,true)
         assertEquals(changes,planned)
         val applied = d.edit(planned)
-        assertEquals(doc("żaba, gdy pada?"),applied)
+        assertEquals(doc("żaba, gdy pada"),applied)
         h.committed(applied,planned,true)
         val comma = h.entries[1].edit
         val next = applied.edit(listOf(comma))
-        assertEquals(doc("żaba gdy pada?"),next)
+        assertEquals(doc("żaba gdy pada"),next)
         h.committed(next,listOf(comma),false)
-        val terminal = h.entries.first { it.edit.kind == ReviewKind.TERMINAL }.edit
-        assertEquals(doc("żaba gdy pada"),next.edit(listOf(terminal)))
         assertEquals(applied,next.edit(listOf(h.entries.last().edit)))
     }
 
@@ -95,43 +94,59 @@ class ReviewHistoryTest {
         assertTrue(h.plan(d,listOf(change),true).isEmpty())
     }
 
-    @Test fun sentenceEndPreservesTheSpaceInsertedByASwipe() {
-        val h = fresh()
-        val d = doc("Kiedy wracasz do domu ")
-        h.observe(d)
-        val q = ReviewEdit(d.end-1,"","?",ReviewKind.TERMINAL)
-        assertTrue(h.plan(d,listOf(q),false).isEmpty())
-        val changes = h.plan(d,listOf(q),true)
-        val fixed = d.edit(changes)
-        assertEquals(doc("Kiedy wracasz do domu? "),fixed)
-        h.committed(fixed,changes,true)
-        assertEquals(d,fixed.edit(listOf(h.entries.single().edit)))
+    private val punctuation by lazy {
+        val assets = java.io.File("src/main/assets/pl_tiny")
+        PolishReview.punctuation(assets.resolve("review.bin").inputStream(),
+            assets.resolve("v5.bin").inputStream())
     }
 
-    @Test fun weakSentenceBoundariesStayAsHintsWithTheShippedWeights() {
-        val model = java.io.File("src/main/assets/pl_tiny/v5.bin").inputStream().use {
-            ReviewV5(it,boundariesOnly=true)
+    private fun marks(s: String, offset: Int = 0, begins: Boolean = true) =
+        punctuation.suggest(ReviewScope(offset,s,begins)).filter { it.kind == ReviewKind.TERMINAL }
+
+    @Test fun unfinishedAndAlreadyCorrectTextNeverGetsAnEnding() {
+        for (s in listOf("Mamy bardzo dobry wynik", "To jest dobry kot", "Czy on jest w domu",
+            "Kiedy będziesz w domu", "Nie wiem, kiedy będziesz w domu", "Zapisał małe a")) {
+            for (tail in listOf("", " ", "  ", "\n", ",", "…", "...", "!", "?!", "??"))
+                assertTrue(s+tail,marks(s+tail).isEmpty())
         }
-        fun candidate(s: String) = model.reviewEnd(s.lowercase().split(' '),s.length)
-        for (s in listOf("Chcę sprawdzić jak będzie działać automatyczne",
-                "Zapisał małe a","To jest koniec pracy")) {
-            val hint = checkNotNull(candidate(s))
-            assertEquals(".",hint.replacement)
-            assertTrue(hint.previewOnly)
-            val h = fresh()
-            val d = doc(s)
-            h.observe(d)
-            assertTrue(h.plan(d,listOf(hint),true).isEmpty())
-            assertEquals(doc(s+"."),d.edit(listOf(hint)))
+        for (s in listOf("Kiedy będziesz w domu?", "Czy on jest w domu?",
+            "Nie wiem, kiedy będziesz w domu.", "Jesteś w domu?", "Kiedy wrócisz, zadzwoń.",
+            "Czy to jest ul. Długa?", "Czy to jest np.", "Czy to jest A.",
+            "Czy to jest 45,67.", "Czy to jest www.domena.pl.", "Czy to jest adres@test.pl."))
+            assertTrue(s,marks(s).isEmpty())
+        assertTrue(marks("kiedy będziesz w domu.",8,false).isEmpty())
+    }
+
+    @Test fun existingWrongSignNeedsConfirmationAndPreservesPositionsAndUndo() {
+        val s = "Czy on jest w domu. "
+        val original = doc(s)
+        val mark = marks(s).single()
+        assertTrue(mark.previewOnly)
+        assertEquals(".",mark.old)
+        assertEquals("?",mark.replacement)
+        val h = fresh()
+        h.observe(original)
+        for (settled in listOf(false,true)) {
+            assertTrue(h.plan(original,listOf(mark.copy(previewOnly=false)),settled).isEmpty())
         }
-        assertNull(candidate("Jeszcze nie wiem czy"))
-        assertNull(candidate("Mam pomysł i"))
-        assertNull(candidate("za kilka"))
-        for ((s,mark) in listOf("Mamy bardzo dobry wynik" to ".", "Czy on jest w domu" to "?")) {
-            val edit = checkNotNull(candidate(s))
-            assertEquals(mark,edit.replacement)
-            assertFalse(edit.previewOnly)
-        }
+        assertFalse(ReviewOps.valid(doc(s.trimEnd()+".."),mark))
+        assertNull(ReviewOps.replace(original,mark,"!",false))
+        val fixed = checkNotNull(ReviewOps.replace(original,mark,"?",false))
+        assertEquals(doc("Czy on jest w domu? "),fixed)
+        h.committed(fixed,listOf(mark),false)
+        assertEquals(original,fixed.edit(listOf(h.entries.single().edit)))
+    }
+
+    @Test fun repeatedReviewChecksPreviousSignsAndLeavesCurrentSentenceOpen() {
+        val s = "Kiedy będziesz w domu. Nie wiem, kiedy będziesz w domu? Czy on jest w domu"
+        val prefix = "🙂 "
+        val changes = marks(s,prefix.length)
+        assertEquals(listOf("?","."),changes.map { it.replacement })
+        assertTrue(changes.all { it.previewOnly })
+        val fixed = doc(prefix+s).edit(changes)
+        assertEquals(doc(prefix+"Kiedy będziesz w domu? Nie wiem, kiedy będziesz w domu. Czy on jest w domu"),fixed)
+        assertTrue(marks(fixed.text.drop(prefix.length)).isEmpty())
+        assertEquals("?",marks("Czy ktoś może mi pomóc.").single().replacement)
     }
 
     @Test fun reportNeedsAClauseAndRespectsAnExistingComma() {

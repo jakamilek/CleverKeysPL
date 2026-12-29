@@ -25,7 +25,6 @@ internal data class ReviewText(val text: String, val start: Int, val end: Int) {
         fun map(pos: Int): Int {
             var delta = 0
             for (e in sorted) {
-                if (pos == e.start && e.kind == ReviewKind.TERMINAL) delta += e.replacement.length
                 if (pos <= e.start) break
                 if (pos < e.start + e.old.length) return e.start + delta + minOf(pos - e.start, e.replacement.length)
                 delta += e.replacement.length - e.old.length
@@ -156,10 +155,15 @@ internal class PolishReview private constructor(private val data: ByteArray, pri
             val ms = letters.findAll(s).toList()
             val ws = ms.map { it.value.lowercase() }
             val base = scope.offset + range.first
-            val end = s.trimEnd().length
-            if (extra != null && base+end == pass.end && end > 0 && s[end-1].isLetter() &&
-                !s.contains('\n') && !s.endsWith("  ")) {
-                extra.reviewEnd(ws,pass.end)?.let { changes.add(it) }
+            // A pause, a newline or the end of a selection never supplies a sign.
+            if (extra != null && (range.first > 0 || scope.beginsSentence) && ms.isNotEmpty()) {
+                val pos = ms.last().range.last + 1
+                val mark = s.getOrNull(pos)
+                if (mark != null && mark in ".?" && pos == s.lastIndex &&
+                    ms.last().value.length > 1 && s.take(ms.first().range.first).isBlank() &&
+                    (mark != '.' || PolishAbbreviation.key(s) == null)) {
+                    extra.checkMark(ws,base+pos,mark,',' in s)?.let { changes.add(it) }
+                }
             }
             if (mode != Mode.ENDINGS) for (d in duplicates.findAll(s)) {
                 val g = d.groups[1]!!

@@ -8,7 +8,6 @@ import java.util.zip.GZIPInputStream
 internal data class ReviewGesture(val word: String, val choices: List<String>,
     val scores: Map<String, SwipeEvidence>)
 internal data class ReviewPass(
-    val end: Int = -1,
     val gestures: Map<Int,ReviewGesture> = emptyMap()
 )
 
@@ -50,33 +49,38 @@ internal class ReviewV5(input: InputStream, boundariesOnly: Boolean = false) {
     }
 
     companion object {
-        private val unfinished = setOf("i","a","ale","albo","lub","ani","czy","oraz",
-            "że","ze","bo","gdy","jeśli","kiedy","który","która","które","aby","żeby",
-            "od","do","za","pod","nad","przed","bez","na","nie","po","dla","jak")
+        private val questions = setOf("czy","kto","co","gdzie","kiedy","jak","dlaczego","czemu",
+            "ile","który","która","które","skąd","dokąd","komu","kogo","czego","czym","jaki","jaka","jakie")
         private val letterCues = setOf("małe","duże","wielkie","małą","dużą","wielką","literę","litera")
         fun letterName(words: List<String>, at: Int) = at > 0 && words[at].length == 1 &&
             words[at-1] in letterCues
     }
 
-    /** Separate the cost of showing a hint from the cost of changing the editor.
-     * Other callers (including abbreviation decisions) keep the original model. */
-    fun reviewEnd(words: List<String>, at: Int): ReviewEdit? {
-        if (words.size < 3) return null
-        val last = words.last()
-        val letter = letterName(words,words.lastIndex)
-        if (!letter && (last.length < 2 || last in unfinished)) return null
-        val completion = boundary(words,false)
-        val question = boundary(words,true)
-        val mark = when {
-            letter && question <= -16 -> "."
-            question >= 8 && completion >= 8 -> "?"
-            question <= -16 && completion >= -16 -> "."
-            else -> return null
+    /** Only review a real sign. Completion scores cannot express the writer's intent. */
+    fun checkMark(words: List<String>, at: Int, mark: Char, comma: Boolean): ReviewEdit? {
+        if (words.size !in 2..80 || mark !in ".?") return null
+        val first = words.first()
+        val target = when (mark) {
+            '.' -> {
+                // With a comma a leading "kiedy" can introduce a subordinate clause.
+                if (first !in questions || (comma && first != "czy") ||
+                    boundary(words,true) < 6) return null
+                "?"
+            }
+            else -> {
+                // Preserve intonation questions such as "Jesteś w domu?".
+                val start = when {
+                    words.take(2) == listOf("nie","wiem") -> 2
+                    words.take(2) == listOf("zastanawiam","się") -> 2
+                    first == "wiem" -> 1
+                    else -> return null
+                }
+                if (words.size < start+2 || words[start] !in questions ||
+                    boundary(words,true) >= 0) return null
+                "."
+            }
         }
-        // Low-margin boundaries, including many unfinished noun phrases, stay tappable.
-        val sure = if (mark == "?") question >= 32 && completion >= 16
-            else !letter && completion >= 24
-        return ReviewEdit(at,"",mark,ReviewKind.TERMINAL,previewOnly = !sure)
+        return ReviewEdit(at,mark.toString(),target,ReviewKind.TERMINAL,previewOnly=true)
     }
 
     private fun score(words: List<String>, i: Int, word: String): Int {

@@ -30,7 +30,7 @@ class PolishReviewService : Service() {
                 val b = request.data
                 val scope = ReviewScope(b.getInt("at"),requireNotNull(b.getString("text")),b.getBoolean("first"))
                 require(scope.offset in 0..ReviewScope.MAX && scope.text.length <= ReviewScope.MAX-scope.offset)
-                val result = PolishReviewEngine.get(this).review(scope,b.getInt("end",-1),b.getBoolean("words"))
+                val result = PolishReviewEngine.get(this).review(scope,b.getBoolean("words"))
                 val data = Bundle()
                 for ((i,e) in result.withIndex()) {
                     data.putBundle(i.toString(),Bundle().apply {
@@ -85,7 +85,7 @@ internal class ReviewClient(private val context: Context) : ServiceConnection {
         true
     })
 
-    fun check(scope: ReviewScope, end: Int, words: Boolean, done: (List<ReviewEdit>?) -> Unit) {
+    fun check(scope: ReviewScope, words: Boolean, done: (List<ReviewEdit>?) -> Unit) {
         cancel()
         callback = done
         queued = Message.obtain(null,1,serial,0).apply {
@@ -94,7 +94,6 @@ internal class ReviewClient(private val context: Context) : ServiceConnection {
                 putInt("at",scope.offset)
                 putString("text",scope.text)
                 putBoolean("first",scope.beginsSentence)
-                putInt("end",end)
                 putBoolean("words",words)
             }
         }

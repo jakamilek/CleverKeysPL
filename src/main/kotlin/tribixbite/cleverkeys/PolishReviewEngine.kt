@@ -37,8 +37,8 @@ internal class PolishReviewEngine private constructor(private val context: Conte
         return forms + selected
     }
 
-    fun review(scope: ReviewScope, end: Int, words: Boolean): List<ReviewEdit> {
-        val marks = punctuation.suggest(scope,ReviewPass(end)).toMutableList()
+    fun review(scope: ReviewScope, words: Boolean): List<ReviewEdit> {
+        val marks = punctuation.suggest(scope).toMutableList()
         if (words) {
             val engine = PolishSpellPack.current(context)
             if (engine != null) {

@@ -5,6 +5,13 @@ internal object ReviewOps {
 
     fun valid(doc: ReviewText, edit: ReviewEdit): Boolean {
         if (edit.start !in 0..doc.text.length || !doc.text.startsWith(edit.old,edit.start)) return false
+        if (edit.kind == ReviewKind.TERMINAL) {
+            val after = doc.text.getOrNull(edit.start+1)
+            return ((edit.old == "." && edit.replacement == "?") ||
+                (edit.old == "?" && edit.replacement == ".")) &&
+                doc.text.getOrNull(edit.start-1)?.isLetter() == true &&
+                (after == null || after.isWhitespace())
+        }
         if (!isWord(edit)) return true
         val end = edit.start+edit.old.length
         return edit.old.isNotEmpty() && doc.text.getOrNull(edit.start-1)?.isLetter() != true &&
@@ -13,6 +20,7 @@ internal object ReviewOps {
 
     fun replace(doc: ReviewText, edit: ReviewEdit, value: String, typing: Boolean): ReviewText? {
         if (!valid(doc,edit) || value.length > 48 || (isWord(edit) && !value.all(Char::isLetter))) return null
+        if (edit.kind == ReviewKind.TERMINAL && value != edit.replacement) return null
         val result = doc.edit(listOf(edit.copy(replacement=value)))
         if (result.text.length > ReviewScope.MAX) return null
         val caret = edit.start+value.length

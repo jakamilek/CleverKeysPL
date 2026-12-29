@@ -67,11 +67,11 @@ internal class ReviewHistory {
         if (!blocked(e)) put(Entry(e,false,false))
     }
 
-    fun plan(doc: ReviewText, edits: List<ReviewEdit>, terminal: Boolean): List<ReviewEdit> {
+    fun plan(doc: ReviewText, edits: List<ReviewEdit>, settled: Boolean): List<ReviewEdit> {
         if (!armed || doc.text != previous || doc.start != doc.end || doc.end != doc.text.length) return emptyList()
         val text = doc.text
         // Avoid committing a prefix of a word or resetting live composing suggestions.
-        if (text.lastOrNull()?.isLetter() == true && !terminal) return emptyList()
+        if (text.lastOrNull()?.isLetter() == true && !settled) return emptyList()
         val last = text.indexOfLast { !it.isLetter() } + 1
         val out = ArrayList<ReviewEdit>()
         var end = maxOf(floor,text.length-1024)
@@ -81,9 +81,7 @@ internal class ReviewHistory {
                 if (e.start >= last || e.replacement.length !in 1..48 ||
                     !e.replacement.all(Char::isLetter) || !e.old.all(Char::isLetter)) continue
             } else when (e.kind) {
-                ReviewKind.TERMINAL -> if (!terminal || e.start == 0 || !text[e.start-1].isLetter() ||
-                    (e.start != text.length && !(e.start == text.lastIndex && text.last() == ' ')) ||
-                    e.replacement !in listOf(".","?")) continue
+                ReviewKind.TERMINAL -> continue
                 ReviewKind.COMMA -> if (e.start+1 >= last || e.replacement != ",") continue
                 ReviewKind.DELETE -> if (e.old.any { it != ',' } || e.replacement.isNotEmpty()) continue
                 else -> continue

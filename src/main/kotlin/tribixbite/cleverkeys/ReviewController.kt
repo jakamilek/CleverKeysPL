@@ -131,7 +131,7 @@ internal class ReviewController(
     private fun pick(e: ReviewEdit) {
         if (!fresh(e)) return
         history.stop()
-        handler.removeCallbacks(finalCheck)
+        handler.removeCallbacks(settledCheck)
         handler.removeCallbacks(automatic)
         client.cancel()
         val key = ++token
@@ -208,8 +208,8 @@ internal class ReviewController(
     private var editing = false
     private var task: Future<*>? = null
     private var undo: Pair<ReviewText,ReviewText>? = null
-    private val finalCheck = Runnable {
-        if (!closed && !editing && mode()==2) checkText(false,false,true)
+    private val settledCheck = Runnable {
+        if (!closed && !editing && mode()==2) checkText(false,false,settled=true)
     }
     private var pending: ReviewScope? = null
     private val dismissed = LinkedHashSet<ReviewScope>()
@@ -378,22 +378,7 @@ internal class ReviewController(
         if (mode()==2) handler.postDelayed(automatic,300)
     }
 
-    // The preview is never a timer authorizing a write to a different snapshot.
-    private fun waitForEnd(ic: InputConnection, doc: ReviewText, mark: ReviewEdit) {
-        val id = revision
-        val selection = token
-        handler.postDelayed({
-            if (id != revision || selection != token || !hasLine() || line?.visible != true ||
-                line.touching || manualShift() || editing || picked != null || mode() != 2 ||
-                policy(mark) != 2 || mark !in marks || ic !== connection() || snapshot != doc ||
-                ReviewEditor.read(ic) != doc) return@postDelayed
-            val change = history.plan(doc,listOf(mark),true)
-            if (change.isEmpty() || doc.text.length >= ReviewScope.MAX) return@postDelayed
-            write(ic,doc,doc.edit(change),false,change,automaticEdit=true)
-        },3000L)
-    }
-
-    private fun checkText(open: Boolean, all: Boolean, terminal: Boolean = open) {
+    private fun checkText(open: Boolean, all: Boolean, settled: Boolean = false) {
         if (closed || editing || mode()==0 || picked != null || !active) return
         if (!button.isShown) {
             if (!open) retryInitialRead()
@@ -430,17 +415,16 @@ internal class ReviewController(
             if (open) message(R.string.review_none)
             return
         }
-        val end = if (terminal && doc.start == doc.end && doc.end == doc.text.length &&
-            !doc.text.endsWith('\n')) doc.text.trimEnd().length else -1
-        if (!open && !terminal && doc.start == doc.end && doc.end == doc.text.length &&
-            doc.text.trimEnd().lastOrNull()?.isLetter() == true) {
-            handler.removeCallbacks(finalCheck)
-            handler.postDelayed(finalCheck,1700)
+        // A second pass may correct earlier words while the last word stays open.
+        if (!open && !settled && doc.start == doc.end && doc.end == doc.text.length &&
+            doc.text.lastOrNull()?.isLetter() == true) {
+            handler.removeCallbacks(settledCheck)
+            handler.postDelayed(settledCheck,1700)
         }
         val ignored = dismissed.toSet()
         val id = revision
         if (open) state("#225CBA", R.string.review_busy)
-        client.check(scope,end,lineEnabled || open) { raw ->
+        client.check(scope,lineEnabled || open) { raw ->
                 val edits = raw?.filter { (!lineEnabled || policy(it) != 0) && ReviewOps.valid(doc,it) && (!ReviewOps.isWord(it) || acceptWord(it)) }
                 val result = edits?.let {
                     if (open) scope to it else {
@@ -463,16 +447,13 @@ internal class ReviewController(
                         e.kind != ReviewKind.TERMINAL && (e.kind != ReviewKind.COMMA ||
                             !doc.text.startsWith(" ze ",e.start) ||
                             auto.any { it.start == e.start+1 && it.old == "ze" && it.replacement == "że" })
-                    },terminal)
+                    },settled)
                     if (changes.isNotEmpty()) {
                         val after = doc.edit(changes)
                         if (after.text.length <= ReviewScope.MAX) {
                             write(ic,doc,after,false,changes,automaticEdit=true)
                             return@check
                         }
-                    }
-                    if (terminal) auto.singleOrNull { it.kind == ReviewKind.TERMINAL }?.let {
-                        waitForEnd(ic,doc,it)
                     }
                 }
                 marks = result?.second.orEmpty().filterNot(history::blocked)

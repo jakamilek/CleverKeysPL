@@ -395,25 +395,29 @@ clear_draft()
 shell('input','text','wracam%sze%ssklepu.')
 nodes=inspect('preposition control')
 verify('wracam ze sklepu.')
-# A weak classifier result is a visible suggestion even after the timer.
+# No timing threshold may insert or suggest an ending on an open sentence.
+for text in ('to jest dobry kot', 'mamy bardzo dobry wynik ', 'czy on jest w domu'):
+    clear_draft()
+    shell('input','text',text.replace(' ','%s'))
+    time.sleep(5.8)
+    nodes=inspect('open sentence')
+    verify(text)
+    preview=row(nodes,text.strip()).get('text').split('⟨')[0]
+    assert '.' not in preview and '?' not in preview,preview
+# Check the actual mark, keep the editor unchanged, then accept the hint.
+shell('input','text','.')
+nodes=inspect('check typed period')
+verify('czy on jest w domu.')
+proposal=row(nodes,'. → ?')
+a,b,c,d=bounds(proposal)
+touch(proposal,c-a-55)
+time.sleep(1)
+verify('czy on jest w domu?')
+undo_edit('czy on jest w domu.')
+# Manual punctuation still enables Shift on the next key.
 clear_draft()
-shell('input','text','to%sjest%sdobry%skot')
-time.sleep(5.5)
-nodes=inspect('weak boundary')
-verify('to jest dobry kot')
-assert '.' in row(nodes,'to jest dobry kot').get('text')
-# New text cancels a pending terminal write. Use one single shell input stream.
-clear_draft()
-shell('input','text','mamy%sbardzo%sdobry%swynik')
-time.sleep(2.6)
-shell('input','text','%skot.')
-time.sleep(3.2)
-verify('mamy bardzo dobry wynik kot.')
-# A strong terminal survives the longer delay. Inspect a real subsequent key tap.
-clear_draft()
-shell('input','text','mamy%sbardzo%sdobry%swynik%s')
-time.sleep(5.8)
-nodes=inspect('strong boundary')
+shell('input','text','mamy%sbardzo%sdobry%swynik.%s')
+nodes=inspect('user period')
 verify('mamy bardzo dobry wynik. ')
 touch(next(n for n in nodes if n.get('content-desc','').lower()=='a'))
 nodes=inspect('first key after period')

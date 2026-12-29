@@ -287,7 +287,12 @@ internal class ReviewLine(
         for (e in edits) {
             if (e.start < at || !ReviewOps.valid(item,e)) continue
             appendTo(e.start)
-            val shown = if (e.old.isEmpty()) "\u2009"+e.replacement+"\u2009" else e.old
+            val shown = when {
+                e.kind == ReviewKind.TERMINAL && history[e] == null ->
+                    ctx.getString(R.string.review_pair,e.old,e.replacement)
+                e.old.isEmpty() -> "\u2009"+e.replacement+"\u2009"
+                else -> e.old
+            }
             val tint = when (history[e]) {
                 true -> tone("#8EBFFF","#1558B1")
                 false -> tone("#D5B6FF","#6B3198")
