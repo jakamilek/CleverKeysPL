@@ -127,7 +127,7 @@ def member(folder,rows):
     state=load_file(str(path('model.safetensors')),device='cpu')
     print('PL64 keys',folder,list(state)[:6],list(state)[-6:])
     keys=model.state_dict()
-    first=next(k for k in keys if k.endswith('word_embeddings.weight'))
+    first=next(k for k in keys if k.endswith(('word_embeddings.weight','tok_embeddings.weight')))
     prefix=next(k[:-len(first)] for k in state if k.endswith(first))
     missing=[k for k in keys if prefix+k not in state]
     other=[(k,tuple(v.shape)) for k,v in state.items() if not k.startswith(prefix) or k[len(prefix):] not in keys]
@@ -144,6 +144,11 @@ def member(folder,rows):
     head=heads[0]
     weight=state[head].float()
     bias=state[head.removesuffix('weight')+'bias'].float()
+    # Both published members add a residual MLP before their output heads.
+    projection=torch.nn.Sequential(torch.nn.Linear(config.hidden_size,config.hidden_size),
+                 torch.nn.GELU(),torch.nn.LayerNorm(config.hidden_size,eps=1e-5))
+    projection.load_state_dict({k:state['trunk.'+k] for k in projection.state_dict()},strict=True)
+    projection.eval()
     del state
     tok=Tokenizer.from_file(str(path('tokenizer.json')))
     tok.no_truncation()
@@ -160,7 +165,8 @@ def member(folder,rows):
             hidden=model(input_ids=ids,attention_mask=mask).last_hidden_state
             for b,(words,_) in enumerate(batch):
                 pos=[docs[b].word_ids.index(i) for i in range(len(words))]
-                logits=torch.nn.functional.linear(hidden[b,pos],weight,bias)
+                h=hidden[b,pos]
+                logits=torch.nn.functional.linear(h+projection(h),weight,bias)
                 out.append(logits.softmax(-1).numpy())
             if start%600==0:print('PL64 processed',folder,start)
     return out
@@ -198,6 +204,7 @@ def restored(key,validation,tests):
             prob=member(folder,rows)
             results.append(prob)
             gc.collect()
-            report(folder+'-raw',prob)
+            own=json.loads(fetch(key,folder+'/vpunct_config.json').read_text())
+            report(folder,calibrated(prob,own))
         report(key,calibrated([(p+q)*0.5 for p,q in zip(*results,strict=True)],config))
     else: raise ValueError(key)
