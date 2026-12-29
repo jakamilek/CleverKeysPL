@@ -1988,7 +1988,7 @@ class SuggestionHandler(
                     // W8: no next-word candidates in a password field (the tier gate only sees
                     // the tracked mode, which lags the live EditorInfo before onStartInputView).
                     if (!passwordField) {
-                        appendNextWordToSwipeAlternates(bar, barWords, barScores, barMetas, editorInfo)
+                        if (hasReviewLine?.invoke() != true) appendNextWordToSwipeAlternates(bar, barWords, barScores, barMetas, editorInfo)
                     }
                 }
             }
@@ -2196,6 +2196,21 @@ class SuggestionHandler(
      * nothing survives the filters. The learned stores are read only when the learned tier is
      * open ([NextWordPredictor.candidatesFor]).
      */
+    internal var hasReviewLine: (() -> Boolean)? = null
+
+    /** Off the UI thread, using a snapshot of the editor instead of the previous field. */
+    internal fun linePrediction(info: EditorInfo, words: List<String>, seeds: List<String>): String? {
+        val tiers = nextWordTiers(info,words.isNotEmpty())
+        if (!tiers.showStatic) return null
+        val predictor = predictionCoordinator.getWordPredictor() ?: return null
+        val learned = if (tiers.useLearned) NextWordPredictor.candidatesFor(tiers,words,predictor)
+            .firstOrNull { !it.fromStaticSeed && it.word.all(Char::isLetter) }?.word else null
+        return learned ?: seeds.firstOrNull {
+            !it.equals(words.lastOrNull(),true) && !predictor.isWordDisabled(it) &&
+                predictor.isInDictionary(it,false)
+        }
+    }
+
     private fun generateNextWordCandidates(editorInfo: EditorInfo?): List<NextWordPredictor.Candidate>? {
         val contextWords = contextTracker.getContextWords().toList()
         val tiers = nextWordTiers(editorInfo, hasContext = contextWords.isNotEmpty())
@@ -2838,6 +2853,7 @@ class SuggestionHandler(
         editorInfo: EditorInfo?,
         contextOverride: List<String>? = null
     ) {
+        if (hasReviewLine?.invoke() == true) return
         val contextWords = contextOverride ?: contextTracker.getContextWords().toList()
         val tiers = nextWordTiers(editorInfo, hasContext = contextWords.isNotEmpty())
         if (!tiers.showStatic) return

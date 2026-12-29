@@ -177,6 +177,27 @@ def features(seq,i,types):
                 break
 
 
+def continuations(train):
+    # Derive short Polish continuations from the already pinned training split.
+    # Do not train across punctuation or include the dev set.
+    table = defaultdict(Counter)
+    for row in train:
+        before = []
+        for word,pos,_,_ in row:
+            if pos == "PROPN" or not 1 <= len(word) <= 32 or not set(word) <= set(ABC):
+                before.clear()
+                continue
+            for n in (1,2):
+                if len(before) >= n and word != before[-1]:
+                    table[" ".join(before[-n:])][word] += 1
+            before.append(word)
+    with (ROOT/"next.tsv").open("w",encoding="utf-8") as out:
+        for key in sorted(table):
+            best = [w for w,n in table[key].most_common(4) if n >= 2]
+            if best:
+                print(key,*best,sep="\t",file=out)
+
+
 def fit(train,dev):
     types = defaultdict(Counter)
     alternatives = Counter()
@@ -246,5 +267,6 @@ if __name__ == '__main__':
         folder = Path(tmp)
         train = download(folder,'train',CORPUS+'train.conllu','ac2ca65589af5789d2f18255fd80bb5cd07a7b278179e62165f1cf65bfc9acc2')
         dev = download(folder,'dev',CORPUS+'dev.conllu','70cd9b0b6360caa806e4c9380cdb5201f7419038832bf9d080051d4a143b1443')
+        continuations(corpus(train))
         fit(list(corpus(train)),list(corpus(dev)))
         dictionary(download(folder,'sgjp.gz',SOURCE,'756a395fe4ad771ad76eb2de8066010af304da15e3c85aa67003090c80af15f9'))
