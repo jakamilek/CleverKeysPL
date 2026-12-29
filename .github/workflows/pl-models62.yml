@@ -1,0 +1,52 @@
+name: Polish offline model comparison
+on:
+  push:
+    branches: [research/polish-review-v5]
+    paths:
+      - 'scripts/pl_tiny_context/v62/*.kt'
+      - 'scripts/pl_tiny_context/v62/cases.txt'
+      - '.github/workflows/pl-models62.yml'
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ORG_GRADLE_PROJECT_arm64Only: "true"
+      GRADLE_GUARD_XMX: 2048m
+      GRADLE_GUARD_METASPACE: 512m
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+      - name: Evaluate the current review components
+        run: |
+          python3 scripts/pl_tiny_context/spell58.py
+          chmod +x gradlew
+          cp scripts/pl_tiny_context/v62/Review62Test.kt src/test/kotlin/tribixbite/cleverkeys/
+          bash scripts/gradle-guard.sh runPureTests -PtestClass=Review62Test --stacktrace
+  catalog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Inspect public model metadata only
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request
+          for name in ['OrisTeam/ORIS-Bert-Small-C','allegro/herbert-base-cased',
+                       'Geotrend/distilbert-base-pl-cased','BartekK/distilHerBERT-base-cased',
+                       'OPI-PIB/pl-ModernBERT-base','sdadas/polish-distilroberta']:
+              try:
+                  with urllib.request.urlopen('https://huggingface.co/api/models/'+name,timeout=15) as f:
+                      m=json.load(f)
+                  print('CK62',name,m['sha'],m.get('cardData',{}).get('license'),m.get('config',{}).get('architectures'),
+                        [s['rfilename'] for s in m['siblings'] if s['rfilename'].endswith(('.json','.py','.bin','.safetensors'))][:15])
+              except OSError as e:
+                  print('Unavailable',name,e)
+          PY

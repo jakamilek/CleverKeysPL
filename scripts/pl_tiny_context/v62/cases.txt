@@ -1,0 +1,64 @@
+clause Podejrzewam, [że|ze] zapomnieli o terminie.
+clause Czy zabierzesz mnie [ze|że] sobą?
+clause Zakładam, [że|ze] jutro zdążymy.
+clause Wybiegliśmy [ze|że] szkoły przed południem.
+clause Powiedziała, [że|ze] autobus już odjechał.
+clause Rozmawiała [ze|że] znajomymi do rana.
+clause Szkoda, [że|ze] już wyjeżdżacie.
+clause Widok [ze|że] szczytu był piękny.
+clause Okazało się, [że|ze] klucze są w szufladzie.
+clause Wszystko jest [ze|że] mną w porządku.
+clause Myślę, [że|ze] możesz zaczekać.
+clause Czy ktoś [ze|że] świadków widział samochód?
+clause Cieszę się, [że|ze] masz czas.
+clause Zdjęłam kubki [ze|że] stołu.
+clause Potwierdzam, [że|ze] już zapłaciłem.
+clause Dostałem wiadomość [ze|że] sklepu.
+syntax Mam nadzieję na szybką [pomoc|pomóc].
+syntax Spróbuj mu [pomóc|pomoc] przy przeprowadzce.
+syntax Bardzo doceniam twoją [pomoc|pomóc].
+syntax Możemy ci jakoś [pomóc|pomoc] w pracy?
+syntax Poprosili sąsiadów o [pomoc|pomóc].
+syntax Chciałbym wreszcie komuś [pomóc|pomoc].
+syntax Zaoferowała mi [pomoc|pomóc] przy remoncie.
+syntax Trzeba im [pomóc|pomoc] natychmiast.
+syntax Ten [lek|lęk] kupisz bez recepty.
+syntax Ogarnął mnie nagły [lęk|lek] przed lotem.
+syntax Dostałem receptę na nowy [lek|lęk].
+syntax Dziecko odczuwało [lęk|lek] przed ciemnością.
+syntax Dwa [kutry|który] wpłynęły do portu.
+syntax To ten pies, [który|kutry] uciekł z ogrodu.
+syntax Na brzegu stały trzy [kutry|który] rybackie.
+syntax Mam bilet, [który|kutry] kupiłam rano.
+agreement To [moja|moją] nowa sąsiadka.
+agreement Spotkałeś [moją|moja] siostrę na targu?
+agreement Gdzie jest [twoja|twoją] torba?
+agreement Pojadę tam z [twoją|twoja] mamą.
+agreement Ta [droga|drogą] prowadzi do jeziora.
+agreement Wróciliśmy inną [drogą|droga] do domu.
+agreement Nadchodzi [dobra|dobrą] pogoda.
+agreement Znalazłam [dobrą|dobra] pracę.
+agreement To właśnie ja [chcę|chce] tam jechać.
+agreement Ona też [chce|chcę] zostać na noc.
+agreement Ja [mogę|może] odebrać paczkę.
+agreement On [może|mogę] zaczekać na zewnątrz.
+agreement Ta dziewczyna [pisze|piszę] do mnie codziennie.
+agreement Ja [piszę|pisze] tylko wieczorami.
+agreement Gdy ja [jadę|jadą] rowerem, dzieci biegną.
+agreement Dzieci [jadą|jadę] jutro na wycieczkę.
+meaning Kurier dostarczył dwie [paczki|pączki] do biura.
+meaning W cukierni kupiliśmy [pączki|paczki] z lukrem.
+meaning Muszę nadać te [paczki|pączki] na poczcie.
+meaning Babcia smaży [pączki|paczki] na tłusty czwartek.
+meaning Nasz [sad|sąd] jabłoniowy pięknie kwitnie.
+meaning Jutro [sąd|sad] ogłosi wyrok.
+meaning Posadziliśmy [sad|sąd] za domem.
+meaning Wniosek rozpatrzy [sąd|sad] rejonowy.
+meaning Narysuj [kąt|kat] prosty na kartce.
+meaning Dawniej [kat|kąt] wykonywał egzekucje.
+meaning Zmierz [kąt|kat] nachylenia dachu.
+meaning Skazańcowi towarzyszył [kat|kąt].
+meaning Chcę zwiedzić cały [świat|świąt].
+meaning Życzę wam spokojnych [świąt|świat].
+meaning Ten [świat|świąt] jest naprawdę mały.
+meaning Do [świąt|świat] zostały trzy dni.
