@@ -22,7 +22,7 @@ def extract(key, rows):
     print('PL64 encoder',key,rev,repr(info)[:420])
     assert model.config._commit_hash==rev and tok.is_fast
     assert not any(info.get(k) for k in ('missing_keys','mismatched_keys','error_msgs'))
-    assert all(k.startswith(('cls.','lm_head.','bert.pooler.','roberta.pooler.')) or k.endswith('position_ids')
+    assert all(k.startswith(('cls.','lm_head.')) or k in ('pooler.dense.bias','pooler.dense.weight','embeddings.position_ids')
                for k in info.get('unexpected_keys',[]))
     model.eval()
     features=[None]*len(rows)
