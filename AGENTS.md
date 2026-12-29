@@ -148,6 +148,17 @@ Only a disconnected probe gets a single retry within the original time limit.
 The interior-key fallback reuses the PolishSpelling worker and its display slot.
 Keep personal gesture observation out of ranking and keep :pl_spell off the swipe path.
 
+## Polish review line (v6.1)
+
+See [v6.1](scripts/pl_tiny_context/V61.md). ReviewHistory belongs to one editor
+session. Record inverse edits only after confirmation, retain the original
+occurrence and revalidate the text and caret before toggling. The existing
+space correction supplies a checked bookmark. A kept literal must remain
+protected. Keep automatic writes out of manual SI mode and hidden strips.
+Use the real API 35 probe in spell571.sh to exercise tap, hold and scrolling.
+Never train on or log private edits. Keep the synthetic comma replay separate
+from the Android UI test and from independent model evaluation.
+
 ## Polish review line (v6.0)
 
 [Review and next word](scripts/pl_tiny_context/V60.md) add a separate IME row

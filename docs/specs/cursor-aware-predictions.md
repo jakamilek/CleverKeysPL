@@ -1,5 +1,23 @@
 # Cursor-Aware Predictions
 
+## Polish review line v6.1
+
+[Automatic correction](../../scripts/pl_tiny_context/V61.md) supersedes the
+v6.0 tap sequence for confirmed edits. Tap an applied edit to restore the
+original and suppress that occurrence. Tap it again to redo. Hold a word
+to expose the alternatives and route a captured swipe or the first typed
+letter to the same editor range. A drag must cancel the hold. A pending
+suggestion can still be selected and accepted by a second tap.
+
+Keep the five category modes separate from the on-space correction and
+from the optional offline context switch in the spelling service. The
+automatic path requires the visible line, automatic SI and a collapsed
+end-of-field caret. Preserve the existing draft on initial attachment.
+History is bounded and scoped to the current editor. Recompute unaffected
+offsets for confirmed batches, clear invalid targets on overlapping edits
+and block automatic reapplication of a rejected edit. Ghost punctuation
+and the optional green continuation are never part of editor coordinates.
+
 ## Polish review line v6.0
 
 The [Polish review line](../../scripts/pl_tiny_context/V60.md) can operate even
