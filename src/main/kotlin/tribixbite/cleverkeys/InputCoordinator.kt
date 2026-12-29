@@ -254,6 +254,7 @@ class InputCoordinator(
      * running a divergent fallback.
      */
     private var swipeResultDelegate: SuggestionHandler? = null
+    internal var reviewSwipe: (() -> ((List<String>) -> Unit)?)? = null
 
     /** Wires the unified-swipe delegate (see [swipeResultDelegate]); set by KeyboardComponentGraph. */
     fun setSwipeResultDelegate(handler: SuggestionHandler?) {
@@ -577,6 +578,7 @@ class InputCoordinator(
         contextTracker.clearLastAutoInsertedWord()
 
         if (!config.swipe_typing_enabled) return
+        val replaceSelected = reviewSwipe?.invoke()
         // WP9 R-1 step 7: mode+layout-routed engine selection (swipe_engine_mode pref —
         // ctc (default) = CTC trie-beam on Latin layouts, geometric elsewhere;
         // geometric = SHARK2 everywhere). One engine owns each swipe end-to-end; both feed
@@ -587,11 +589,11 @@ class InputCoordinator(
         )) {
             SwipeEngineRouter.Engine.GEOMETRIC -> performGeometricSwipeTyping(
                 swipedKeys, swipePath, timestamps, ic, editorInfo, resources,
-                wasShiftActive, wasShiftLocked
+                wasShiftActive, wasShiftLocked, replaceSelected
             )
             SwipeEngineRouter.Engine.CTC -> performCtcSwipeTyping(
                 swipedKeys, swipePath, timestamps, ic, editorInfo, resources,
-                wasShiftActive, wasShiftLocked
+                wasShiftActive, wasShiftLocked, replaceSelected
             )
         }
     }
@@ -698,7 +700,8 @@ class InputCoordinator(
         editorInfo: EditorInfo?,
         resources: Resources,
         wasShiftActive: Boolean,
-        wasShiftLocked: Boolean
+        wasShiftLocked: Boolean,
+        replaceSelected: ((List<String>) -> Unit)?
     ) {
         if (swipePath.isNullOrEmpty() || timestamps == null) return
         val keyboard = keyboardView.getKeyboard() ?: return
@@ -726,7 +729,9 @@ class InputCoordinator(
             // so apply the SAME staleness guard the CTC decode callback uses — otherwise
             // this word would be committed into an unrelated field (audit M-2).
             if (isReplayInputStillCurrent(ic, editorInfo)) {
-                handlePredictionResults(
+                if (replaceSelected != null) {
+                    replaceSelected(result.words)
+                } else handlePredictionResults(
                     result.words, result.scores, ic, editorInfo, resources,
                     wasShiftActive, wasShiftLocked,
                     // M2: tag with the engine that ACTUALLY decoded (a hybrid/ctc-mode
@@ -788,7 +793,8 @@ class InputCoordinator(
         editorInfo: EditorInfo?,
         resources: Resources,
         wasShiftActive: Boolean,
-        wasShiftLocked: Boolean
+        wasShiftLocked: Boolean,
+        replaceSelected: ((List<String>) -> Unit)?
     ) {
         val language = predictionCoordinator.getDictionaryManager()?.getCurrentLanguage()
             ?: config.primary_language
@@ -808,7 +814,7 @@ class InputCoordinator(
             // it must never return without dispatching.
             performGeometricSwipeTyping(
                 swipedKeys, swipePath, timestamps, ic, editorInfo, resources,
-                wasShiftActive, wasShiftLocked
+                wasShiftActive, wasShiftLocked, replaceSelected
             )
             return
         }
@@ -846,7 +852,7 @@ class InputCoordinator(
         ) {
             performGeometricSwipeTyping(
                 swipedKeys, swipePath, timestamps, ic, editorInfo, resources,
-                wasShiftActive, wasShiftLocked
+                wasShiftActive, wasShiftLocked, replaceSelected
             )
             return
         }
@@ -875,7 +881,7 @@ class InputCoordinator(
                 if (isReplayInputStillCurrent(ic, editorInfo)) {
                     performGeometricSwipeTyping(
                         swipedKeys, swipePath, timestamps, ic, editorInfo, resources,
-                        wasShiftActive, wasShiftLocked
+                        wasShiftActive, wasShiftLocked, replaceSelected
                     )
                 } else if (BuildConfig.ENABLE_VERBOSE_LOGGING) {
                     android.util.Log.d(
@@ -890,7 +896,9 @@ class InputCoordinator(
             // both handles), so apply the SAME staleness guard as the geometric path
             // (audit M-2) — otherwise this word could commit into an unrelated field.
             if (isReplayInputStillCurrent(ic, editorInfo)) {
-                handlePredictionResults(
+                if (replaceSelected != null) {
+                    replaceSelected(result.words)
+                } else handlePredictionResults(
                     result.words, result.scores, ic, editorInfo, resources,
                     wasShiftActive, wasShiftLocked,
                     // M2: this dispatch IS the CTC adapter, so the tag is exact.

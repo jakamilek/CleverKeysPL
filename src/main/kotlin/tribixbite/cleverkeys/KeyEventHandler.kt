@@ -360,6 +360,7 @@ class KeyEventHandler(
 
     /** Dismiss a session's idle clipboard action on the first actual editor edit. */
     var onEditorTextMutation: (() -> Unit)? = null
+    internal var reviewTyping: ((String) -> Boolean)? = null
 
     /** A commit's cursor callback is not a user returning to an existing word. */
     fun noteEditorTextMutation(conn: InputConnection?) = noteMutation(conn, mayDelete = false)
@@ -583,7 +584,7 @@ class KeyEventHandler(
                         learningHooks?.onEditorWordBoundary(recv.getCurrentInputConnection())
                     }
                     val undo = key.getKeyevent() == KeyEvent.KEYCODE_DEL && !isKeyRepeat &&
-                        (if (undoDot() || undoPolishComma()) true
+                        (if (reviewTyping?.invoke("") == true || undoDot() || undoPolishComma()) true
                         else if (learningHooks?.canUndoTypedAutocorrect(
                             recv.getCurrentInputConnection(), recv.getCurrentEditorInfo()
                         ) == true) handleBackspaceUndoAutocorrect(requireExplicitMode = false)
@@ -837,6 +838,12 @@ class KeyEventHandler(
         }
 
         val conn = recv.getCurrentInputConnection() ?: return
+
+        if (reviewTyping?.invoke(text.toString()) == true) {
+            lastTypedChar = '\u0000'
+            autocap.typed(text)
+            return
+        }
 
         // #151 TSR: consult-and-clear the owed-trailing-space state on EVERY keystroke.
         // Non-null means a composing-less editor dropped the trailing space of the last
