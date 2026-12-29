@@ -1,0 +1,34 @@
+name: Polish punctuation restoration baselines
+on:
+  push:
+    branches: [research/polish-review-v5]
+    paths:
+      - '.github/workflows/pl-restorers64.yml'
+      - 'scripts/pl_tiny_context/v64/ready64.py'
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [dewpoint,restorer,kredor]
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DISABLE_XET: '1'
+      HF_HUB_DOWNLOAD_TIMEOUT: '120'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          sparse-checkout: |
+            scripts/pl_tiny_context
+            src/main/assets/pl_tiny
+          persist-credentials: false
+      - name: Fetch fixed Universal Dependencies releases
+        run: |
+          bash scripts/pl_tiny_context/v64/prepare.sh
+      - name: Measure pretrained classifiers on CPU
+        run: |
