@@ -1,11 +1,11 @@
 <resources>
     <string name="review_si">SI</string>
-    <string name="review_title">Interpunkcja SI</string>
-    <string name="review_settings">Dotknij SI, aby sprawdzić interpunkcję zdania lub zaznaczenia. Przytrzymaj, aby sprawdzić całe pole. W trybie automatycznym SI ocenia przecinki po 300 ms pauzy, a znak końcowy po 1,5 s. Pisownię i końcówki sprawdza osobna usługa Androida.</string>
+    <string name="review_title">Korekta tekstu SI</string>
+    <string name="review_settings">Dotknij SI, aby sprawdzić zdanie lub zaznaczenie. Przytrzymaj, aby sprawdzić całe pole. Analiza odbywa się lokalnie w procesie korektora. W trybie automatycznym uruchamia się po pauzie w pisaniu.</string>
     <string name="review_off">Wyłączona</string>
     <string name="review_manual">Na żądanie</string>
     <string name="review_auto">Po krótkiej pauzie w pisaniu</string>
-    <string name="review_idle">Sprawdź interpunkcję. Przytrzymaj, aby sprawdzić cały tekst.</string>
+    <string name="review_idle">Sprawdź zdanie. Przytrzymaj, aby sprawdzić cały tekst.</string>
     <string name="review_undo">Cofnij</string>
     <string name="review_busy">Sprawdzam</string>
     <string name="review_ready">Pokaż propozycje poprawek</string>
@@ -19,4 +19,17 @@
     <string name="review_stale">Sprawdź tekst ponownie. Nie udało się potwierdzić zmiany.</string>
     <string name="review_none">Brak propozycji zmian</string>
     <string name="review_unconfirmed">Aplikacja nie potwierdziła zapisu. Sprawdź tekst przed ponowną korektą.</string>
+    <string name="pl_line_title">Pasek korekty i kolejnego słowa</string>
+    <string name="pl_line_desc">Polski • Przy włączonych podpowiedziach i korekcie SI. Dotknij błędu, aby wybrać słowo. Dotknij ponownie, by je poprawić. Możesz też wpisać słowo lub wykonać gest. Czerwony oznacza pisownię, pomarańczowy słowo lub formę, a niebieski interpunkcję. Zielony wyraz dopiszesz dotknięciem.</string>
+    <string name="pl_line_expand">Rozwiń podgląd tekstu</string>
+    <string name="pl_line_collapse">Zwiń podgląd tekstu</string>
+    <string name="pl_line_cancel_desc">Anuluj zaznaczenie</string>
+    <string name="pl_line_delete">Usuń %1$s</string>
+    <string name="pl_line_skip">Pomiń</string>
+    <string name="pl_line_count">SI %1$d</string>
+    <string name="pl_line_cancel">×</string>
+    <string name="pl_line_accept">✓ %1$s</string>
+    <string name="pl_line_more">⌃</string>
+    <string name="pl_line_less">⌄</string>
+    <string name="pl_line_next">⟨ %1$s ⟩</string>
 </resources>

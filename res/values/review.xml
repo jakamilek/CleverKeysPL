@@ -1,11 +1,11 @@
 <resources>
     <string name="review_si">AI</string>
-    <string name="review_title">Polish AI punctuation</string>
-    <string name="review_settings">Tap to check punctuation in a sentence or selection. Hold for the entire field. In automatic mode, commas are checked after 300 ms and final punctuation after 1.5 s. Spelling and inflection are handled by the Android spelling service.</string>
+    <string name="review_title">Polish AI review</string>
+    <string name="review_settings">Tap AI to check a sentence or selection. Hold to check the entire field. Analysis runs locally in the checker process. Automatic checks run after a pause.</string>
     <string name="review_off">Off</string>
     <string name="review_manual">On demand</string>
     <string name="review_auto">After a short typing pause</string>
-    <string name="review_idle">Check punctuation. Hold for all text.</string>
+    <string name="review_idle">Check sentence. Hold for all text.</string>
     <string name="review_undo">Undo</string>
     <string name="review_busy">Checking</string>
     <string name="review_ready">Review suggestions</string>
@@ -19,4 +19,17 @@
     <string name="review_stale">Check the text again. The edit could not be verified.</string>
     <string name="review_none">No suggestions</string>
     <string name="review_unconfirmed">The app did not confirm the edit. Check the text before retrying.</string>
+    <string name="pl_line_title">Review and next word strip</string>
+    <string name="pl_line_desc">Polish • Requires predictions and AI review. Tap a mark to select a word. Tap again to correct it, type or swipe a replacement. Red marks spelling, orange marks word choice or form and blue marks punctuation. Tap the green word to append it.</string>
+    <string name="pl_line_expand">Expand text preview</string>
+    <string name="pl_line_collapse">Collapse text preview</string>
+    <string name="pl_line_cancel_desc">Cancel selection</string>
+    <string name="pl_line_delete">Remove %1$s</string>
+    <string name="pl_line_skip">Skip</string>
+    <string name="pl_line_count">AI %1$d</string>
+    <string name="pl_line_cancel">×</string>
+    <string name="pl_line_accept">✓ %1$s</string>
+    <string name="pl_line_more">⌃</string>
+    <string name="pl_line_less">⌄</string>
+    <string name="pl_line_next">⟨ %1$s ⟩</string>
 </resources>

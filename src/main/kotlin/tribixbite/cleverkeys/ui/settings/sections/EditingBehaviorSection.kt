@@ -17,6 +17,16 @@ import tribixbite.cleverkeys.ui.settings.saveSetting
 @Composable
 internal fun SettingsActivity.EditingFormatControls() {
     Text(stringResource(R.string.edit_format_header))
+    val line = remember { mutableStateOf(prefs.getBoolean("polish_review_line",true)) }
+    SettingsSwitch(
+        title = stringResource(R.string.pl_line_title),
+        description = stringResource(R.string.pl_line_desc),
+        checked = line.value,
+        onCheckedChange = {
+            line.value = it
+            saveSetting("polish_review_line",it)
+        }
+    )
     val selectedSpelling = remember { mutableStateOf(prefs.getBoolean("polish_selected_spelling",false)) }
     SettingsSwitch(
         title = stringResource(R.string.pl_selected_spelling),
@@ -88,6 +98,7 @@ internal fun SettingsActivity.EditingFormatControls() {
     Text(stringResource(R.string.edit_format_help))
     OutlinedButton(onClick = {
         val editor = prefs.edit()
+        editor.remove("polish_review_line")
         editor.remove("polish_selected_spelling")
         selectedSpelling.value = false
         editor.remove("polish_number_layer")
