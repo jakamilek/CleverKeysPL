@@ -43,6 +43,10 @@
               android:process=":pl_spell" android:exported="true"
               android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
 
+    <service android:name="tribixbite.cleverkeys.PolishReviewService"
+             android:process=":pl_spell" android:exported="false"
+             android:directBootAware="false" />
+
     <service android:name="tribixbite.cleverkeys.PolishStripService"
              android:process=":pl_spell" android:exported="false"
              android:directBootAware="false" />

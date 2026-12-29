@@ -76,20 +76,6 @@ internal object PolishSpellPack {
 
 /** The system binds in :pl_spell. Never start the IME, ML runtimes or learning stores. */
 class PolishSpellCheckerService : SpellCheckerService() {
-    private val endings by lazy {
-        try {
-            assets.open("pl_tiny/review.bin").use { PolishReview.endings(it) }
-        } catch (_: Exception) {
-            null // An unavailable grammar model must not disable spelling.
-        }
-    }
-
-    private val classifier by lazy {
-        try {
-            assets.open("pl_spell/context.tsv").use { PolishWordContext(it) }
-        } catch (_: Exception) { null }
-    }
-
     override fun createSession(): Session = PolishSession()
 
     private inner class PolishSession : Session() {
@@ -119,22 +105,15 @@ class PolishSpellCheckerService : SpellCheckerService() {
             val engine = dictionary()
             val grammar = engine != null && android.os.Build.VERSION.SDK_INT >= 31 &&
                 (supportedAttributes and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_GRAMMAR_ERROR) != 0
-            val contextual = grammar && engine?.forms != null &&
-                getSharedPreferences(PolishWordContext.PREFS, MODE_PRIVATE)
-                    .getBoolean(PolishWordContext.ENABLED,false)
             var remaining = 256
             return Array(textInfos.size) { i ->
                 val info = textInfos[i]
                 val text = info.text
                 val spans = if (remaining > 0) PolishSpellText.spans(text).take(remaining) else emptyList()
                 remaining -= spans.size
-                val forms = if (grammar && spans.isNotEmpty() && text.length <= 1024) {
-                    val endingsOnly = endings?.let { PolishSpellText.endingWords(text, spans, it) }.orEmpty()
-                    val dictionary = engine?.forms
-                    if (contextual && dictionary != null) {
-                        endingsOnly + classifier?.suggest(text, spans, dictionary).orEmpty()
-                    } else endingsOnly
-                } else emptyMap()
+                val forms = if (grammar && engine != null)
+                    PolishReviewEngine.get(this@PolishSpellCheckerService).grammar(text,spans,engine)
+                else emptyMap()
                 val answers = Array(spans.size) { j ->
                     val span = spans[j]
                     val word = text.substring(span.start, span.start + span.length)
