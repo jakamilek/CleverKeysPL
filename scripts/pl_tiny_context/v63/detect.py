@@ -127,7 +127,10 @@ class Detector:
         for keys in by_width.values():
             for i in range(0,len(keys),24):
                 batch = keys[i:i+24]
-                hidden = self.model(input_ids=torch.tensor([k[0] for k in batch]))[0]
+                ids = torch.tensor([k[0] for k in batch])
+                # The default expanded segment view is non-contiguous for batches.
+                # Quantized embeddings require explicit dense segment indices.
+                hidden = self.model(input_ids=ids,token_type_ids=torch.zeros_like(ids))[0]
                 states = torch.cat([hidden[j,list(k[1])] for j,k in enumerate(batch)])
                 probs = torch.nn.functional.linear(states,self.matrix,self.bias).log_softmax(-1)
                 assert torch.isfinite(probs).all()
