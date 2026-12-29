@@ -1,5 +1,17 @@
 # Feature Specification: Context Learning, Privacy Gate & Next-Word Prediction
 
+## Polish review line v6.0
+
+With the [Polish review line](../../scripts/pl_tiny_context/V60.md) active,
+keep the ordinary suggestion strip available for alternatives. Show at most
+one continuation after the preview text. Commit only on explicit tap at a
+verified end-of-text caret. Do not duplicate the continuation in swipe
+alternatives. Disabling the line restores the previous presentation.
+The offline seed table is generated from Polish-LFG training sentences by
+`scripts/pl_tiny_context/spell58.py` and supplemented by short Polish phrases.
+Keep the existing next-word switch, dictionary checks and privacy gates.
+The spelling process does not train a second next-word model.
+
 ## Feature Overview
 **Feature Name**: Persistent Context LM + On-Device Learning Privacy Gate + Next-Word Prediction + Pipeline Transparency + Learned-Data Manager
 **Priority**: P1

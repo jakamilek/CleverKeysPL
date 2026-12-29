@@ -1,5 +1,20 @@
 # Cursor-Aware Predictions
 
+## Polish review line v6.0
+
+The [Polish review line](../../scripts/pl_tiny_context/V60.md) can operate even
+when a host editor does not request Android spelling spans. It needs a readable
+editor snapshot, Polish suggestions and manual or automatic SI review.
+The first tap holds one edit by offset in that snapshot. The host selection
+stays intact. The second tap accepts the proposed change. Alternatives, the
+first typed letter and a captured swipe can also replace a selected word.
+For a typed letter the caret follows that letter. For the other choices the
+original caret is remapped across the change. Compare the full text and
+selection before submitting and confirm the result before offering undo.
+Dismiss the target on pane switches. Discard late responses from the previous
+selection, including asynchronous swipe retries. Preserve the existing
+selected-word action for actual selections in the editor.
+
 ## Polish spelling actions v5.8
 
 [Offline spelling and contextual review](../../scripts/pl_tiny_context/V58.md)

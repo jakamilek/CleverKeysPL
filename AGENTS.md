@@ -130,8 +130,8 @@ The [v5.7.2 strip](scripts/pl_tiny_context/V572.md) uses the same process via a
 non-exported Messenger service. A spelling action is independent of the ranked
 candidate list and rechecks the editor range on tap.
 Since [v5.7.3](scripts/pl_tiny_context/V573.md) this strip is opt-in and requires
-one whole selected word. The IME review model handles punctuation. Ending
-checks run in the system spelling service for clients supporting grammar.
+one whole word selected inside the host editor. The Android service reports
+spelling and grammar to editors that support them.
 Polish typed autocorrection shows the correction and literal together.
 Keeping the literal and adding it to the dictionary are separate actions.
 
@@ -147,6 +147,17 @@ independent of the direct session. Never draw local marks in the test editor.
 Only a disconnected probe gets a single retry within the original time limit.
 The interior-key fallback reuses the PolishSpelling worker and its display slot.
 Keep personal gesture observation out of ranking and keep :pl_spell off the swipe path.
+
+## Polish review line (v6.0)
+
+[Review and next word](scripts/pl_tiny_context/V60.md) add a separate IME row
+above the alternatives. Use the private PolishReviewService in :pl_spell for
+spelling, endings, optional context and punctuation. The IME owns the text
+snapshot, caret, visual target and undo. Never commit a delayed swipe through
+the ordinary append path once a review target was captured. A stale target
+expires on editor changes and on detaching the alternatives strip.
+Keep next.tsv generation tied to the same Polish-LFG training split.
+Exercise the review line with Android system spelling disabled in spell571.sh.
 
 ## Dictionary Manager large-list loading (2026-10-11)
 
