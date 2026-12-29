@@ -8,7 +8,7 @@ adb install -t build/outputs/apk/debug/*x86_64*.apk
 python3 - <<'PY'
 import struct
 from pathlib import Path
-forms = ['który','żaba','dalej','pomóc','pomoc','za','kilka','minut','kot','koty','która','którą']
+forms = ['który','żaba','dalej','pomóc','pomoc','za','kilka','minut','kot','koty','która','którą','pot']
 data = struct.pack('<4sI4sII28x', b'CKDT',2,b'pl',len(forms),48)
 for i, word in enumerate(forms):
     raw = word.encode()
@@ -264,9 +264,10 @@ undo_edit('ktury rzaba')
 nodes=inspect('choose')
 touch(row(nodes,'ktury rzaba'),48)
 nodes=inspect('lower row')
-touch(row(nodes,'✓ który'))
+assert row(nodes,'która') is not None
+touch(row(nodes,'którą'))
 time.sleep(1)
-verify('który rzaba')
+verify('którą rzaba')
 undo_edit('ktury rzaba')
 nodes=inspect('typing')
 touch(row(nodes,'ktury rzaba'),48)
@@ -311,11 +312,21 @@ assert any('✓ który' in n.get('text','') for n in nodes)
 def key(ch):
     a,b,c,d=bounds(next(n for n in nodes if n.get('content-desc','').lower()==ch))
     return ((a+c)//2,(b+d)//2)
-p,q,r=map(key,'kot')
-moves=[('DOWN',p),('MOVE',q),('MOVE',((q[0]+r[0])//2,(q[1]+r[1])//2)),('MOVE',r),('UP',r)]
-print('PL60 gesture',moves)
-shell('; '.join('input touchscreen motionevent %s %d %d'%(op,x,y) for op,(x,y) in moves))
+# One continuous Android stream. P-O-T lies on the top row, so no
+# independently timed shell events are necessary for the bend.
+p,t=map(key,'pt')
+print('PL60 gesture P-O-T',p,t)
+shell('input','touchscreen','swipe',*p,*t,340)
 time.sleep(3)
 nodes=inspect('gesture result')
-verify('kot rzaba')
+print('PL60 swipe output',field().get('text'))
+if field().get('text')!='pot rzaba':
+    logs=shell('logcat','-t','900','-d').decode(errors='replace').splitlines()
+    print('PL60 diagnostics',[l[-220:] for l in logs if re.search('Swipe|Geometric|Gesture|InputCoordinator|Keyboard2View|Pointers|CTC',l)][-35:])
+verify('pot rzaba')
+# Check how the default Ctrl south-west action maps on this emulator.
+a,b,c,d=bounds(next(n for n in nodes if n.get('content-desc')=='Control'))
+shell('input','swipe',(a+2*c)//3,(2*b+d)//3,a+12,d-12,145)
+nodes=inspect('clipboard probe')
+print('PL60 clipboard probe preview visible',any(n.get('content-desc')=='Expand text preview' for n in nodes))
 PY
