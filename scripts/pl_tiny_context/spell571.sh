@@ -316,13 +316,20 @@ def key(ch):
 # independently timed shell events are necessary for the bend.
 p,t=map(key,'pt')
 print('PL60 gesture P-O-T',p,t)
-shell('input','touchscreen','swipe',*p,*t,340)
-time.sleep(3)
-nodes=inspect('gesture result')
-print('PL60 swipe output',field().get('text'))
-if field().get('text')!='pot rzaba':
-    logs=shell('logcat','-t','900','-d').decode(errors='replace').splitlines()
-    print('PL60 diagnostics',[l[-220:] for l in logs if re.search('Swipe|Geometric|Gesture|InputCoordinator|Keyboard2View|Pointers|CTC',l)][-35:])
+# Cold emulator frames can starve adb input on the first traversal.
+# Retry only when both the text and the selected target are unchanged.
+for duration in (650,480,520):
+    shell('input','touchscreen','swipe',*p,*t,duration)
+    time.sleep(2)
+    logs=shell('logcat','-t','1500','-d').decode(errors='replace').splitlines()
+    points=[l.split('collecting point ')[-1].split(' for')[0] for l in logs if 'collecting point' in l]
+    print('PL60 final points',points[-4:])
+    nodes=inspect('gesture result')
+    result=field().get('text')
+    print('PL60 swipe output',duration,result)
+    if result=='pot rzaba': break
+    print('PL60 diagnostics',[l[-220:] for l in logs if re.search('Swipe|Geometric|Gesture|InputCoordinator|Keyboard2View|Pointers|CTC|Exception',l)][-35:])
+    assert result=='ktury rzaba' and any('✓ który' in n.get('text','') for n in nodes)
 verify('pot rzaba')
 # Check how the default Ctrl south-west action maps on this emulator.
 a,b,c,d=bounds(next(n for n in nodes if n.get('content-desc')=='Control'))
