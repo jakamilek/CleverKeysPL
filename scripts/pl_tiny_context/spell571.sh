@@ -8,7 +8,7 @@ adb install -t build/outputs/apk/debug/*x86_64*.apk
 python3 - <<'PY'
 import struct
 from pathlib import Path
-forms = ['który','żaba','dalej','pomóc','pomoc']
+forms = ['który','żaba','dalej','pomóc','pomoc','za','kilka','minut','kot','koty']
 data = struct.pack('<4sI4sII28x', b'CKDT',2,b'pl',len(forms),48)
 for i, word in enumerate(forms):
     raw = word.encode()
@@ -25,6 +25,7 @@ cat > pl-prefs.xml <<'XML'
     <string name="pref_primary_language">pl</string>
     <boolean name="word_prediction_enabled" value="true" />
     <boolean name="polish_selected_spelling" value="true" />
+    <boolean name="next_word_prediction_enabled" value="true" />
 </map>
 XML
 adb push pl-prefs.xml /data/local/tmp/pl-prefs.xml
@@ -218,6 +219,55 @@ def select_five(direction):
     print('STRIP selection bound', 'PolishStripService' in shell('dumpsys','activity','services','tribixbite.cleverkeys.debug').decode())
 assert 'PolishStripService' not in shell('dumpsys','activity','services','tribixbite.cleverkeys.debug').decode()
 print('STRIP idle typing did not bind the optional service')
+def inspect(label):
+    time.sleep(1.7)
+    shell('uiautomator','dump','--windows','/sdcard/line.xml')
+    nodes = list(ET.fromstring(adb('exec-out','cat','/sdcard/line.xml')).iter('node'))
+    print('PL60',label,[(n.get('text') or n.get('content-desc'),n.get('bounds')) for n in nodes
+        if n.get('package')=='tribixbite.cleverkeys.debug' and (n.get('text') or n.get('content-desc')) and
+        (len(n.get('text') or n.get('content-desc'))>1 or n.get('text')=='×')][-28:])
+    return nodes
+def bounds(n):
+    return list(map(int,re.findall(r'\d+',n.get('bounds'))))
+def touch(n,dx=None):
+    a,b,c,d=bounds(n)
+    shell('input','tap',(a+c)//2 if dx is None else a+dx,(b+d)//2)
+def row(nodes,needle):
+    return next(n for n in nodes if needle in n.get('text','') and n.get('class')=='android.widget.TextView')
+def verify(expected):
+    actual=field().get('text')
+    print('PL60 verified',actual)
+    assert actual==expected,(actual,expected)
+def undo_edit(expected):
+    nodes=inspect('undo')
+    touch(row(nodes,'Undo'))
+    time.sleep(1)
+    verify(expected)
+nodes=inspect('standalone')
+assert any(n.get('content-desc')=='Expand text preview' for n in nodes)
+touch(row(nodes,'ktury rzaba'),48)
+nodes=inspect('word selected')
+assert any('✓ który' in n.get('text','') for n in nodes)
+touch(row(nodes,'ktury rzaba'),48)
+time.sleep(1)
+verify('który rzaba')
+undo_edit('ktury rzaba')
+nodes=inspect('choose')
+touch(row(nodes,'ktury rzaba'),48)
+nodes=inspect('lower row')
+touch(row(nodes,'✓ który'))
+time.sleep(1)
+verify('który rzaba')
+undo_edit('ktury rzaba')
+nodes=inspect('typing')
+touch(row(nodes,'ktury rzaba'),48)
+nodes=inspect('type key')
+assert any('✓ który' in n.get('text','') for n in nodes)
+touch(next(n for n in nodes if n.get('content-desc')=='k'))
+time.sleep(1)
+verify('k rzaba')
+undo_edit('ktury rzaba')
+# Both previous undo edits restore the original caret.
 select_five('LEFT')
 tap_mark()
 after = field().get('text')
@@ -233,4 +283,13 @@ tap_mark()
 after = field().get('text')
 print('STRIP after second edit',after)
 assert 'który żaba' in after,after
+shell('input','keycombination','-t','80','KEYCODE_CTRL_LEFT','KEYCODE_A')
+time.sleep(0.5)
+shell('input','text','za%skilka')
+nodes=inspect('next word')
+verify('za kilka')
+target=row(nodes,'⟨ minut ⟩')
+touch(target,166)
+time.sleep(1)
+verify('za kilka minut')
 PY
