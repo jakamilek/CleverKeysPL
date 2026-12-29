@@ -1,0 +1,39 @@
+name: Polish blind correction on public text
+on:
+  push:
+    branches: [research/polish-review-v5]
+    paths:
+      - '.github/workflows/pl-blind63.yml'
+      - 'scripts/pl_tiny_context/v63/*.py'
+      - 'scripts/pl_tiny_context/v63/fresh.txt'
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [polbert, basev2]
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DISABLE_XET: '1'
+      HF_HUB_DOWNLOAD_TIMEOUT: '90'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          sparse-checkout: scripts/pl_tiny_context
+          persist-credentials: false
+      - name: Fetch public SGJP forms and test corpus
+        run: |
+          curl -fsSL --retry 3 --max-time 140 --max-filesize 50000000 https://download.sgjp.pl/morfeusz/20261213/sgjp-20261213.tab.gz -o sgjp.gz
+          curl -fsSL --retry 3 --max-time 90 --max-filesize 3000000 https://raw.githubusercontent.com/UniversalDependencies/UD_Polish-LFG/9a0be46202ce87f0a507f427c52594c863a197e2/pl_lfg-ud-test.conllu -o test.conllu
+      - name: Install CPU dependencies
+        run: |
+          python3 -m venv .env
+          .env/bin/pip install -q torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          .env/bin/pip install -q transformers==4.57.6 numpy==2.2.6 sacremoses==0.1.1 sentencepiece==0.2.1
+      - name: Scan complete sentences without marked positions
+        run: |
+          PYTHONPATH=scripts/pl_tiny_context/v62 .env/bin/python -u scripts/pl_tiny_context/v63/evaluate.py "${{ matrix.model }}"

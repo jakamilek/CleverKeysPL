@@ -1,0 +1,24 @@
+single Daj znać, kiedy [będziesz|bedziesz] na miejscu.
+single Czy możesz [wziąć|wziac] ze sobą ładowarkę?
+single Proszę o [wiadomość|wiadomosc] po spotkaniu.
+single Spotkajmy się za [godzinę|godzine] przy wejściu.
+single Mam jutro [ważną|ważna] rozmowę o pracę.
+single To jest [ważna|ważną] wiadomość dla wszystkich.
+single Właśnie [kończę|kończy] ostatnie zadanie i zaraz wychodzę.
+single Ona właśnie [kończy|kończę] pracę i wraca do domu.
+single Nie mogę znaleźć [kluczy|klucze] do mieszkania.
+single Połóż te [klucze|kluczy] na półce.
+single Wczoraj [byliśmy|bylismy] na obiedzie u rodziców.
+single Przed domem stoi [biały|biała] samochód.
+single Chodźmy do [parku|parki] przed kolacją.
+single Oba [parki|parku] są dziś otwarte.
+single Odpowiem na [każde|każdy] pytanie.
+single Czy [każdy|każde] pasażer ma bilet?
+double Nie [wiem|wien], czy [zdążę|zdaze] na pociąg.
+double Mam [nadzieję|nadzieje], że [przyjdziesz|przydziesz] jutro.
+double Nie [mogę|moge] teraz [rozmawiać|rozmawiac].
+double W [środę|srode] jadę do [szkoły|szkoly].
+double Mam [nową|nowa] [pracę|prace] w centrum.
+double Moja [siostra|siostrą] kupiła [nowy|nowe] telefon.
+double Zadzwoń do mnie [później|pozniej], gdy [wrócisz|wrocisz] do domu.
+double Będę na [miejscu|miejsca] za [pięć|piec] minut.
