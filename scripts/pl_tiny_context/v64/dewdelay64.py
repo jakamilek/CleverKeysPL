@@ -20,7 +20,7 @@ def run(delay):
     assert all(len(x) == pos+1+delay for (x, _), (_, _, pos, _) in zip(rows, examples))
 
     def measure(name, probs, config):
-        distributions = np.stack(calibrated(probs, config))
+        distributions = calibrated([probs], config)[0]
         assert distributions.shape == (len(examples), 5)
         assert np.isfinite(distributions).all()
         choices = distributions.argmax(axis=1)
