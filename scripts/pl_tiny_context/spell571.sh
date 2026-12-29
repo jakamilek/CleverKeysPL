@@ -8,7 +8,7 @@ adb install -t build/outputs/apk/debug/*x86_64*.apk
 python3 - <<'PY'
 import struct
 from pathlib import Path
-forms = ['który','żaba','dalej','pomóc','pomoc','za','kilka','minut','kot','koty']
+forms = ['który','żaba','dalej','pomóc','pomoc','za','kilka','minut','kot','koty','która','którą']
 data = struct.pack('<4sI4sII28x', b'CKDT',2,b'pl',len(forms),48)
 for i, word in enumerate(forms):
     raw = word.encode()
@@ -23,6 +23,8 @@ cat > pl-prefs.xml <<'XML'
 <?xml version="1.0" encoding="utf-8" standalone="yes" ?>
 <map>
     <string name="pref_primary_language">pl</string>
+    <string name="swipe_engine_mode">geometric</string>
+    <boolean name="swipe_typing_enabled" value="true" />
     <boolean name="word_prediction_enabled" value="true" />
     <boolean name="polish_selected_spelling" value="true" />
     <boolean name="next_word_prediction_enabled" value="true" />
@@ -244,7 +246,14 @@ def undo_edit(expected):
     time.sleep(1)
     verify(expected)
 nodes=inspect('standalone')
-assert any(n.get('content-desc')=='Expand text preview' for n in nodes)
+def expander(nodes):
+    return next(n for n in nodes if n.get('content-desc')=='Expand text preview')
+touch(expander(nodes))
+nodes=inspect('expanded')
+assert not any(n.get('content-desc')=='Expand text preview' for n in nodes)
+touch(next(n for n in nodes if n.get('content-desc')=='Collapse text preview'))
+nodes=inspect('collapsed')
+assert expander(nodes) is not None
 touch(row(nodes,'ktury rzaba'),48)
 nodes=inspect('word selected')
 assert any('✓ który' in n.get('text','') for n in nodes)
@@ -292,4 +301,21 @@ target=row(nodes,'⟨ minut ⟩')
 touch(target,166)
 time.sleep(1)
 verify('za kilka minut')
+shell('input','keycombination','-t','80','KEYCODE_CTRL_LEFT','KEYCODE_A')
+time.sleep(.6)
+shell('input','text','ktury%srzaba')
+nodes=inspect('gesture')
+touch(row(nodes,'ktury rzaba'),48)
+nodes=inspect('swipe target')
+assert any('✓ który' in n.get('text','') for n in nodes)
+def key(ch):
+    a,b,c,d=bounds(next(n for n in nodes if n.get('content-desc','').lower()==ch))
+    return ((a+c)//2,(b+d)//2)
+p,q,r=map(key,'kot')
+moves=[('DOWN',p),('MOVE',q),('MOVE',((q[0]+r[0])//2,(q[1]+r[1])//2)),('MOVE',r),('UP',r)]
+print('PL60 gesture',moves)
+shell('; '.join('input touchscreen motionevent %s %d %d'%(op,x,y) for op,(x,y) in moves))
+time.sleep(3)
+nodes=inspect('gesture result')
+verify('kot rzaba')
 PY
