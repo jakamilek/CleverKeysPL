@@ -790,10 +790,22 @@ class CleverKeysService : InputMethodService(),
                     {
                         _clipboardSuggestions?.dismiss()
                         _suggestionHandler.dismissStartupWords()
-                        _suggestionHandler.onEditorCursorChanged()
-                        _suggestionBar?.clearSuggestions()
-                    }, (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                        android.content.res.Configuration.UI_MODE_NIGHT_YES, backdrop)
+                        _suggestionHandler.spellingApplied(it)
+                    }, Color.red(backdrop)*299 + Color.green(backdrop)*587 + Color.blue(backdrop)*114 < 145000,
+                    backdrop,cfg.polish_review_line,
+                    { words,seeds -> _suggestionHandler.linePrediction(info,words,seeds) },
+                    { edit ->
+                        val predictor = predCoordinator?.getWordPredictor()
+                        if (predictor == null) emptyList() else PolishSuggestionOrder.nearbyForms(
+                            edit.replacement,edit.choices,predictor)
+                    },
+                    { edit ->
+                        predCoordinator?.getDictionaryManager()?.isUserWordIgnoringCase(edit.old) != true &&
+                            predCoordinator?.getWordPredictor()?.isWordDisabled(edit.replacement) != true
+                    })
+                _keyeventhandler.reviewTyping = { review?.typeWord(it) == true }
+                _inputCoordinator.reviewSwipe = { review?.captureSwipe() }
+                _suggestionHandler.hasReviewLine = { review?.hasLine() == true }
                 host.post { review?.shown() }
             }
             val bar = _suggestionBar
@@ -912,6 +924,9 @@ class CleverKeysService : InputMethodService(),
         spellingStrip = null
         review?.close()
         review = null
+        if (::_keyeventhandler.isInitialized) _keyeventhandler.reviewTyping = null
+        if (::_inputCoordinator.isInitialized) _inputCoordinator.reviewSwipe = null
+        if (::_suggestionHandler.isInitialized) _suggestionHandler.hasReviewLine = null
     }
 
     private var digitStrip: LinearLayout? = null

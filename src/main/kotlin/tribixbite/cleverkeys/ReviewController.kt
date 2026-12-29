@@ -24,7 +24,11 @@ internal class ReviewController(
     private val connection: () -> InputConnection?,
     private val updated: (InputConnection) -> Unit,
     dark: Boolean,
-    backdrop: Int
+    backdrop: Int,
+    private val lineEnabled: Boolean,
+    private val predict: (List<String>,List<String>) -> String?,
+    private val alternatives: (ReviewEdit) -> List<String>,
+    private val acceptWord: (ReviewEdit) -> Boolean
 ) {
     companion object {
         fun allowed(info: EditorInfo): Boolean =
@@ -36,12 +40,138 @@ internal class ReviewController(
                     InputType.TYPE_TEXT_VARIATION_NORMAL, InputType.TYPE_TEXT_VARIATION_LONG_MESSAGE,
                     InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE, InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
                 ) && info.packageName?.startsWith("com.termux") != true
-        private val executor = Executors.newSingleThreadExecutor { Thread(it,"PolishReview").apply { isDaemon = true } }
-        private var model: PolishReview? = null // worker thread only
+        private val executor = Executors.newSingleThreadExecutor { Thread(it,"PolishNext").apply { isDaemon = true } }
     }
     private val context = top.context
     private val handler = Handler(Looper.getMainLooper())
     private val panel = ReviewPanel(context,dark)
+    private val client = ReviewClient(context)
+    private val line: ReviewLine? = if (lineEnabled) ReviewLine(top,dark,::tap,::choose,::skip,::append)
+        .apply { tapCancel = { deselect() } } else null
+    private var marks = emptyList<ReviewEdit>()
+    private var picked: ReviewEdit? = null
+    private var prediction: String? = null
+    private var token = 0L
+    private val refresh = Runnable { refreshLine() }
+    fun hasLine() = line != null && !closed && active && mode()!=0
+    private fun refreshLine() {
+        if (!hasLine() || editing || picked != null || !button.isShown) return
+        val ic = connection() ?: return
+        val doc = ReviewEditor.read(ic) ?: run { line?.reset(); return }
+        if (doc != snapshot) {
+            marks = emptyList()
+            prediction = null
+            snapshot = doc
+        }
+        line?.display(doc,marks,prediction)
+        if (!ReviewOps.mayAppend(doc)) return
+        val id = revision
+        task?.cancel(true)
+        task = executor.submit {
+            val word = runCatching {
+                val words = NextWordPredictor.contextFromEditorText(doc.text.takeLast(160))
+                predict(words,PolishNext.get(context).options(words))
+            }.getOrNull() ?: return@submit
+            handler.post {
+                if (id == revision && hasLine() && picked == null && snapshot == doc && ic === connection()) {
+                    prediction = word
+                    line?.display(doc,marks,word)
+                }
+            }
+        }
+    }
+
+    private fun deselect() {
+        token++
+        picked = null
+        line?.select(null)
+    }
+    private fun fresh(e: ReviewEdit): Boolean {
+        val doc = snapshot ?: return false
+        if (!hasLine() || editing || e !in marks || !ReviewOps.valid(doc,e)) return false
+        if (connection()?.let { ReviewEditor.read(it) } != doc) {
+            changed(true)
+            message(R.string.review_stale)
+            return false
+        }
+        return true
+    }
+    private fun tap(e: ReviewEdit) {
+        if (!fresh(e)) return
+        if (picked == e) { choose(e,e.replacement); return }
+        handler.removeCallbacks(finalCheck)
+        handler.removeCallbacks(automatic)
+        client.cancel()
+        val key = ++token
+        picked = e
+        line?.select(e)
+        if (ReviewOps.isWord(e)) {
+            task?.cancel(true)
+            task = executor.submit {
+                val options = runCatching { alternatives(e) }.getOrDefault(emptyList())
+                handler.post {
+                    if (key == token && picked == e && options.isNotEmpty() && hasLine()) {
+                        val rich = e.copy(choices=(e.choices+options).distinct())
+                        marks = marks.map { if (it == e) rich else it }
+                        picked = rich
+                        snapshot?.let { line?.display(it,marks,prediction) }
+                        line?.select(rich)
+                    }
+                }
+            }
+        }
+    }
+    private fun skip(e: ReviewEdit) {
+        if (picked != e || !fresh(e)) return
+        marks = marks-e
+        deselect()
+        snapshot?.let { line?.display(it,marks,prediction) }
+        if (marks.isEmpty()) pending = null
+        ready()
+    }
+    private fun choose(e: ReviewEdit, value: String, typing: Boolean) {
+        if (picked != e || !fresh(e)) return
+        val doc = snapshot ?: return
+        val ic = connection() ?: return
+        val result = ReviewOps.replace(doc,e,value,typing) ?: return
+        if (result.text == doc.text) { deselect(); return }
+        write(ic,doc,result,false)
+    }
+    private fun choose(e: ReviewEdit, value: String) = choose(e,value,false)
+
+    /** Selection is local until submission. No long-lived selection in the host app. */
+    fun typeWord(text: String): Boolean {
+        val e = picked ?: return false
+        if (!ReviewOps.isWord(e) || !text.all(Char::isLetter)) { deselect(); return false }
+        choose(e,text,true)
+        return true
+    }
+
+    fun captureSwipe(): ((List<String>) -> Unit)? {
+        val e = picked ?: return null
+        if (!ReviewOps.isWord(e)) { deselect(); return null }
+        val id = ++token
+        return swipe@{ words ->
+            if (id != token || closed) return@swipe
+            val selected = picked ?: return@swipe
+            val word = words.firstOrNull { it.length in 1..48 && it.all(Char::isLetter) } ?: return@swipe
+            val value = if (selected.old.first().isUpperCase()) word.replaceFirstChar { it.uppercaseChar() } else word
+            choose(selected,value)
+        }
+    }
+    private fun append(word: String) {
+        if (word != prediction || !hasLine() || editing || picked != null) return
+        val doc = snapshot ?: return
+        val next = ReviewOps.append(doc,word) ?: return
+        write(connection() ?: return,doc,next,false)
+    }
+    private fun ready() {
+        when {
+            undo != null -> state("#19754C",R.string.review_undo)
+            marks.isNotEmpty() -> state("#FFB42D",R.string.review_ready)
+            else -> state()
+        }
+    }
     private var revision = 0L
     private var closed = false
     private var editing = false
@@ -91,7 +221,9 @@ internal class ReviewController(
         setOnLongClickListener { checkText(true,true); true }
     }
     private fun state(hex: String = idle, description: Int = R.string.review_idle) {
-        button.setText(if (undo == null) R.string.review_si else R.string.review_undo)
+        if (undo == null && description == R.string.review_ready && marks.isNotEmpty())
+            button.text = context.getString(R.string.pl_line_count,marks.size)
+        else button.setText(if (undo == null) R.string.review_si else R.string.review_undo)
         button.textSize = if (undo == null) 15f else 11f
         button.contentDescription = context.getString(description)
         button.backgroundTintList = null
@@ -131,9 +263,10 @@ internal class ReviewController(
             lp.leftMargin = margin
             strip.layoutParams = lp
         }
+        line?.show(visible)
         val appeared = visible && !active
         active = visible
-        if (!visible) cancel() else if (appeared) changed(false)
+        if (!visible) { cancel(); client.close() } else if (appeared) changed(false)
     }
 
     private fun cancel() {
@@ -142,12 +275,16 @@ internal class ReviewController(
         handler.removeCallbacksAndMessages(null)
         task?.cancel(true)
         task = null
+        client.cancel()
+        deselect()
         panel.dismiss()
     }
 
     fun close() {
         closed = true
         cancel()
+        client.close()
+        line?.close()
         dismissed.clear()
         pending = null
         undo = null
@@ -179,24 +316,24 @@ internal class ReviewController(
         snapshot = null
         retries = 0
         if (mutation) undo = null
-        if (undo != null) {
-            state("#19754C",R.string.review_undo)
-            return
+        marks = emptyList()
+        prediction = null
+        pending = null
+        if (hasLine()) {
+            line?.reset()
+            handler.postDelayed(refresh,65)
         }
-        if (mode() != 2 || pending == null) {
-            pending = null
-            state()
-        }
+        ready()
         if (mode()==2) handler.postDelayed(automatic,300)
     }
 
     private fun checkText(open: Boolean, all: Boolean, terminal: Boolean = open) {
-        if (closed || editing || mode()==0) return
+        if (closed || editing || mode()==0 || picked != null || !active) return
         if (!button.isShown) {
             if (!open) retryInitialRead()
             return
         }
-        cancel()
+        if (open) cancel() else client.cancel()
         val ic = connection() ?: run { if (!open) retryInitialRead(); return }
         val doc = ReviewEditor.read(ic)
         if (doc == null) {
@@ -222,7 +359,6 @@ internal class ReviewController(
         }
         val end = if (terminal && doc.start == doc.end && doc.end == doc.text.length &&
             !doc.text.endsWith('\n')) doc.text.trimEnd().length else -1
-        val pass = ReviewPass(end)
         if (!open && !terminal && doc.start == doc.end && doc.end == doc.text.length &&
             doc.text.trimEnd().lastOrNull()?.isLetter() == true) {
             handler.postDelayed(finalCheck,1200)
@@ -230,22 +366,32 @@ internal class ReviewController(
         val ignored = dismissed.toSet()
         val id = revision
         if (open) state("#225CBA", R.string.review_busy)
-        task = executor.submit {
-            val result = runCatching {
-                val m = model ?: context.assets.open("pl_tiny/review.bin").use { PolishReview.punctuation(it,context.assets.open("pl_tiny/v5.bin")) }.also { model=it }
-                if (open) scope to m.suggest(scope,pass) else m.latest(scope,ignored,pass) ?: (scope to emptyList())
-            }.getOrNull()
-            handler.post {
-                if (closed || id != revision || !button.isShown || ic !== connection()) return@post
-                if (ReviewEditor.read(ic) != doc) { changed(true); return@post }
+        client.check(scope,end,lineEnabled || open) { raw ->
+                val edits = raw?.filter { ReviewOps.valid(doc,it) && (!ReviewOps.isWord(it) || acceptWord(it)) }
+                val result = edits?.let {
+                    if (open) scope to it else {
+                        val parts = ReviewScope.parts(scope.text).map { r ->
+                            ReviewScope(scope.offset+r.first,scope.text.substring(r),true)
+                        }
+                        val kept = if (ignored.isEmpty()) it else it.filterNot { e ->
+                            ignored.any { part -> doc.text.startsWith(part.text,part.offset) && ReviewOps.inside(part,e) }
+                        }
+                        val latest = parts.lastOrNull { part -> kept.any { e -> ReviewOps.inside(part,e) } }
+                        (latest ?: scope) to kept
+                    }
+                }
+                if (closed || id != revision || !button.isShown || ic !== connection()) return@check
+                if (ReviewEditor.read(ic) != doc) { changed(true); return@check }
+                marks = result?.second.orEmpty()
+                line?.display(doc,marks,prediction)
                 if (result == null || result.second.isEmpty()) {
                     pending = null
-                    state()
+                    ready()
                     if (open) message(if (result==null) R.string.review_unavailable else R.string.review_none)
-                    return@post
+                    return@check
                 }
                 pending = result.first
-                state("#FFB42D",R.string.review_ready)
+                ready()
                 if (open) {
                     runCatching {
                         panel.show(top,scope,result.second,{
@@ -257,13 +403,14 @@ internal class ReviewController(
                             }
                             pending = null
                             panel.dismiss()
-                            state()
+                            marks = emptyList()
+                            line?.display(doc,marks,prediction)
+                            ready()
                         }) { selected ->
                             write(ic,doc,doc.edit(selected),false)
                         }
                     }.onFailure { message(R.string.review_unavailable) }
                 }
-            }
         }
     }
 
@@ -308,8 +455,9 @@ internal class ReviewController(
                 ReviewEditor.Status.APPLIED -> {
                     snapshot = observed
                     undo = if (reverting) null else before to after
-                    finish(null)
                     updated(ic)
+                    finish(null)
+                    changed(false)
                 }
                 ReviewEditor.Status.CONFLICT -> finish(R.string.review_stale)
                 ReviewEditor.Status.WAIT -> {

@@ -7,6 +7,49 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PolishSpellCheckerTest {
+    @Test fun reviewReplacesOnlyTheTouchedOccurrenceAndKeepsTheRest() {
+        val text = "🙂 rzaba, rzaba i kot"
+        val doc = ReviewText(text,text.length,text.length)
+        val issue = ReviewEdit(text.lastIndexOf("rzaba"),"rzaba","żaba",ReviewKind.SPELLING)
+        val corrected = checkNotNull(ReviewOps.replace(doc,issue,"żaba",false))
+        assertEquals("🙂 rzaba, żaba i kot",corrected.text)
+        assertEquals(corrected.text.length,corrected.start)
+        assertEquals("🙂 rzaba, żabą i kot",ReviewOps.replace(doc,issue,"żabą",false)?.text)
+        val typed = checkNotNull(ReviewOps.replace(doc,issue,"k",true))
+        assertEquals("🙂 rzaba, k i kot",typed.text)
+        assertEquals(issue.start+1,typed.start)
+        assertEquals(typed.start,typed.end)
+        assertNull(ReviewOps.replace(doc.copy(text=text.replace("rzaba","rzabami")),issue,"pies",true))
+        assertNull(ReviewOps.replace(doc,issue,"dwa wyrazy",true))
+        assertNull(ReviewOps.replace(doc,issue.copy(start=-1),"x",false))
+    }
+
+    @Test fun reviewPunctuationAndWordsShareOneUndoSnapshot() {
+        val doc = ReviewText("Czy ktury",9,9)
+        val word = ReviewEdit(4,"ktury","który",ReviewKind.SPELLING)
+        val mark = ReviewEdit(9,"","?",ReviewKind.TERMINAL)
+        assertEquals(ReviewText("Czy który?",10,10),doc.edit(listOf(mark,word)))
+        assertTrue(ReviewOps.inside(ReviewScope(4,"ktury",false),mark))
+        assertFalse(ReviewOps.inside(ReviewScope(5,"tury",false),word))
+    }
+
+    @Test fun continuationAppendsAtTheEndOnlyAndDoesNotDoubleSpaces() {
+        val seeds = PolishNext(null)
+        assertEquals("za",seeds.options(listOf("w","domu")).first())
+        assertEquals("kilka",seeds.options(listOf("domu","za")).first())
+        assertEquals("minut",seeds.options(listOf("za","kilka")).first())
+        for (s in listOf("Będę w domu","Będę w domu ")) {
+            val doc = ReviewText(s,s.length,s.length)
+            val added = checkNotNull(ReviewOps.append(doc,"za"))
+            assertEquals("Będę w domu za",added.text)
+            assertEquals(added.text.length,added.start)
+            assertNull(ReviewOps.append(doc.copy(start=1,end=1),"za"))
+            assertNull(ReviewOps.append(doc.copy(start=0),"za"))
+        }
+        assertNull(ReviewOps.append(ReviewText("Hej!",4,4),"za"))
+        assertNull(ReviewOps.append(ReviewText("",0,0),"za"))
+    }
+
     private fun pack(vararg words: String): ByteArray {
         val b = ByteBuffer.allocate(4096).order(ByteOrder.LITTLE_ENDIAN)
         b.putInt(0x54444b43).putInt(2).putInt(0x6c70).putInt(words.size).putInt(48)
