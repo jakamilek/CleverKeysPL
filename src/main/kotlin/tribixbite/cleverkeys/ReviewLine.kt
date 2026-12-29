@@ -124,7 +124,7 @@ internal class ReviewLine(
         draw()
     }
 
-    fun select(edit: ReviewEdit?) {
+    fun select(edit: ReviewEdit?, extra: List<String> = emptyList()) {
         active = edit
         top.removeView(alternatives)
         alternatives.removeAllViews()
@@ -157,14 +157,14 @@ internal class ReviewLine(
                 else -> ctx.getString(R.string.pl_line_accept,edit.replacement)
             }
             action(row,label,true) { choose(edit,edit.replacement) }
-            for (word in edit.choices.distinct().filter { it != edit.replacement && it != edit.old }.take(5))
+            for (word in (edit.choices+extra).distinct().filter { it != edit.replacement && it != edit.old }.take(5))
                 action(row,word) { choose(edit,word) }
             action(row,ctx.getString(R.string.pl_line_skip)) { skip(edit) }
             action(alternatives,ctx.getString(R.string.pl_line_cancel)) { tapCancel?.invoke() }
             alternatives.getChildAt(1).contentDescription = ctx.getString(R.string.pl_line_cancel_desc)
             top.addView(alternatives,FrameLayout.LayoutParams(-1,-1))
         }
-        draw(true)
+        if (extra.isEmpty()) draw(true)
     }
     var tapCancel: (() -> Unit)? = null
 

@@ -58,6 +58,10 @@ internal class ReviewController(
         if (!hasLine() || editing || picked != null || !button.isShown) return
         val ic = connection() ?: return
         val doc = ReviewEditor.read(ic) ?: run { line?.reset(); return }
+        if (undo != null && undo?.second?.text != doc.text) {
+            undo = null
+            state()
+        }
         if (doc != snapshot) {
             marks = emptyList()
             prediction = null
@@ -111,11 +115,9 @@ internal class ReviewController(
                 val options = runCatching { alternatives(e) }.getOrDefault(emptyList())
                 handler.post {
                     if (key == token && picked == e && options.isNotEmpty() && hasLine()) {
-                        val rich = e.copy(choices=(e.choices+options).distinct())
-                        marks = marks.map { if (it == e) rich else it }
-                        picked = rich
-                        snapshot?.let { line?.display(it,marks,prediction) }
-                        line?.select(rich)
+                        // Keep the text spans and selected word stable for the second tap.
+                        val extra = options.filter { it !in e.choices && it != e.replacement && it != e.old }
+                        if (extra.isNotEmpty()) line?.select(e,extra)
                     }
                 }
             }
@@ -224,7 +226,11 @@ internal class ReviewController(
         if (undo == null && description == R.string.review_ready && marks.isNotEmpty())
             button.text = context.getString(R.string.pl_line_count,marks.size)
         else button.setText(if (undo == null) R.string.review_si else R.string.review_undo)
-        button.textSize = if (undo == null) 15f else 11f
+        button.textSize = when {
+            undo != null || marks.size >= 100 -> 11f
+            marks.size >= 10 -> 12f
+            else -> 15f
+        }
         button.contentDescription = context.getString(description)
         button.backgroundTintList = null
         button.setTextColor(if (description == R.string.review_ready) Color.BLACK else Color.WHITE)
@@ -239,7 +245,18 @@ internal class ReviewController(
     private val layout = View.OnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> sync() }
     private val attach = object: View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) { shown() }
-        override fun onViewDetachedFromWindow(v: View) { slot.visibility = View.GONE; active = false; cancel() }
+        override fun onViewDetachedFromWindow(v: View) {
+            // The clipboard/emoji pane removes the underlying scroll view.
+            // Retire its target before that pane can receive a key or a gesture.
+            active = false
+            slot.visibility = View.GONE
+            cancel()
+            line?.show(false)
+            client.close()
+            snapshot = null
+            marks = emptyList()
+            prediction = null
+        }
     }
     init {
         val m = (4*context.resources.displayMetrics.density).toInt()
@@ -311,7 +328,7 @@ internal class ReviewController(
     }
 
     fun changed(mutation: Boolean) {
-        if (closed || editing) return
+        if (closed || editing || !active) return
         cancel()
         snapshot = null
         retries = 0
@@ -337,23 +354,29 @@ internal class ReviewController(
         val ic = connection() ?: run { if (!open) retryInitialRead(); return }
         val doc = ReviewEditor.read(ic)
         if (doc == null) {
+            snapshot = null
+            line?.reset()
             pending = null
             state()
             if (open) message(R.string.review_unavailable) else retryInitialRead()
             return
         }
         if (!open && doc.text.isEmpty() && snapshot == null) retryInitialRead()
+        if (snapshot != doc) prediction = null
         snapshot = doc
         val saved = pending?.takeIf { doc.text.startsWith(it.text,it.offset) &&
             (it.offset+it.text.length == doc.text.length || doc.text.getOrNull(it.offset+it.text.length)?.isWhitespace() == true) }
         val scope = when {
             !open -> ReviewScope.paused(doc)
+            all && doc.text.isNotBlank() -> ReviewScope(0,doc.text,true)
             !all && doc.start == doc.end && saved != null -> saved
             else -> ReviewScope.of(doc,all,false)
         }
         if (scope == null || scope.text.isBlank()) {
             pending = null
-            state()
+            marks = emptyList()
+            line?.display(doc,marks,null)
+            ready()
             if (open) message(R.string.review_none)
             return
         }
