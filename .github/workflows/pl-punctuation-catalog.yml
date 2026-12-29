@@ -1,0 +1,35 @@
+name: Polish punctuation model availability
+on:
+  push:
+    branches: [research/polish-review-v5]
+    paths: ['.github/workflows/pl-punctuation-catalog.yml']
+permissions: {}
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Inspect public data formats and calibration metadata
+        run: |
+          python3 - <<'PY'
+          import json,urllib.request,hashlib
+          def get(url):
+              with urllib.request.urlopen(url,timeout=12) as res:
+                  return json.load(res)
+          for name in ['tomekceszke/polish-punctuation-restorer','valkayuh/dewpoint','seamon67/Dewpoint',
+                       'kredor/punctuate-all','oliverguhr/fullstop-punctuation-multilingual-sonar-base',
+                       '1-800-BAD-CODE/xlm-roberta_punctuation_fullstop_truecase','sdadas/byt5-text-correction']:
+              try:
+                  info=get('https://huggingface.co/api/models/'+name)
+                  files=[s['rfilename'] for s in info['siblings']]
+                  print('MODEL',name,info['sha'],info.get('cardData',{}).get('license'),files[:50])
+                  for file in ('ensemble_config.json','config.json','mmbert-base/config.json','xlm-roberta-large/config.json'):
+                      if file not in files: continue
+                      c=get('https://huggingface.co/'+name+'/resolve/'+info['sha']+'/'+file)
+                      print('FORMAT',name,file,list(c)[:45],str(c.get('id2label'))[:300])
+                      if 'dewpoint' in name.lower():
+                          for k,v in c.items():
+                              print('FIELD',k,str(v.get('pl') if isinstance(v,dict) and 'pl' in v else v)[:400])
+              except (OSError,ValueError) as e:
+                  print('Unavailable',name,e)
+          PY
