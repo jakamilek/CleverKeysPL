@@ -48,7 +48,14 @@ internal fun SettingsActivity.EditingFormatControls() {
             val action = actions[index]
             OutlinedButton(onClick = {
                 action.value = (action.value+1)%3
-                saveSetting(key,action.value)
+                when (key) {
+                    "pl_review_spelling" -> saveSetting("pl_review_spelling",action.value)
+                    "pl_review_accents" -> saveSetting("pl_review_accents",action.value)
+                    "pl_review_endings" -> saveSetting("pl_review_endings",action.value)
+                    "pl_review_context" -> saveSetting("pl_review_context",action.value)
+                    "pl_review_punctuation" -> saveSetting("pl_review_punctuation",action.value)
+                    else -> Unit
+                }
             }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(title)+" · "+stringResource(labels[action.value]))
             }

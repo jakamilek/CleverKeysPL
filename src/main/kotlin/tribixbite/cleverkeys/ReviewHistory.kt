@@ -81,7 +81,9 @@ internal class ReviewHistory {
                 if (e.start >= last || e.replacement.length !in 1..48 ||
                     !e.replacement.all(Char::isLetter) || !e.old.all(Char::isLetter)) continue
             } else when (e.kind) {
-                ReviewKind.TERMINAL -> if (!terminal || e.start != text.length || e.replacement !in listOf(".","?")) continue
+                ReviewKind.TERMINAL -> if (!terminal || e.start == 0 || !text[e.start-1].isLetter() ||
+                    (e.start != text.length && !(e.start == text.lastIndex && text.last() == ' ')) ||
+                    e.replacement !in listOf(".","?")) continue
                 ReviewKind.COMMA -> if (e.start+1 >= last || e.replacement != ",") continue
                 ReviewKind.DELETE -> if (e.old.any { it != ',' } || e.replacement.isNotEmpty()) continue
                 else -> continue

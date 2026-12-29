@@ -94,4 +94,17 @@ class ReviewHistoryTest {
         h.restore(d,emptyList())
         assertTrue(h.plan(d,listOf(change),true).isEmpty())
     }
+
+    @Test fun sentenceEndPreservesTheSpaceInsertedByASwipe() {
+        val h = fresh()
+        val d = doc("Kiedy wracasz do domu ")
+        h.observe(d)
+        val q = ReviewEdit(d.end-1,"","?",ReviewKind.TERMINAL)
+        assertTrue(h.plan(d,listOf(q),false).isEmpty())
+        val changes = h.plan(d,listOf(q),true)
+        val fixed = d.edit(changes)
+        assertEquals(doc("Kiedy wracasz do domu? "),fixed)
+        h.committed(fixed,changes,true)
+        assertEquals(d,fixed.edit(listOf(h.entries.single().edit)))
+    }
 }

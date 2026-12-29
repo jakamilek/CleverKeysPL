@@ -292,6 +292,11 @@ object SettingsValidation {
      * accepted unchanged, matching the legacy validator's `else -> true`.
      */
     private val INT_RANGES: Map<String, IntRange> = buildMap {
+        put("pl_review_spelling", 0..2)
+        put("pl_review_accents", 0..2)
+        put("pl_review_endings", 0..2)
+        put("pl_review_context", 0..2)
+        put("pl_review_punctuation", 0..2)
         put("herbert_context_words", 1..64)
         put("herbert_wait_ms", 100..1000)
         put("backspace_tap_mode", EditBehaviorRanges.BACKSPACE_TAP_MODE)
@@ -486,6 +491,7 @@ object SettingsValidation {
      * type-mismatch detection when a Bool is passed for an int-allowlisted key).
      */
     private fun isIntKey(key: String): Boolean = when (key) {
+        "pl_review_spelling", "pl_review_accents", "pl_review_endings", "pl_review_context", "pl_review_punctuation" -> true
         "herbert_context_words", "herbert_wait_ms" -> true
         "backspace_tap_mode" -> true
         "label_brightness", "keyboard_opacity", "key_opacity",

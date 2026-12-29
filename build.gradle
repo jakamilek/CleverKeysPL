@@ -601,6 +601,7 @@ tasks.register('runPureTests', JavaExec) {
   def pureTestClasses = [
     'tribixbite.cleverkeys.StartupWordPolicyTest',
     'tribixbite.cleverkeys.PolishSpellCheckerTest',
+    'tribixbite.cleverkeys.ReviewHistoryTest',
     'tribixbite.cleverkeys.PolishSpellTargetTest',
     'tribixbite.cleverkeys.popover.SubkeyScoresTest',
     'tribixbite.cleverkeys.PersonalDictionaryTokenTest',
