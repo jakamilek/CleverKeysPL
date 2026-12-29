@@ -76,7 +76,7 @@ internal class ReviewHistory {
         val out = ArrayList<ReviewEdit>()
         var end = maxOf(floor,text.length-1024)
         for (e in edits.sortedBy { it.start }) {
-            if (e.start < end || blocked(e) || e.old == e.replacement || !ReviewOps.valid(doc,e)) continue
+            if (e.previewOnly || e.start < end || blocked(e) || e.old == e.replacement || !ReviewOps.valid(doc,e)) continue
             if (ReviewOps.isWord(e)) {
                 if (e.start >= last || e.replacement.length !in 1..48 ||
                     !e.replacement.all(Char::isLetter) || !e.old.all(Char::isLetter)) continue

@@ -498,4 +498,36 @@ class AutocapitalisationTest {
             runnableSlot.captured.run()
         }
     }
+
+    @Test fun reviewPunctuationUpdatesShiftAndDoesNotOverrideManualChoice() {
+        enableAutocap()
+        fun snapshot(s: String) = ReviewText(s,s.length,s.length)
+        val a = snapshot("Mamy bardzo dobry wynik ")
+        val b = snapshot("Mamy bardzo dobry wynik. ")
+        clearMocks(mockCallback,answers=false)
+        autocap.reviewCommitted(a,b)
+        autocap.selection_updated(a.end,b.end)
+        verify(exactly=1) { mockCallback.update_shift_state(true,true) }
+        autocap.reviewCommitted(b,a)
+        verify(exactly=1) { mockCallback.update_shift_state(false,true) }
+        autocap.chooseShift(false)
+        clearMocks(mockCallback,answers=false)
+        autocap.reviewCommitted(a,b)
+        verify(exactly=0) { mockCallback.update_shift_state(any(),any()) }
+    }
+
+    @Test fun fastTapRespectsManualShiftAndAbbreviations() {
+        enableAutocap()
+        autocap.polishProse = { true }
+        every { mockIc.getSelectedText(any()) } returns null
+        every { mockIc.getTextAfterCursor(any(),any()) } returns ""
+        every { mockIc.getTextBeforeCursor(any(),any()) } returns "To działa. "
+        autocap.typed(". ")
+        assertThat(autocap.initialBeforeCallback()).isTrue()
+        every { mockIc.getTextBeforeCursor(any(),any()) } returns "Za ok. "
+        assertThat(autocap.initialBeforeCallback()).isFalse()
+        every { mockIc.getTextBeforeCursor(any(),any()) } returns "To działa. "
+        autocap.chooseShift(false)
+        assertThat(autocap.initialBeforeCallback()).isFalse()
+    }
 }

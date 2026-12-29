@@ -291,7 +291,7 @@ internal class ReviewLine(
             val tint = when (history[e]) {
                 true -> tone("#8EBFFF","#1558B1")
                 false -> tone("#D5B6FF","#6B3198")
-                null -> color(e)
+                null -> if (e.kind == ReviewKind.TERMINAL) tone("#FFCC80","#914400") else color(e)
             }
             val label = if (!ReviewOps.isWord(e) && e.old.isNotEmpty()) " "+shown+" " else shown
             link(label,tint,e==active,false,e) { tap(e) }

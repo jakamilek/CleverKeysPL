@@ -787,12 +787,14 @@ class CleverKeysService : InputMethodService(),
                     ?: palette.colorKeyboardBackground.takeIf { it != 0 } ?: Color.DKGRAY) or Color.BLACK
                 review = ReviewController(host,strip,::reviewMode,
                     { if (reviewMode() != 0) initial else null },
-                    {
+                    { ic,old,new ->
                         _clipboardSuggestions?.dismiss()
                         _suggestionHandler.dismissStartupWords()
-                        _suggestionHandler.spellingApplied(it)
+                        _suggestionHandler.spellingApplied(ic)
+                        _keyeventhandler.reviewCommitted(old,new)
                     }, Color.red(backdrop)*299 + Color.green(backdrop)*587 + Color.blue(backdrop)*114 < 145000,
                     backdrop,cfg.polish_review_line,
+                    { _keyeventhandler.hasShiftChoice() },
                     { edit -> cfg.reviewPolicy(edit) },
                     { words,seeds -> _suggestionHandler.linePrediction(info,words,seeds) },
                     { edit ->

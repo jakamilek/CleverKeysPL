@@ -22,10 +22,11 @@ internal class ReviewController(
     private val strip: HorizontalScrollView,
     private val mode: () -> Int,
     private val connection: () -> InputConnection?,
-    private val updated: (InputConnection) -> Unit,
+    private val updated: (InputConnection, ReviewText, ReviewText) -> Unit,
     dark: Boolean,
     backdrop: Int,
     private val lineEnabled: Boolean,
+    private val manualShift: () -> Boolean,
     private val policy: (ReviewEdit) -> Int,
     private val predict: (List<String>,List<String>) -> String?,
     private val alternatives: (ReviewEdit) -> List<String>,
@@ -117,7 +118,7 @@ internal class ReviewController(
     }
     private fun tap(e: ReviewEdit) {
         if (!fresh(e)) return
-        if (history.item(e) != null) {
+        if (history.item(e) != null || e.kind == ReviewKind.TERMINAL) {
             val doc = snapshot ?: return
             val after = ReviewOps.replace(doc,e,e.replacement,false) ?: return
             write(connection() ?: return,doc,after,false,listOf(e))
@@ -377,6 +378,21 @@ internal class ReviewController(
         if (mode()==2) handler.postDelayed(automatic,300)
     }
 
+    // The preview is never a timer authorizing a write to a different snapshot.
+    private fun waitForEnd(ic: InputConnection, doc: ReviewText, mark: ReviewEdit) {
+        val id = revision
+        val selection = token
+        handler.postDelayed({
+            if (id != revision || selection != token || !hasLine() || line?.visible != true ||
+                line.touching || manualShift() || editing || picked != null || mode() != 2 ||
+                policy(mark) != 2 || mark !in marks || ic !== connection() || snapshot != doc ||
+                ReviewEditor.read(ic) != doc) return@postDelayed
+            val change = history.plan(doc,listOf(mark),true)
+            if (change.isEmpty() || doc.text.length >= ReviewScope.MAX) return@postDelayed
+            write(ic,doc,doc.edit(change),false,change,automaticEdit=true)
+        },3000L)
+    }
+
     private fun checkText(open: Boolean, all: Boolean, terminal: Boolean = open) {
         if (closed || editing || mode()==0 || picked != null || !active) return
         if (!button.isShown) {
@@ -441,14 +457,22 @@ internal class ReviewController(
                 if (closed || id != revision || !button.isShown || ic !== connection()) return@check
                 if (ReviewEditor.read(ic) != doc) { changed(true); return@check }
                 if (line?.touching == true) return@check
-                if (!open && mode() == 2 && hasLine() && line?.visible == true && result != null) {
-                    val changes = history.plan(doc,result.second.filter { policy(it) == 2 },terminal)
+                if (!open && !manualShift() && mode() == 2 && hasLine() && line?.visible == true && result != null) {
+                    val auto = result.second.filter { policy(it) == 2 && !it.previewOnly && !history.blocked(it) }
+                    val changes = history.plan(doc,auto.filter { e ->
+                        e.kind != ReviewKind.TERMINAL && (e.kind != ReviewKind.COMMA ||
+                            !doc.text.startsWith(" ze ",e.start) ||
+                            auto.any { it.start == e.start+1 && it.old == "ze" && it.replacement == "że" })
+                    },terminal)
                     if (changes.isNotEmpty()) {
                         val after = doc.edit(changes)
                         if (after.text.length <= ReviewScope.MAX) {
                             write(ic,doc,after,false,changes,automaticEdit=true)
                             return@check
                         }
+                    }
+                    if (terminal) auto.singleOrNull { it.kind == ReviewKind.TERMINAL }?.let {
+                        waitForEnd(ic,doc,it)
                     }
                 }
                 marks = result?.second.orEmpty().filterNot(history::blocked)
@@ -536,7 +560,7 @@ internal class ReviewController(
                     }
                     snapshot = observed
                     undo = if (reverting) null else before to after
-                    updated(ic)
+                    updated(ic,before,observed ?: after)
                     finish(null)
                     changed(false)
                 }

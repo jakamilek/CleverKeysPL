@@ -107,4 +107,47 @@ class ReviewHistoryTest {
         h.committed(fixed,changes,true)
         assertEquals(d,fixed.edit(listOf(h.entries.single().edit)))
     }
+
+    @Test fun weakSentenceBoundariesStayAsHintsWithTheShippedWeights() {
+        val model = java.io.File("src/main/assets/pl_tiny/v5.bin").inputStream().use {
+            ReviewV5(it,boundariesOnly=true)
+        }
+        fun candidate(s: String) = model.reviewEnd(s.lowercase().split(' '),s.length)
+        for (s in listOf("Chcę sprawdzić jak będzie działać automatyczne",
+                "Zapisał małe a","To jest koniec pracy")) {
+            val hint = checkNotNull(candidate(s))
+            assertEquals(".",hint.replacement)
+            assertTrue(hint.previewOnly)
+            val h = fresh()
+            val d = doc(s)
+            h.observe(d)
+            assertTrue(h.plan(d,listOf(hint),true).isEmpty())
+            assertEquals(doc(s+"."),d.edit(listOf(hint)))
+        }
+        assertNull(candidate("Jeszcze nie wiem czy"))
+        assertNull(candidate("Mam pomysł i"))
+        assertNull(candidate("za kilka"))
+        for ((s,mark) in listOf("Mamy bardzo dobry wynik" to ".", "Czy on jest w domu" to "?")) {
+            val edit = checkNotNull(candidate(s))
+            assertEquals(mark,edit.replacement)
+            assertFalse(edit.previewOnly)
+        }
+    }
+
+    @Test fun reportNeedsAClauseAndRespectsAnExistingComma() {
+        fun fix(s: String): String {
+            val original = doc("🙂 "+s)
+            val edits = ReviewPolishClause.edits(s,3) { it in setOf("działa","wracasz","przyjedzie") }
+            return original.edit(edits).text.removePrefix("🙂 ")
+        }
+        assertEquals("Program uznaje, że zakończyłem pracę.",fix("Program uznaje ze zakończyłem pracę."))
+        assertEquals("Wiem, że to działa.",fix("Wiem ze to działa."))
+        assertEquals("Wiem, że wracasz.",fix("Wiem, ze wracasz."))
+        assertEquals("Powiedział mi, że przyjedzie.",fix("Powiedział mi że przyjedzie."))
+        for (s in listOf("Wracam ze szkoły.","Wiem ze słyszenia.","Wiem ze źródła, że wracasz.",
+            "Chodzi ze mną.","Myślę ze smutkiem o pracy.","Powiedział ze sceny kilka słów.",
+            "Nie zmienił ze na że.","Jestem ze Szczecina.","Wiem ze ","Wiem ze to ","Wiem ze to.działa")) {
+            assertEquals(s,fix(s))
+        }
+    }
 }

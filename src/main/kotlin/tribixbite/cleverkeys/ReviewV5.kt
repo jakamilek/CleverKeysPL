@@ -49,6 +49,36 @@ internal class ReviewV5(input: InputStream, boundariesOnly: Boolean = false) {
         }
     }
 
+    companion object {
+        private val unfinished = setOf("i","a","ale","albo","lub","ani","czy","oraz",
+            "że","ze","bo","gdy","jeśli","kiedy","który","która","które","aby","żeby",
+            "od","do","za","pod","nad","przed","bez","na","nie","po","dla","jak")
+        private val letterCues = setOf("małe","duże","wielkie","małą","dużą","wielką","literę","litera")
+        fun letterName(words: List<String>, at: Int) = at > 0 && words[at].length == 1 &&
+            words[at-1] in letterCues
+    }
+
+    /** Separate the cost of showing a hint from the cost of changing the editor.
+     * Other callers (including abbreviation decisions) keep the original model. */
+    fun reviewEnd(words: List<String>, at: Int): ReviewEdit? {
+        if (words.size < 3) return null
+        val last = words.last()
+        val letter = letterName(words,words.lastIndex)
+        if (!letter && (last.length < 2 || last in unfinished)) return null
+        val completion = boundary(words,false)
+        val question = boundary(words,true)
+        val mark = when {
+            letter && question <= -16 -> "."
+            question >= 8 && completion >= 8 -> "?"
+            question <= -16 && completion >= -16 -> "."
+            else -> return null
+        }
+        // Low-margin boundaries, including many unfinished noun phrases, stay tappable.
+        val sure = if (mark == "?") question >= 32 && completion >= 16
+            else !letter && completion >= 24
+        return ReviewEdit(at,"",mark,ReviewKind.TERMINAL,previewOnly = !sure)
+    }
+
     private fun score(words: List<String>, i: Int, word: String): Int {
         fun w(key: String) = weight(2,key)
         var result = w("b")+w("w"+word)+w("a"+word.takeLast(3))+w("n"+minOf(10,word.length))

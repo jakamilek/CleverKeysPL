@@ -42,6 +42,9 @@ internal class PolishReviewEngine private constructor(private val context: Conte
         if (words) {
             val engine = PolishSpellPack.current(context)
             if (engine != null) {
+                val dictionary = engine.forms
+                val useClauses = Build.VERSION.SDK_INT >= 31 && context.getSharedPreferences(
+                    PolishWordContext.PREFS,Context.MODE_PRIVATE).getBoolean(PolishWordContext.ENABLED,false)
                 for (range in ReviewScope.parts(scope.text)) {
                     if (Thread.currentThread().isInterrupted) return emptyList()
                     val sentence = scope.text.substring(range)
@@ -56,6 +59,14 @@ internal class PolishReviewEngine private constructor(private val context: Conte
                             }
                         }
                         val part = sentence.substring(from,until)
+                        if (dictionary != null && useClauses) {
+                            val clauses = ReviewPolishClause.edits(part,scope.offset+range.first+from) { word ->
+                                val flags = dictionary.flags(word)
+                                flags and (PolishForms.SG_VERB or PolishForms.PL_VERB) != 0 &&
+                                    flags and PolishForms.NOUN == 0
+                            }
+                            for (edit in clauses) if (edit !in marks) marks.add(edit)
+                        }
                         val spans = PolishSpellText.spans(part)
                         val endingSites = HashSet<Int>()
                         val forms = grammar(part,spans,engine,endingSites)

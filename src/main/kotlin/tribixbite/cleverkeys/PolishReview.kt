@@ -8,7 +8,8 @@ import java.util.zip.GZIPInputStream
 internal enum class ReviewKind { COMMA, SPELLING, CAPITAL, DELETE, TERMINAL, ALTERNATIVE }
 
 internal data class ReviewEdit(val start: Int, val old: String, val replacement: String, val kind: ReviewKind,
-                               val choices: List<String> = emptyList(), val ending: Boolean = false)
+                               val choices: List<String> = emptyList(), val ending: Boolean = false,
+                               val previewOnly: Boolean = false)
 
 internal data class ReviewText(val text: String, val start: Int, val end: Int) {
     fun edit(changes: List<ReviewEdit>): ReviewText {
@@ -157,8 +158,8 @@ internal class PolishReview private constructor(private val data: ByteArray, pri
             val base = scope.offset + range.first
             val end = s.trimEnd().length
             if (extra != null && base+end == pass.end && end > 0 && s[end-1].isLetter() &&
-                (ms.lastOrNull()?.value?.length ?: 0) >= 2 && !s.contains('\n')) {
-                extra.terminal(ws)?.let { changes.add(ReviewEdit(pass.end,"",it,ReviewKind.TERMINAL)) }
+                !s.contains('\n') && !s.endsWith("  ")) {
+                extra.reviewEnd(ws,pass.end)?.let { changes.add(it) }
             }
             if (mode != Mode.ENDINGS) for (d in duplicates.findAll(s)) {
                 val g = d.groups[1]!!
@@ -176,7 +177,8 @@ internal class PolishReview private constructor(private val data: ByteArray, pri
                 }
                 val gap = s.substring(ms[i-1].range.last+1, m.range.first)
                 if (gap != " " && gap != ", ") continue
-                if (mode != Mode.ENDINGS && gap == " " && score(ws, i, w, false) >= (if (extra == null) 12 else 4))
+                if (mode != Mode.ENDINGS && gap == " " && w != "ze" &&
+                    !ReviewV5.letterName(ws,i) && score(ws, i, w, false) >= (if (extra == null) 12 else 4))
                     changes.add(ReviewEdit(at-1, "", ",", ReviewKind.COMMA))
                 if (mode == Mode.PUNCTUATION) continue
                 val replacement = pass.gestures[at]?.let { extra?.alternative(ws,i,it) }

@@ -47,6 +47,36 @@ class Autocapitalisation(
         streetLatch = false
     }
 
+    /** Review writes bypass typed(). Synchronize the expected cursor so the
+     * selection callback for the same edit cannot cancel the new Shift. */
+    internal fun reviewCommitted(old: ReviewText, new: ReviewText) {
+        if (manualShift != null || new.start != new.end || new.end != new.text.length ||
+            !Config.globalConfig().autocapitalisation) return
+        fun ended(s: String) = s.trimEnd().lastOrNull()?.let { it in ".!?…" } == true
+        if (!ended(old.text) && !ended(new.text)) return
+        if (ended(new.text) && PolishAbbreviation.key(new.text) != null) return
+        cursor = new.end
+        shouldUpdateCapsMode = false
+        shouldEnableShift = ended(new.text)
+        streetLatch = false
+        callback_now(true)
+    }
+
+    /** First tap can beat the 50 ms Shift callback. Use only a verified Polish
+     * boundary at the end of prose, never override a manual case choice. */
+    internal fun initialBeforeCallback(): Boolean {
+        if (!shouldUpdateCapsMode || manualShift != null || typedLower ||
+            !Config.globalConfig().autocapitalisation || polishProse?.invoke(editorInfo) != true) return false
+        val live = ic ?: return false
+        return runCatching {
+            val left = live.getTextBeforeCursor(96,0)?.toString() ?: return false
+            if (left.lastOrNull()?.isWhitespace() != true || PolishAbbreviation.key(left) != null) return false
+            val tail = left.trimEnd()
+            tail.length >= 2 && tail.last() in ".!?" && tail[tail.lastIndex-1].isLetter() &&
+                live.getSelectedText(0).isNullOrEmpty() && live.getTextAfterCursor(1,0)?.isEmpty() == true
+        }.getOrDefault(false)
+    }
+
     internal fun suggestionCommitted(text: String) {
         clearWordChoice()
         shouldEnableShift = false

@@ -27,6 +27,8 @@ class KeyEventHandler(
     ).also { caps -> caps.polishProse = { info -> learningHooks?.polishProse(info) == true } }
 
     override fun onShiftChoice(enabled: Boolean?) = autocap.chooseShift(enabled)
+    internal fun hasShiftChoice() = autocap.manualShift != null
+    internal fun reviewCommitted(old: ReviewText, new: ReviewText) = autocap.reviewCommitted(old,new)
     internal fun lowerNextWord() = autocap.manualShift == false
     internal fun lowerTypedWord() = autocap.typedLower
     internal fun automaticStreetInitial() = autocap.typedStreet
@@ -992,6 +994,10 @@ class KeyEventHandler(
             )
         }
 
+        if (!literalSymbol && !isKeyRepeat && textToCommit.length == 1 &&
+            textToCommit[0].isLowerCase() && autocap.initialBeforeCallback()) {
+            textToCommit = textToCommit[0].uppercaseChar().toString()
+        }
         val accepted = conn.commitText(if (repairOwedSpace || needsBoundary) " $textToCommit" else textToCommit, 1)
         noteEditorTextMutation(conn)
         if (accepted && !repairOwedSpace && !needsBoundary) {
