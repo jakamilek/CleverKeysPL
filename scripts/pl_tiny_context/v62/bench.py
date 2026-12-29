@@ -39,6 +39,7 @@ def examples():
     for tag, left, a, b, right in fixtures():
         if tag == 'clause':
             yield 'bare', left.replace(',', ''), a, b, right
+        yield 'prefix', left.replace(',', ''), a, b, ''
     # Corpus preferences, not guaranteed unambiguous. Skip observed alternatives.
     twin = {a: b for _, _, a, b, _ in fixtures()}
     assert all(twin[b] == a for a, b in twin.items())
@@ -54,10 +55,10 @@ def examples():
 
 
 def evaluate(name, rows, score):
-    for group in ('main', 'bare', 'lfg'):
+    for group in ('main', 'bare', 'prefix', 'lfg'):
         values = []
         for tag, left, a, b, right in rows:
-            if (tag if tag in ('bare', 'lfg') else 'main') != group:
+            if (tag if tag in ('bare', 'prefix', 'lfg') else 'main') != group:
                 continue
             x, y = sorted((a, b))
             d = score(left, x, y, right)
@@ -147,7 +148,18 @@ def run(key, rows):
         output_loading_info=True, torch_dtype=torch.float32, attn_implementation='eager')
     print('CK62 loading', key, rev, str(info)[:500])
     assert model.config._commit_hash == rev
-    assert not any(info.get(k) for k in ('missing_keys','mismatched_keys','error_msgs','unexpected_keys'))
+    # HerBERT ships the sentence-order task and pooler alongside the MLM.
+    extra = {'bert.pooler.dense.bias', 'bert.pooler.dense.weight',
+             'cls.sso.sso_relationship.bias', 'cls.sso.sso_relationship.weight'}
+    assert set(info.get('unexpected_keys', [])) == (extra if key == 'herbert' else set())
+    assert not any(info.get(k) for k in ('missing_keys','mismatched_keys','error_msgs'))
+    if key in ('modern','roberta'):
+        output = model if key == 'modern' else model.lm_head
+        assert output.decoder.weight.data_ptr() == model.get_input_embeddings().weight.data_ptr()
+        if output.decoder.bias is not None:
+            model.register_buffer('shared_bias', output.decoder.bias.detach().clone())
+        else:
+            model.register_buffer('shared_bias', None)
     model.eval()
 
     @torch.inference_mode()
@@ -156,18 +168,55 @@ def run(key, rows):
         if a is None or b is None or a == b:
             return None
         cache = {}
+        # With identical masks, the normalization terms cancel exactly. For
+        # different token counts keep the full softmax, in vocabulary chunks.
+        shared = mode == 'shared'
+        common = a[:2] == b[:2]
+        if shared:
+            table = model.get_input_embeddings()
+            bias = model.shared_bias
+            if common:
+                h = model(input_ids=torch.tensor([a[0]]))[0][0][a[1]]
+                def logits(ids):
+                    idx = torch.tensor(ids)
+                    return (h * table(idx)).sum(-1) + (0 if bias is None else bias[idx])
+                return (logits(a[2])-logits(b[2])).mean().item()
 
         def value(encoded):
             ids, positions, targets = encoded
             k = tuple(ids)
             if k not in cache:
-                cache[k] = model(input_ids=torch.tensor([ids]))[0][0]
-            p = cache[k][positions].log_softmax(-1)
+                h = model(input_ids=torch.tensor([ids]))[0][0][positions]
+                if shared:
+                    pieces = []
+                    for start in range(0, model.config.vocab_size, 2048):
+                        idx = torch.arange(start, min(start+2048, model.config.vocab_size))
+                        pieces.append(torch.nn.functional.linear(h, table(idx), None if bias is None else bias[idx]))
+                    h = torch.cat(pieces, dim=-1)
+                cache[k] = h
+            p = cache[k].log_softmax(-1)
             return p[torch.arange(len(targets)), targets].mean().item()
 
         return value(a) - value(b)
 
-    for mode in ('fp32', 'int8'):
+    modes = ['fp32', 'int8']
+    if key in ('modern','roberta'):
+        modes.append('shared')
+    for mode in modes:
+        if mode == 'shared':
+            # Reuse the quantized input table for the output projection.
+            output.decoder = torch.nn.Identity()
+            for left, x, y, right in [('Idę ', 'ze', 'że', ' szkoły.'), ('Czy mogę ', 'pomoc', 'pomóc', ' teraz?')]:
+                a, b = [encode(tok, left, w, right) for w in (x, y)]
+                def reference(item):
+                    ids, pos, target = item
+                    with torch.inference_mode():
+                        h = model(input_ids=torch.tensor([ids]))[0][0][pos]
+                        w = model.get_input_embeddings()(torch.arange(model.config.vocab_size))
+                        p = torch.nn.functional.linear(h, w, model.shared_bias).log_softmax(-1)
+                        return p[torch.arange(len(target)), target].mean().item()
+                assert abs(score(left, x, y, right) - (reference(a)-reference(b))) < 0.0001
+            print('CK62 projection checked')
         if mode == 'int8':
             import torch.ao.quantization as q
             model = q.quantize_dynamic(model, {torch.nn.Linear: q.default_dynamic_qconfig,
