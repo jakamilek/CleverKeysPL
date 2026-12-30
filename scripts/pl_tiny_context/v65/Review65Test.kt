@@ -5,6 +5,47 @@ import org.junit.Test
 
 /** Only public text. Exercise the same Kotlin code and local weights as the APK. */
 class Review65Test {
+    @Test fun replayInternalCommas() {
+        val assets = File("src/main/assets/pl_tiny")
+        val model = PolishReview.punctuation(assets.resolve("review.bin").inputStream(),
+            assets.resolve("v5.bin").inputStream())
+        val rows = File("sign65.tsv").readLines().filter {
+            it.substringBefore('\t') in setOf("normal","complex","questions")
+        }
+        check(rows.size == 835)
+        var needed = 0
+        var hits = 0
+        var extra = 0
+        var directHits = 0
+        var directExtra = 0
+        for (row in rows) {
+            val text = row.substringAfter('\t')
+            val gold = mutableSetOf<Int>()
+            for ((i,c) in text.withIndex()) if (c == ',') gold.add(i-gold.size)
+            val bare = text.replace(",","")
+            val candidates = model.suggest(ReviewScope(0,bare,true)).filter { it.kind == ReviewKind.COMMA }
+            val marked = candidates.map { it.start }.toSet()
+            check(marked.size == candidates.size)
+            val words = bare.dropLast(1).split(" ")
+            var offset = words.first().length
+            for (i in 1 until words.size) {
+                val rule = PolishKeys.boundary(words,i)
+                if (rule == true) {
+                    check(offset in marked)
+                    if (offset in gold) directHits++ else directExtra++
+                }
+                if (rule == false) check(offset !in marked)
+                offset += words[i].length+1
+            }
+            needed += gold.size
+            hits += marked.intersect(gold).size
+            extra += (marked-gold).size
+        }
+        check(needed == 583)
+        println("CK67 comma replay sentences="+rows.size+" needed="+needed+" hits="+hits+" extra="+extra+
+            " directHits="+directHits+" directExtra="+directExtra)
+    }
+
     @Test fun checkExistingMarks() {
         val assets = File("src/main/assets/pl_tiny")
         val model = PolishReview.punctuation(assets.resolve("review.bin").inputStream(),
