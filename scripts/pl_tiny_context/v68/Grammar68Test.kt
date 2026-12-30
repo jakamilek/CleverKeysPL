@@ -66,6 +66,25 @@ class Grammar68Test {
         }
     }
 
+    @Test fun comparisonsAreNotCoordination() {
+        for (text in listOf("Kupuję zarówno owoce świeże, jak i suszone.",
+            "Zarówno mali, jak i duzi ucieszyli się z prezentów.", "Zarówno dziś, jak i jutro.")) {
+            val bare = text.replace(",","")
+            val changes = mutableListOf<ReviewEdit>()
+            PolishPunctuation.analyze(bare,0,forms::flags).apply(changes)
+            check(changes.single().let { it.start == text.indexOf(',') && it.replacement == "," && !it.previewOnly }) { text }
+            changes.clear()
+            PolishPunctuation.analyze(text,0,forms::flags).apply(changes)
+            check(changes.isEmpty()) { text }
+        }
+        for (text in listOf("Zielone jak trawa.", "Siedzieć czy biegać?", "Czytać książki czy oglądać filmy?")) {
+            val at = text.indexOf(if (" czy " in text) " czy " else " jak ")
+            val changes = mutableListOf(ReviewEdit(at,"",",",ReviewKind.COMMA))
+            PolishPunctuation.analyze(text,0,forms::flags).apply(changes)
+            check(changes.isEmpty()) { text }
+        }
+    }
+
     @Test fun incompleteNominalQuestion() {
         // With only particles and no nominal head, wait until the thought is
         // complete and ask for confirmation. Never guess a replacement noun.
@@ -181,6 +200,8 @@ class Grammar68Test {
         check(totals.getValue("examples v68 all").let { it[3] == it[4] })
         check(totals.getValue("syntax rules auto").let { it[0] == 34 && it[1] == 0 && it[3] == it[4] })
         check(totals.getValue("syntax v68 all").let { it[3] == it[4] })
+        check(totals.getValue("UD v68 auto").let { it[0] >= 339 && it[1] <= 16 })
+        check(totals.getValue("UD v68 all").let { it[0] >= 431 && it[1] <= 33 })
         check(cleanDeletes == 0) { "Unexpected repair of a reference comma" }
     }
 }

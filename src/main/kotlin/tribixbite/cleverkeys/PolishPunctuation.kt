@@ -22,6 +22,7 @@ internal object PolishPunctuation {
         "można","trzeba","chcę","wiem","chcesz","wiesz","daj","idź","zrób","powiedz","zadzwoń")
     // Function words only. Content words are classified using the SGJP index.
     private val copulas = setOf("jest","było","będzie","byłoby")
+    private val focus = setOf("nawet","tylko","dopiero","zwłaszcza","właśnie","wtedy","także","aż")
     private val ungoverned = setOf("czy","jak","dlaczego","skąd","dokąd","którędy","odkąd")
     private val auxiliary = setOf("będę","będzie","będziesz","będziemy","będziecie","będą")
     private val correlative = setOf("wszystko","wszystkim","wszystkiego","nic","niczego","tym","tego","to")
@@ -143,7 +144,7 @@ internal object PolishPunctuation {
             val a = if (prep) i-1 else i
             if (a == 0 || comma[a] || comma[i]) return
             val prior = ws[a-1]
-            if (prior in joins || prior in preps || prior in time || prior in rel) return
+            if (prior in joins || prior in preps || prior in time || prior in rel || prior in focus) return
             val before = text.take(offsets[a]-base)
             val licensed = PolishClause.supports(before,w,2)
             val impersonal = predicateHead(a,assertion || w == "gdy") ||
@@ -262,7 +263,7 @@ internal object PolishPunctuation {
             if (!internalWiec && w in link && l !in joins && l !in preps && r != null && w != "że" && w != "iż" && l !in setOf("po","tak","tylko","chyba") &&
                 (left != null || w == "czyli") && (right != null || w in setOf("czyli","ale","lecz"))) add(i)
             if (w in time && left != null && right != null && l !in joins && l !in preps &&
-                l !in setOf("nawet","tylko","dopiero","zwłaszcza","właśnie","wtedy","także","aż") &&
+                l !in focus &&
                 w != "aż" && (w != "kiedy" || l !in setOf("od","do"))) add(i)
             if (w == "to" && opener > 0 && left != null && right != null && l !in joins &&
                 (i == left+1 || i == left+2 && l == "się") &&
@@ -281,9 +282,24 @@ internal object PolishPunctuation {
                 // Only suggest deletion for two confirmed instrumental forms.
                 block(i,has(i-1,PolishForms.INST) && has(i+1,PolishForms.INST) && l != r)
             }
-            if (w == "jak" && right == null && (l == "tak" || has(i-1,PolishForms.ADJ)) &&
-                (i+1 until minOf(n,i+8)).none { has(it,PolishForms.INFINITIVE or PolishForms.SG_VERB or PolishForms.PL_VERB) }) block(i)
-            if (w == "jak" && l in compares && noun(i+1) && right == null) block(i,true)
+            if (w == "jak" && r == "i") {
+                // Additive coordination is not a simple comparison. Only an
+                // explicit first member licenses insertion by this rule.
+                block(i+1)
+                val first = ws.subList(0,i).lastIndexOf("zarówno")
+                if (first >= 0 && first+1 < i && closed(i+2) &&
+                    (first+1 until i).none { comma[it] || ws[it] == "jak" }) add(i)
+            } else if (w == "jak" && right == null) {
+                if ((l == "tak" || has(i-1,PolishForms.ADJ)) &&
+                    (i+1 until n).none { has(it,PolishForms.INFINITIVE or PolishForms.SG_VERB or PolishForms.PL_VERB) })
+                    block(i)
+                if (l in compares && noun(i+1)) block(i,true)
+            }
+            // Two parallel infinitives with a single disjunctive conjunction.
+            if (w == "czy" && has(i+1,PolishForms.INFINITIVE) &&
+                has(0,PolishForms.INFINITIVE) && (1 until i).none {
+                    comma[it] || ws[it] in joins || ws[it] in link || ws[it] in time || verb(it)
+                }) block(i)
             if (w == "tylko" && right == null && (noun(i+1) || r in setOf("jeden","dwa","trzy","cztery","pięć"))) block(i)
             if (w == "gdzie" && l == "tam" && opener > 0 && right != null) {
                 val resume = (right+1 until minOf(n,right+7)).firstOrNull { ws[it] == "to" }
