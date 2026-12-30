@@ -67,6 +67,8 @@ class Grammar68Test {
     }
 
     @Test fun evaluate() {
+        for (w in "ciekawe szkoda wiadomo ważne dobrze dziwne ile czyj test która piętrze wróci pada który masz czytamy ciekawego czego powiedz nie".split(" "))
+            println("CK69 flags $w "+forms.flags(w))
         val totals = sortedMapOf<String,IntArray>()
         val rows = File("scores68.tsv").readLines()
         check(rows.count { it.startsWith("UD\t") } == 835)
@@ -86,8 +88,10 @@ class Grammar68Test {
                 f and (PolishForms.SG_VERB or PolishForms.PL_VERB) != 0 && f and PolishForms.NOUN == 0
             }.filter { it.kind == ReviewKind.COMMA }
             for (e in clauses) if (e !in old) old.add(e)
+            val light = old.toMutableList()
             val neural = mutableListOf<ReviewEdit>()
             val rules = clauses.toMutableList()
+            val deep = clauses.toMutableList()
             var pos = ws.first().length
             for (i in 1 until ws.size) {
                 val rule = PolishKeys.boundary(ws,i)
@@ -97,6 +101,9 @@ class Grammar68Test {
                     if (rule != false && ws[i] != "ze" && !ReviewV5.letterName(ws,i) &&
                         old.none { it.start == pos }) old.add(hint)
                 }
+                if (rule == true && deep.none { it.start == pos }) deep.add(ReviewEdit(pos,"",",",ReviewKind.COMMA))
+                if (hint != null && rule != false && ws[i] != "ze" && !ReviewV5.letterName(ws,i) &&
+                    deep.none { it.start == pos }) deep.add(hint)
                 if (rule == true && rules.none { it.start == pos }) rules.add(ReviewEdit(pos,"",",",ReviewKind.COMMA))
                 pos += ws[i].length+1
             }
@@ -106,11 +113,13 @@ class Grammar68Test {
             plan.apply(combined)
             elapsed += System.nanoTime()-start
             plan.apply(rules)
+            plan.apply(light)
+            plan.apply(deep)
             val clean = mutableListOf<ReviewEdit>()
             PolishPunctuation.analyze(text,0,forms::flags).apply(clean)
             cleanDeletes += clean.count { it.old.isNotEmpty() }
             if (clean.any { it.old.isNotEmpty() }) println("CK68 clean repair $text $clean")
-            for ((name,marks) in listOf("v67" to old,"rules" to rules,"mmbert" to neural,"v68" to combined)) {
+            for ((name,marks) in listOf("v67" to old,"rules" to rules,"mmbert" to neural,"light" to light,"deep" to deep,"v68" to combined)) {
                 for (auto in listOf(true,false)) {
                     val selected = marks.filter { !auto || !it.previewOnly }.map { it.start }.toSet()
                     val label = group+" "+name+if (auto) " auto" else " all"
@@ -120,6 +129,8 @@ class Grammar68Test {
                     t[2] += (gold-selected).size
                     if (selected == gold) t[3]++
                     t[4]++
+                    if (group == "syntax" && auto && name in setOf("rules","v68") && selected != gold)
+                        println("CK69 $name expected=$gold got=$selected $text")
                     if (group == "examples" && name == "v68" && !auto && selected != gold)
                         println("CK68 missed $text expected=$gold got=$selected")
                     if (!auto && name in setOf("rules","v68")) for (e in marks) {
