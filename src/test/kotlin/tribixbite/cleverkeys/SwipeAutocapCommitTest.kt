@@ -142,6 +142,30 @@ class SwipeAutocapCommitTest {
     }
 
     /** A sentence-capitalizing text field (what a notes/message body declares). */
+    @Test fun shiftEnterRechecksAfterLateCaretAndRespectsManualLowercase() {
+        val scheduled = slot<Runnable>()
+        val scheduler = mockk<Handler>(relaxed = true)
+        every { scheduler.postDelayed(capture(scheduled),any<Long>()) } returns true
+        var caps = 0
+        every { ic.getCursorCapsMode(any()) } answers { caps }
+        val updates = mutableListOf<Boolean>()
+        val auto = Autocapitalisation(scheduler) { enable, _ -> updates.add(enable) }
+        auto.started(capSentencesField().apply { initialSelStart = 6 },ic)
+        val shift = android.view.KeyEvent.META_SHIFT_ON or android.view.KeyEvent.META_SHIFT_LEFT_ON
+        auto.event_sent(android.view.KeyEvent.KEYCODE_ENTER,shift)
+        scheduled.captured.run()
+        assertWithMessage("old cursor").that(updates.last()).isFalse()
+        caps = InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        auto.selection_updated(6,7)
+        scheduled.captured.run()
+        assertWithMessage("new line").that(updates.last()).isTrue()
+        auto.event_sent(android.view.KeyEvent.KEYCODE_ENTER,shift)
+        auto.chooseShift(false)
+        auto.selection_updated(7,8)
+        scheduled.captured.run()
+        assertWithMessage("manual Shift takes precedence").that(auto.manualShift).isFalse()
+    }
+
     private fun capSentencesField(): EditorInfo =
         objenesis.newInstance(EditorInfo::class.java).apply {
             packageName = "com.example.notes"

@@ -17,6 +17,8 @@ class Autocapitalisation(
     private var shouldEnableShift = false
     private var shouldDisableShift = false
     private var shouldUpdateCapsMode = false
+    // Enter may be acknowledged after the first delayed caps query.
+    private var awaitingEnter = false
 
     private var ic: InputConnection? = null
     private var editorInfo: EditorInfo? = null
@@ -41,6 +43,7 @@ class Autocapitalisation(
     }
 
     internal fun clearWordChoice() {
+        awaitingEnter = false
         manualShift = null
         typedLower = false
         typedStreet = false
@@ -123,6 +126,7 @@ class Autocapitalisation(
     }
 
     fun typed(c: CharSequence) {
+        awaitingEnter = false
         if (c.firstOrNull()?.isLetter() == true) {
             if (manualShift != null) typedLower = manualShift == false
             if (streetLatch) typedStreet = true
@@ -140,7 +144,11 @@ class Autocapitalisation(
         // SHIFT_UP. Releasing a modifier does not consume or end a word.
         if (code == KeyEvent.KEYCODE_SHIFT_LEFT || code == KeyEvent.KEYCODE_SHIFT_RIGHT) return
         if (code != KeyEvent.KEYCODE_DEL || cursor <= 1) clearWordChoice()
-        if (meta != 0) {
+        // A space after a period can already have latched Shift. Leave the key
+        // event unchanged and refresh case even if Enter carried that modifier.
+        val shiftMask = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON or KeyEvent.META_SHIFT_RIGHT_ON
+        awaitingEnter = enabled && code == KeyEvent.KEYCODE_ENTER && (meta and shiftMask.inv()) == 0
+        if (meta != 0 && !awaitingEnter) {
             shouldEnableShift = false
             shouldUpdateCapsMode = false
             return
@@ -188,7 +196,17 @@ class Autocapitalisation(
 
     /** Returns [true] if shift might be disabled. */
     fun selection_updated(old_cursor: Int, new_cursor: Int) {
-        if (new_cursor == cursor) { // Just typing
+        val enter = awaitingEnter && old_cursor >= 0 && new_cursor == old_cursor+1
+        if (enter) {
+            awaitingEnter = false
+            // Do not undo a manual choice made before this late acknowledgement.
+            if (manualShift != null) {
+                cursor = new_cursor
+                return
+            }
+            shouldUpdateCapsMode = true
+        }
+        if (!enter && new_cursor == cursor) { // Just typing
             return
         }
         if (old_cursor != new_cursor) clearWordChoice()

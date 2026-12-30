@@ -202,7 +202,7 @@ class Keyboard2View @JvmOverloads constructor(
             rectsProvider = ::computeAccessibilityKeyRects,
             // Live modifier transform so a latched Shift announces "A", not "a".
             describe = { kr ->
-                val effective = KeyModifier.modify(kr.kv, _mods) ?: kr.kv
+                val effective = KeyModifier.modify(kr.kv, labelModifiers()) ?: kr.kv
                 KeyLabels.describe(effective) { id -> context.getString(id) }
             },
             // Route through Pointers (NOT the handler) so modifier latching works.
@@ -528,7 +528,9 @@ class Keyboard2View @JvmOverloads constructor(
         set_fake_ptr_latched(_shift_key, shiftKv, latched, lock)
         // CRITICAL: Update _mods so swipe typing can detect shift state
         _mods = _pointers.getModifiers()
-        invalidate() // Redraw keyboard to show shift state
+        invalidateAccessibilityRoot()
+        invalidate()
+        postInvalidateOnAnimation()
     }
 
     /**
@@ -1669,8 +1671,19 @@ class Keyboard2View @JvmOverloads constructor(
         }
     }
 
+    // Use the same live Shift state as the key highlight, even if a delayed
+    // editor callback changed the latch after the last modifier snapshot.
+    // Read once per frame without sending key events from the drawing path.
+    private fun labelModifiers(): Pointers.Modifiers {
+        val kv = _shift_kv ?: return _mods
+        val flags = _pointers.getKeyFlags(kv)
+        val active = flags != -1 && (flags and (Pointers.FLAG_P_LATCHED or Pointers.FLAG_P_LOCKED)) != 0
+        return if (active == _mods.has(KeyValue.Modifier.SHIFT)) _mods else _pointers.getModifiers()
+    }
+
     override fun onDraw(canvas: Canvas) {
         val keyboard = _keyboard ?: return
+        val labelMods = labelModifiers()
         val tc = _tc ?: return
 
         // ARC-072 FRAME-SCOPED CAPTURE. One snapshot for the whole frame, threaded into
@@ -1721,7 +1734,7 @@ class Keyboard2View @JvmOverloads constructor(
 
                 drawKeyFrame(canvas, x, y, keyW, keyH, tc_key)
                 if (k.keys[0] != null)
-                    drawLabel(canvas, k.keys[0]!!, keyW / 2f + x, y, keyH, isKeyDown, tc_key)
+                    drawLabel(canvas, k.keys[0]!!, keyW / 2f + x, y, keyH, isKeyDown, tc_key, labelMods)
                 // #171: a custom short-swipe mapping REPLACES the default sublabel in its
                 // slot — suppress the default glyph wherever a mapping covers the slot, or
                 // the two render overlaid. Mask is 0 (draw everything) for the common
@@ -1734,7 +1747,7 @@ class Keyboard2View @JvmOverloads constructor(
                 else 0
                 for (i in 1..8) {
                     if (k.keys[i] != null && (coveredSubLabels and (1 shl i)) == 0)
-                        drawSubLabel(canvas, k.keys[i]!!, x, y, keyW, keyH, i, isKeyDown, tc_key, snap)
+                        drawSubLabel(canvas, k.keys[i]!!, x, y, keyW, keyH, i, isKeyDown, tc_key, snap, labelMods)
                 }
                 // Draw custom short swipe mappings (they own their slots — see above).
                 // Skip the whole overlay when no custom mappings are configured (R2 early-out).
@@ -1897,18 +1910,18 @@ class Keyboard2View @JvmOverloads constructor(
         return if (sublabel) _theme.subLabelColor else _theme.labelColor
     }
 
-    private fun drawLabel(canvas: Canvas, kv: KeyValue, x: Float, y: Float, keyH: Float, isKeyDown: Boolean, tc: Theme.Computed.Key) {
-        val modifiedKv = modifyKey(kv, _mods) ?: return
+    private fun drawLabel(canvas: Canvas, kv: KeyValue, x: Float, y: Float, keyH: Float, isKeyDown: Boolean, tc: Theme.Computed.Key, labelMods: Pointers.Modifiers) {
+        val modifiedKv = modifyKey(kv, labelMods) ?: return
         val textSize = scaleTextSize(modifiedKv, true)
         val p = tc.label_paint(modifiedKv.hasFlagsAny(KeyValue.FLAG_KEY_FONT), labelColor(modifiedKv, isKeyDown, false), textSize)
         canvas.drawText(modifiedKv.getString(), x, (keyH - p.ascent() - p.descent()) / 2f + y, p)
     }
 
     /** [snap] is the frame's captured configuration — see [onDraw]. */
-    private fun drawSubLabel(canvas: Canvas, kv: KeyValue, x: Float, y: Float, keyW: Float, keyH: Float, sub_index: Int, isKeyDown: Boolean, tc: Theme.Computed.Key, snap: ConfigSnapshot) {
+    private fun drawSubLabel(canvas: Canvas, kv: KeyValue, x: Float, y: Float, keyW: Float, keyH: Float, sub_index: Int, isKeyDown: Boolean, tc: Theme.Computed.Key, snap: ConfigSnapshot, labelMods: Pointers.Modifiers) {
         val a = LABEL_POSITION_H[sub_index]
         val v = LABEL_POSITION_V[sub_index]
-        val modifiedKv = modifyKey(kv, _mods) ?: return
+        val modifiedKv = modifyKey(kv, labelMods) ?: return
         val textSize = scaleTextSize(modifiedKv, false)
         val p = tc.sublabel_paint(modifiedKv.hasFlagsAny(KeyValue.FLAG_KEY_FONT), labelColor(modifiedKv, isKeyDown, true), textSize, a)
         val subPadding = snap.keyPadding

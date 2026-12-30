@@ -58,6 +58,19 @@ internal object ReviewOps {
         return ReviewText(text,text.length,text.length)
     }
 
+    // A numbered button owns one verified set of suggestions. Keep offsets
+    // absolute and show every affected sentence, including intervening text.
+    fun markedScope(doc: ReviewText, snapshot: ReviewText?, edits: List<ReviewEdit>): ReviewScope? {
+        if (doc != snapshot || doc.start != doc.end || edits.isEmpty() ||
+            edits.any { !valid(doc,it) }) return null
+        val first = edits.minOf { it.start }
+        val last = edits.maxOf { it.start + maxOf(1,it.old.length) - 1 }
+        val parts = ReviewScope.parts(doc.text)
+        val start = parts.firstOrNull { first in it }?.first ?: return null
+        val end = parts.lastOrNull { last in it }?.last ?: return null
+        return ReviewScope(start,doc.text.substring(start,end+1),true)
+    }
+
     fun inside(scope: ReviewScope, e: ReviewEdit): Boolean =
         e.start >= scope.offset && e.start+e.old.length <= scope.offset+scope.text.length
 }

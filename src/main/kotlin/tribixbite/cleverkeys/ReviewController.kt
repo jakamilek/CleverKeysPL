@@ -415,6 +415,18 @@ internal class ReviewController(
             return
         }
         if (!open && doc.text.isEmpty() && snapshot == null) retryInitialRead()
+        // A short tap on the count must not rescore only the last sentence
+        // or bring back ignored suggestions. Long press still requests a new scan.
+        if (open && !all && marks.isNotEmpty() && doc.start == doc.end) {
+            val counted = ReviewOps.markedScope(doc,snapshot,marks)
+            if (counted == null) {
+                changed(true)
+                message(R.string.review_stale)
+                return
+            }
+            showPanel(ic,doc,counted,marks,true)
+            return
+        }
         if (snapshot != doc) prediction = null
         snapshot = doc
         if (hasLine()) history.observe(doc)
@@ -501,28 +513,33 @@ internal class ReviewController(
                 }
                 pending = result.first
                 ready()
-                if (open) {
-                    runCatching {
-                        panel.show(top,scope,result.second,{
-                            if (dismissed.size >= 24) dismissed.remove(dismissed.first())
-                            dismissed.add(scope)
-                            if (all) ReviewScope.parts(scope.text).takeLast(24).forEach {
-                                if (dismissed.size >= 24) dismissed.remove(dismissed.first())
-                                dismissed.add(ReviewScope(scope.offset+it.first, scope.text.substring(it),true))
-                            }
-                            pending = null
-                            panel.dismiss()
-                            marks = emptyList()
-                            render(doc,marks,prediction)
-                            ready()
-                        }) { selected ->
-                            write(ic,doc,doc.edit(selected),false,selected)
-                        }
-                    }.onFailure { message(R.string.review_unavailable) }
-                }
+                if (open) showPanel(ic,doc,scope,result.second,all)
             }
         }
         request()
+    }
+
+    private fun showPanel(ic: InputConnection, doc: ReviewText, scope: ReviewScope,
+                          edits: List<ReviewEdit>, all: Boolean) {
+        runCatching {
+            panel.show(top,scope,edits,{
+                if (dismissed.size >= 24) dismissed.remove(dismissed.first())
+                dismissed.add(scope)
+                if (all) ReviewScope.parts(scope.text).filter { range ->
+                    edits.any { it.start - scope.offset in range }
+                }.takeLast(24).forEach {
+                    if (dismissed.size >= 24) dismissed.remove(dismissed.first())
+                    dismissed.add(ReviewScope(scope.offset+it.first, scope.text.substring(it),true))
+                }
+                pending = null
+                panel.dismiss()
+                marks = emptyList()
+                render(doc,marks,prediction)
+                ready()
+            }) { selected ->
+                write(ic,doc,doc.edit(selected),false,selected)
+            }
+        }.onFailure { message(R.string.review_unavailable) }
     }
 
     private fun revert() {

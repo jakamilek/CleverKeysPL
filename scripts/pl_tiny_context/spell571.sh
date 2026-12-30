@@ -528,6 +528,40 @@ entered=field().get('text')
 print('CK68 Enter typed',repr(entered))
 assert entered == 'mamy bardzo dobry wynik.\nA',entered
 assert letter.get('content-desc')=='A'
+# With a preceding space the Shift latch may already be active before Enter.
+clear_draft()
+shell('input','text','mamy%sbardzo%sdobry%swynik.')
+nodes=inspect('before separator')
+touch(next(n for n in nodes if n.get('content-desc')=='Space'))
+nodes=inspect('space before newline')
+touch(next(n for n in nodes if n.get('content-desc')=='Enter'))
+nodes=inspect('Enter with Shift latched')
+letter=next(n for n in nodes if n.get('content-desc','').lower()=='a')
+shift=next(n for n in nodes if n.get('content-desc')=='Shift')
+print('CK681 Enter shift',shift.get('checked'),'label',letter.get('content-desc'))
+touch(letter)
+time.sleep(1)
+entered=field().get('text')
+print('CK681 Enter typed',repr(entered))
+assert entered in ('mamy bardzo dobry wynik. \nA','mamy bardzo dobry wynik.\nA'),entered
+assert letter.get('content-desc')=='A' and shift.get('checked')=='true'
+# Two independent preview-only marks. A single tap on the count must open both.
+clear_draft()
+pair='czy on jest w domu. czy on jest w domu.'
+shell('input','text',pair.replace(' ','%s'))
+nodes=inspect('two unchecked question marks')
+verify(pair)
+count=next(n for n in nodes if 'AI' in n.get('text','') and '2' in n.get('text','')
+           and n.get('package')=='tribixbite.cleverkeys.debug')
+touch(count)
+nodes=inspect('both sentences in one panel')
+boxes=[n for n in nodes if n.get('class')=='android.widget.CheckBox' and '→' in n.get('text','')]
+print('CK681 panel',count.get('text'),[n.get('text') for n in boxes])
+assert len(boxes)==2 and all(n.get('checked')=='false' for n in boxes)
+# Dismiss the non-modal popup by tapping on the empty right end of the strip.
+shell('input','tap',875,1250)
+nodes=inspect('after the count panel')
+verify(pair)
 # Check how the default Ctrl south-west action maps on this emulator.
 a,b,c,d=bounds(next(n for n in nodes if n.get('content-desc')=='Control'))
 shell('input','swipe',(a+2*c)//3,(2*b+d)//3,a+12,d-12,145)
