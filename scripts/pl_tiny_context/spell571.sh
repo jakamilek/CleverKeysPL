@@ -500,6 +500,18 @@ shell('input','text','kawa%sczy%sherbata?')
 nodes=inspect('alternative without a comma')
 verify('kawa czy herbata?')
 print('CK68 verified comma and protected alternative')
+# Use ASCII input to avoid substitutions before the punctuation pass.
+for raw,expected in [
+    ('ciekawe czy jutro przyjedzie.', 'ciekawe, czy jutro przyjedzie.'),
+    ('nie wiem z kim rozmawiasz.', 'nie wiem, z kim rozmawiasz.'),
+    ('ciekawe czy nudne filmy?', 'ciekawe czy nudne filmy?'),
+    ('nie wiem kiedy.', 'nie wiem kiedy.'),
+]:
+    clear_draft()
+    shell('input','text',raw.replace(' ','%s'))
+    nodes=inspect('predicate and question boundary')
+    verify(expected)
+    print('CK69 Android verified',expected)
 # Manual punctuation still enables Shift on the next key.
 clear_draft()
 # Inject the draft, then tap Space through the IME. ADB input text bypasses
