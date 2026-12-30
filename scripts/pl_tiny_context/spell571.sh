@@ -416,8 +416,13 @@ verify('czy on jest w domu?')
 undo_edit('czy on jest w domu.')
 # Manual punctuation still enables Shift on the next key.
 clear_draft()
-shell('input','text','mamy%sbardzo%sdobry%swynik.%s')
-nodes=inspect('user period')
+# Inject the draft, then tap Space through the IME. ADB input text bypasses
+# Autocapitalisation.typed(), including its trigger for a trailing space.
+shell('input','text','mamy%sbardzo%sdobry%swynik.')
+nodes=inspect('draft ending in a period')
+verify('mamy bardzo dobry wynik.')
+touch(next(n for n in nodes if n.get('content-desc')=='Space'))
+nodes=inspect('user space after period')
 verify('mamy bardzo dobry wynik. ')
 touch(next(n for n in nodes if n.get('content-desc','').lower()=='a'))
 nodes=inspect('first key after period')

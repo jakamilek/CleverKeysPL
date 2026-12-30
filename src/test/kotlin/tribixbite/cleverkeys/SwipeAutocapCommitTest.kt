@@ -1561,12 +1561,13 @@ class SwipeAutocapCommitTest {
             java.io.File("src/main/assets/pl_tiny/review.bin").inputStream(),
             java.io.File("src/main/assets/pl_tiny/v5.bin").inputStream())
         for ((s, expected) in listOf(
-            "Kiedy będziesz w domu" to "Kiedy będziesz w domu?",
-            "Nie wiem kiedy będziesz w domu" to "Nie wiem, kiedy będziesz w domu.",
+            "Kiedy będziesz w domu" to "Kiedy będziesz w domu",
+            "Kiedy będziesz w domu." to "Kiedy będziesz w domu?",
+            "Nie wiem kiedy będziesz w domu" to "Nie wiem, kiedy będziesz w domu",
             "Rozmawiam z moja żoną." to "Rozmawiam z moja żoną.",
             "wiem,, że tak." to "wiem, że tak."
         )) {
-            val edits = model.suggest(ReviewScope(0, s, true), ReviewPass(s.length))
+            val edits = model.suggest(ReviewScope(0, s, true))
             check(edits.all { it.kind in setOf(ReviewKind.COMMA, ReviewKind.DELETE, ReviewKind.TERMINAL) })
             check(ReviewText(s,s.length,s.length).edit(edits).text == expected) { edits.toString() }
         }
@@ -1644,21 +1645,21 @@ class SwipeAutocapCommitTest {
     private fun v5Model() = java.io.File("src/main/assets/pl_tiny/review.bin").inputStream()
         .use { PolishReview.load(it,ReviewV5(java.io.File("src/main/assets/pl_tiny/v5.bin").inputStream())) }
 
-    @Test fun v5ChecksEndOnlyWhenRequestedAndPreservesCursor() {
+    @Test fun v5NeverCompletesAnOpenSentenceAndPreservesCursor() {
         val m = v5Model()
         for ((s,expect) in listOf(
-            "Kiedy będziesz w domu" to "Kiedy będziesz w domu?",
-            "Nie wiem kiedy będziesz w domu" to "Nie wiem, kiedy będziesz w domu.",
-            "Czy ktoś może mi pomóc " to "Czy ktoś może mi pomóc? ",
+            "Kiedy będziesz w domu" to "Kiedy będziesz w domu",
+            "Nie wiem kiedy będziesz w domu" to "Nie wiem, kiedy będziesz w domu",
+            "Czy ktoś może mi pomóc " to "Czy ktoś może mi pomóc ",
             "Czy ktoś może mi pomóc?" to "Czy ktoś może mi pomóc?"
         )) {
             val doc = ReviewText(s,s.length,s.length)
             val scope = ReviewScope.paused(doc)!!
             check(m.suggest(scope).none { it.kind == ReviewKind.TERMINAL })
-            val after = doc.edit(m.suggest(scope,ReviewPass(s.trimEnd().length)))
+            val after = doc.edit(m.suggest(scope))
             check(after == ReviewText(expect,expect.length,expect.length)) { after.toString() }
         }
-        check(m.suggest(ReviewScope(0,"Myślę że",true),ReviewPass(8)).none { it.kind == ReviewKind.TERMINAL })
+        check(m.suggest(ReviewScope(0,"Myślę że",true)).none { it.kind == ReviewKind.TERMINAL })
     }
 
     @Test fun strongQuestionEvidenceDoesNotChangeThePronoun() {
@@ -1669,9 +1670,9 @@ class SwipeAutocapCommitTest {
             val other = if (word=="mi") "mu" else "mi"
             val gesture = ReviewGesture(word,listOf(other),mapOf(
                 word to SwipeEvidence(250,300),other to SwipeEvidence(250,310)))
-            val pass = ReviewPass(value.length,mapOf("Czy ktoś może ".length to gesture))
+            val pass = ReviewPass(mapOf("Czy ktoś może ".length to gesture))
             val edits = m.suggest(ReviewScope.paused(doc)!!,pass)
-            check(doc.edit(edits).text == "$value?") { "$value $edits" }
+            check(doc.edit(edits).text == value) { "$value $edits" }
         }
     }
 
@@ -1680,13 +1681,13 @@ class SwipeAutocapCommitTest {
         val scope = ReviewScope(0,"Nie wiec co to znaczy",true)
         val g = ReviewGesture("wiec",listOf("wiem"),mapOf(
             "wiec" to SwipeEvidence(333,410), "wiem" to SwipeEvidence(250,360)))
-        fun suggestions(s: ReviewScope, p: Int) = m.suggest(s,ReviewPass(-1,mapOf(p to g))).filter { it.kind == ReviewKind.ALTERNATIVE }
+        fun suggestions(s: ReviewScope, p: Int) = m.suggest(s,ReviewPass(mapOf(p to g))).filter { it.kind == ReviewKind.ALTERNATIVE }
         check(suggestions(scope,4).single().replacement == "wiem")
         for (weak in listOf(SwipeEvidence(83,360), SwipeEvidence(250,10), SwipeEvidence(0,0))) {
             val rejected = g.copy(scores=g.scores + ("wiem" to weak))
-            check(m.suggest(scope,ReviewPass(-1,mapOf(4 to rejected))).none { it.kind == ReviewKind.ALTERNATIVE })
+            check(m.suggest(scope,ReviewPass(mapOf(4 to rejected))).none { it.kind == ReviewKind.ALTERNATIVE })
         }
-        check(m.suggest(scope,ReviewPass(-1,mapOf(4 to g.copy(scores=emptyMap())))).none {
+        check(m.suggest(scope,ReviewPass(mapOf(4 to g.copy(scores=emptyMap())))).none {
             it.kind == ReviewKind.ALTERNATIVE
         })
         check(suggestions(scope,3).isEmpty())
