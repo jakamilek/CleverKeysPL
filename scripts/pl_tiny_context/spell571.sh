@@ -513,6 +513,21 @@ verify('mamy bardzo dobry wynik. ')
 touch(next(n for n in nodes if n.get('content-desc','').lower()=='a'))
 nodes=inspect('first key after period')
 verify('mamy bardzo dobry wynik. A')
+# Compare the live Shift state, letter labels and typed character after Enter.
+clear_draft()
+shell('input','text','mamy%sbardzo%sdobry%swynik.')
+nodes=inspect('before newline')
+touch(next(n for n in nodes if n.get('content-desc')=='Enter'))
+nodes=inspect('period followed by Enter')
+letter=next(n for n in nodes if n.get('content-desc','').lower()=='a')
+shift=next(n for n in nodes if n.get('content-desc')=='Shift')
+print('CK68 Enter shift',shift.get('checked'),'label',letter.get('content-desc'))
+touch(letter)
+time.sleep(1)
+entered=field().get('text')
+print('CK68 Enter typed',repr(entered))
+assert entered == 'mamy bardzo dobry wynik.\nA',entered
+assert letter.get('content-desc')=='A'
 # Check how the default Ctrl south-west action maps on this emulator.
 a,b,c,d=bounds(next(n for n in nodes if n.get('content-desc')=='Control'))
 shell('input','swipe',(a+2*c)//3,(2*b+d)//3,a+12,d-12,145)

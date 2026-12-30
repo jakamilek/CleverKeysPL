@@ -20,6 +20,52 @@ class Grammar68Test {
         }
     }
 
+    // Same punctuation and history paths as the review strip, with context disabled.
+    // Feed fixed public fixtures at once and incrementally, including a space before Enter.
+    @Test fun offlineRelativeClauses() {
+        val fixtures = listOf("Samochód, który kupiłem, jest sprawny.",
+            "Droga, którą jechałem, była pusta.", "Wszystko, co napisałeś, jest ważne.")
+        fun doc(s: String) = ReviewText(s,s.length,s.length)
+        for (incremental in listOf(false,true)) {
+            val history = ReviewHistory()
+            var value = ""
+            history.observe(doc(value))
+            for ((idx,expected) in fixtures.withIndex()) {
+                val bare = expected.replace(",","")
+                val prefix = value
+                val chunks = if (incremental) bare.dropLast(1).split(" ").map { "$it " } else listOf(bare)
+                fun step() {
+                    val before = doc(value)
+                    history.observe(before)
+                    val scope = requireNotNull(ReviewScope.paused(before))
+                    val marks = model.suggest(scope).toMutableList()
+                    for (r in ReviewScope.parts(scope.text).asReversed()) {
+                        PolishPunctuation.analyze(scope.text.substring(r),r.first,forms::flags).apply(marks)
+                    }
+                    val changes = history.plan(before,marks,false)
+                    if (changes.isNotEmpty()) {
+                        val after = before.edit(changes)
+                        history.committed(after,changes,true)
+                        value = after.text
+                    }
+                }
+                for (chunk in chunks) {
+                    if (incremental) history.recordSwipe(value.length,listOf(chunk.trim()))
+                    value += chunk
+                    step()
+                }
+                if (incremental) {
+                    value = value.trimEnd()+". "
+                    step()
+                }
+                println("CK68 offline incremental=$incremental sample=$idx result="+value.removePrefix(prefix))
+                check(value.trimEnd() == prefix+expected) { value }
+                value += "\n"
+                step()
+            }
+        }
+    }
+
     @Test fun evaluate() {
         val totals = sortedMapOf<String,IntArray>()
         val rows = File("scores68.tsv").readLines()
