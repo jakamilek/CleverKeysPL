@@ -3,6 +3,8 @@ on:
   push:
     branches: [research/polish-review-v5]
     paths:
+      - 'src/main/kotlin/tribixbite/cleverkeys/ReviewV5.kt'
+      - 'src/main/kotlin/tribixbite/cleverkeys/PolishReview.kt'
       - 'scripts/pl_tiny_context/v65/*'
       - '.github/workflows/pl-signs65.yml'
 permissions:

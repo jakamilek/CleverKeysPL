@@ -110,7 +110,10 @@ class ReviewHistoryTest {
                 assertTrue(s+tail,marks(s+tail).isEmpty())
         }
         for (s in listOf("Kiedy będziesz w domu?", "Czy on jest w domu?",
-            "Nie wiem, kiedy będziesz w domu.", "Jesteś w domu?", "Kiedy wrócisz, zadzwoń.",
+            "Nie wiem, kiedy będziesz w domu.", "Jesteś w domu?", "Spotkamy się jutro?",
+            "Wracamy do domu?", "Idziemy razem na spacer?", "Możemy się spotkać jutro?",
+            "Będziesz za godzinę w domu?", "Czy możesz mi pomóc w tej sprawie?",
+            "Kiedy wrócisz, zadzwoń.",
             "Czy to jest ul. Długa?", "Czy to jest np.", "Czy to jest A.",
             "Czy to jest 45,67.", "Czy to jest www.domena.pl.", "Czy to jest adres@test.pl."))
             assertTrue(s,marks(s).isEmpty())
@@ -147,6 +150,8 @@ class ReviewHistoryTest {
         assertEquals(doc(prefix+"Kiedy będziesz w domu? Nie wiem, kiedy będziesz w domu. Czy on jest w domu"),fixed)
         assertTrue(marks(fixed.text.drop(prefix.length)).isEmpty())
         assertEquals("?",marks("Czy ktoś może mi pomóc.").single().replacement)
+        assertEquals(".",marks("Dziękuję za przesłaną odpowiedź?").single().replacement)
+        assertEquals("?",marks("A czy możesz mi pomóc.").single().replacement)
     }
 
     @Test fun reportNeedsAClauseAndRespectsAnExistingComma() {

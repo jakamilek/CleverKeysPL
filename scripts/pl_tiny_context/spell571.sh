@@ -414,6 +414,17 @@ touch(proposal,c-a-55)
 time.sleep(1)
 verify('czy on jest w domu?')
 undo_edit('czy on jest w domu.')
+# Reverse direction on an indirect question. The question mark is protected
+# until the suggestion is touched, even when automatic commas are enabled.
+clear_draft()
+shell('input','text','nie%swiem,%skiedy%swracasz?')
+nodes=inspect('check typed question mark')
+verify('nie wiem, kiedy wracasz?')
+proposal=row(nodes,'? → .')
+a,b,c,d=bounds(proposal)
+touch(proposal,c-a-55)
+time.sleep(1)
+verify('nie wiem, kiedy wracasz.')
 # Manual punctuation still enables Shift on the next key.
 clear_draft()
 # Inject the draft, then tap Space through the IME. ADB input text bypasses

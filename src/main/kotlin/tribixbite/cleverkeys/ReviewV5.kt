@@ -50,7 +50,14 @@ internal class ReviewV5(input: InputStream, boundariesOnly: Boolean = false) {
 
     companion object {
         private val questions = setOf("czy","kto","co","gdzie","kiedy","jak","dlaczego","czemu",
-            "ile","który","która","które","skąd","dokąd","komu","kogo","czego","czym","jaki","jaka","jakie")
+            "ile","który","która","które","skąd","dokąd","komu","kogo","czego","czym","jaki","jaka","jakie",
+            "czyj","czyja","czyje","którą","którym","jakiemu","jaką","którędy")
+        // A declarative word order is common in spoken questions. Preserve
+        // short requests and typical second-person and inclusive forms.
+        private val conversational = setOf("ty","wy","wam","ci","cię","ciebie","pani","pan",
+            "może","można","tak","prawda")
+        private val ambiguousStarts = setOf("a","to","może","ale","chyba","więc","że","jednak")
+        private val ambiguousSuffixes = listOf("sz","ś","my","cie","by","byś","byśmy")
         private val letterCues = setOf("małe","duże","wielkie","małą","dużą","wielką","literę","litera")
         fun letterName(words: List<String>, at: Int) = at > 0 && words[at].length == 1 &&
             words[at-1] in letterCues
@@ -63,20 +70,28 @@ internal class ReviewV5(input: InputStream, boundariesOnly: Boolean = false) {
         val target = when (mark) {
             '.' -> {
                 // With a comma a leading "kiedy" can introduce a subordinate clause.
-                if (first !in questions || (comma && first != "czy") ||
-                    boundary(words,true) < 6) return null
+                val question = boundary(words,true)
+                if (comma && first != "czy") return null
+                if (first in questions) {
+                    if (question < 6) return null
+                } else if (question < 24) return null
                 "?"
             }
             else -> {
-                // Preserve intonation questions such as "Jesteś w domu?".
-                val start = when {
-                    words.take(2) == listOf("nie","wiem") -> 2
-                    words.take(2) == listOf("zastanawiam","się") -> 2
+                val indirectAt = when {
+                    first == "nie" && words[1] == "wiem" -> 2
+                    first == "zastanawiam" && words[1] == "się" -> 2
                     first == "wiem" -> 1
-                    else -> return null
+                    else -> -1
                 }
-                if (words.size < start+2 || words[start] !in questions ||
-                    boundary(words,true) >= 0) return null
+                val indirect = indirectAt >= 0 && words.size >= indirectAt+2 &&
+                    words[indirectAt] in questions
+                val question = boundary(words,true)
+                if (indirect) {
+                    if (question >= 0) return null
+                } else if (question > -72 || words.size < 4 || first in ambiguousStarts ||
+                    words.any { w -> w in questions || w in conversational ||
+                        ambiguousSuffixes.any { suffix -> w.endsWith(suffix) } }) return null
                 "."
             }
         }
