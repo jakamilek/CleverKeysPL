@@ -66,6 +66,19 @@ class Grammar68Test {
         }
     }
 
+    @Test fun incompleteNominalQuestion() {
+        // With only particles and no nominal head, wait until the thought is
+        // complete and ask for confirmation. Never guess a replacement noun.
+        val bare = "Ciekawe który to już też."
+        val pending = mutableListOf<ReviewEdit>()
+        PolishPunctuation.analyze(bare.dropLast(1),0,forms::flags).apply(pending)
+        check(pending.isEmpty())
+        PolishPunctuation.analyze(bare,0,forms::flags).apply(pending)
+        val edit = pending.single()
+        println("CK69 nominal uncertain $edit")
+        check(edit.start == 7 && edit.replacement == "," && edit.previewOnly)
+    }
+
     @Test fun evaluate() {
         val totals = sortedMapOf<String,IntArray>()
         val rows = File("scores68.tsv").readLines()
@@ -106,11 +119,19 @@ class Grammar68Test {
                 pos += ws[i].length+1
             }
             val combined = old.toMutableList()
+            // If heavy scores are present, measure agreement before changing app policy.
+            val supported = combined.map { e ->
+                if (e.previewOnly || neural.any { it.start == e.start } || rules.any { it.start == e.start }) e
+                else e.copy(previewOnly = true)
+            }.toMutableList()
             val start = System.nanoTime()
             val plan = PolishPunctuation.analyze(bare,0,forms::flags)
             plan.apply(combined)
             elapsed += System.nanoTime()-start
             plan.apply(rules)
+            plan.apply(supported)
+            for (e in old) if (e.start in gold && combined.none { it.start == e.start })
+                println("CK69 lost at="+e.start+" preview="+e.previewOnly+" "+text)
             plan.apply(light)
             plan.apply(deep)
             val clean = mutableListOf<ReviewEdit>()
@@ -119,7 +140,7 @@ class Grammar68Test {
                 println("CK69 clean changed $text $clean")
             cleanDeletes += clean.count { it.old.isNotEmpty() }
             if (clean.any { it.old.isNotEmpty() }) println("CK68 clean repair $text $clean")
-            for ((name,marks) in listOf("v67" to old,"rules" to rules,"mmbert" to neural,"light" to light,"deep" to deep,"v68" to combined)) {
+            for ((name,marks) in listOf("v67" to old,"rules" to rules,"mmbert" to neural,"light" to light,"deep" to deep,"supported" to supported,"v68" to combined)) {
                 for (auto in listOf(true,false)) {
                     val selected = marks.filter { !auto || !it.previewOnly }.map { it.start }.toSet()
                     val label = group+" "+name+if (auto) " auto" else " all"
@@ -158,6 +179,8 @@ class Grammar68Test {
         }
         check(totals.getValue("UD v68 auto")[0] > totals.getValue("UD v67 auto")[0])
         check(totals.getValue("examples v68 all").let { it[3] == it[4] })
+        check(totals.getValue("syntax rules auto").let { it[0] == 34 && it[1] == 0 && it[3] == it[4] })
+        check(totals.getValue("syntax v68 all").let { it[3] == it[4] })
         check(cleanDeletes == 0) { "Unexpected repair of a reference comma" }
     }
 }
