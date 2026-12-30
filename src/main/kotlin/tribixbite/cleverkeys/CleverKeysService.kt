@@ -808,6 +808,7 @@ class CleverKeysService : InputMethodService(),
                     })
                 _keyeventhandler.reviewTyping = { review?.typeWord(it) == true }
                 _inputCoordinator.reviewSwipe = { review?.captureSwipe() }
+                _suggestionHandler.reviewSlate = { at,words -> review?.recordSwipe(at,words) }
                 _suggestionHandler.reviewTyped = { edit,applied -> review?.typed(edit,applied) }
                 _suggestionHandler.hasReviewLine = { review?.hasLine() == true }
                 host.post { review?.shown() }
@@ -931,6 +932,7 @@ class CleverKeysService : InputMethodService(),
         if (::_keyeventhandler.isInitialized) _keyeventhandler.reviewTyping = null
         if (::_inputCoordinator.isInitialized) _inputCoordinator.reviewSwipe = null
         if (::_suggestionHandler.isInitialized) {
+            _suggestionHandler.reviewSlate = null
             _suggestionHandler.reviewTyped = null
             _suggestionHandler.hasReviewLine = null
         }

@@ -1,13 +1,19 @@
 <resources>
     <string name="review_si">SI</string>
     <string name="review_title">Korekta tekstu SI</string>
-    <string name="review_settings">Dotknij SI, aby sprawdzić zdanie lub zaznaczenie. Przytrzymaj, aby sprawdzić całe pole. Analiza odbywa się lokalnie w procesie korektora. W trybie automatycznym uruchamia się po pauzie w pisaniu.</string>
+    <string name="review_settings">Dotknij SI, aby sprawdzić zdanie lub zaznaczenie. Przytrzymaj, aby sprawdzić całe pole. Analiza odbywa się lokalnie w procesie korektora. Po pauzie sprawdzane jest całe dostępne pole do 16 384 jednostek UTF-16. SI ✓ oznacza brak nowych propozycji, SI ~ analizę częściową, a SI ! brak wyniku.</string>
     <string name="review_off">Wyłączona</string>
     <string name="review_manual">Na żądanie</string>
     <string name="review_auto">Po krótkiej pauzie w pisaniu</string>
     <string name="review_idle">Sprawdź zdanie. Przytrzymaj, aby sprawdzić cały tekst.</string>
     <string name="review_undo">Cofnij</string>
     <string name="review_busy">Sprawdzam</string>
+    <string name="review_checked">Sprawdzono pole. Brak nowych propozycji.</string>
+    <string name="review_partial">Analiza częściowa. Nie sprawdzono wszystkiego.</string>
+    <string name="review_done_label">SI ✓</string>
+    <string name="review_work_label">SI…</string>
+    <string name="review_part_label">SI ~</string>
+    <string name="review_error_label">SI !</string>
     <string name="review_ready">Pokaż propozycje poprawek</string>
     <string name="review_close">Zamknij</string>
     <string name="review_apply">Zastosuj</string>
@@ -28,7 +34,7 @@
     <string name="pl_review_suggest">Podpowiadaj</string>
     <string name="pl_review_apply">Poprawiaj</string>
     <string name="pl_review_help">Dotknij przycisku, aby zmienić tryb paska. Automatyczne poprawki wymagają sprawdzania po pauzie. Kontekst SI offline włącz osobno w korektorze. Autokorekta po spacji ma własne ustawienie. Korektor nie dopisuje końca zdania. Dotknij propozycji . → ? lub ? → . na pasku, aby zmienić wpisany znak.</string>
-    <string name="pl_line_desc">Niebieski oznacza poprawkę. Dotknij, by ją cofnąć. Fioletowy przywraca poprawkę. Przytrzymaj dowolne słowo, by wybrać wariant, wpisać słowo lub użyć gestu. Zielone słowo dopiszesz dotknięciem.</string>
+    <string name="pl_line_desc">Dotknij propozycji ze strzałką, aby ją przyjąć. Niebieski oznacza poprawkę. Dotknij, by ją cofnąć. Fioletowy przywraca poprawkę. Przytrzymaj dowolne słowo, by wybrać wariant, wpisać słowo lub użyć gestu. Zielone słowo dopiszesz dotknięciem.</string>
     <string name="pl_line_expand">Rozwiń podgląd tekstu</string>
     <string name="pl_line_collapse">Zwiń podgląd tekstu</string>
     <string name="pl_line_cancel_desc">Anuluj zaznaczenie</string>

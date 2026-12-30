@@ -24,7 +24,7 @@ internal object PolishContextEngine {
     private val instrumental = "z ze przed pod nad za między pomiędzy".toSetOfWords()
     private val restricted = setOf("ja","ta","sa","ma","chce","zeby","swiat","droga")
 
-    fun canPunctuate(word: String) = PolishClause.canPunctuate(word)
+    fun canPunctuate(word: String) = PolishClause.canPunctuate(word) || word == "ale" || word == "ponieważ"
 
     fun relevant(word: String, level: Int, caps: Boolean, commas: Boolean): Boolean {
         if (word.length !in 2..16) return false

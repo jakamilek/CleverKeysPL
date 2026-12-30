@@ -60,6 +60,10 @@ internal class ReviewController(
         line?.display(doc,visible,next,tracked)
     }
 
+    fun recordSwipe(at: Int, words: List<String>) {
+        if (hasLine()) history.recordSwipe(at,words)
+    }
+
     fun typed(edit: ReviewEdit, applied: Boolean) {
         if (hasLine()) history.typed(edit,applied)
     }
@@ -118,14 +122,9 @@ internal class ReviewController(
     }
     private fun tap(e: ReviewEdit) {
         if (!fresh(e)) return
-        if (history.item(e) != null || e.kind == ReviewKind.TERMINAL) {
-            val doc = snapshot ?: return
-            val after = ReviewOps.replace(doc,e,e.replacement,false) ?: return
-            write(connection() ?: return,doc,after,false,listOf(e))
-            return
-        }
-        if (picked == e) { choose(e,e.replacement); return }
-        pick(e)
+        val doc = snapshot ?: return
+        val after = ReviewOps.replace(doc,e,e.replacement,false) ?: return
+        write(connection() ?: return,doc,after,false,listOf(e))
     }
 
     private fun pick(e: ReviewEdit) {
@@ -196,6 +195,14 @@ internal class ReviewController(
         val next = ReviewOps.append(doc,word) ?: return
         write(connection() ?: return,doc,next,false)
     }
+    private fun completion(description: Int) {
+        when (description) {
+            R.string.review_checked -> state("#14633F",description)
+            R.string.review_partial -> state("#855500",description)
+            else -> state("#773B35",description)
+        }
+    }
+
     private fun ready() {
         when {
             undo != null -> state("#19754C",R.string.review_undo)
@@ -252,15 +259,27 @@ internal class ReviewController(
         setOnLongClickListener { checkText(true,true); true }
     }
     private fun state(hex: String = idle, description: Int = R.string.review_idle) {
-        if (undo == null && description == R.string.review_ready && marks.isNotEmpty())
-            button.text = context.getString(R.string.pl_line_count,marks.size)
-        else button.setText(if (undo == null) R.string.review_si else R.string.review_undo)
+        val label = when (description) {
+            R.string.review_checked -> R.string.review_done_label
+            R.string.review_partial -> R.string.review_part_label
+            R.string.review_unavailable -> R.string.review_error_label
+            R.string.review_busy -> R.string.review_work_label
+            else -> R.string.review_si
+        }
+        val undoLabel = context.getString(R.string.review_undo)
+        button.text = when {
+            undo != null && label != R.string.review_si -> undoLabel+"\n"+context.getString(label)
+            undo != null -> undoLabel
+            description == R.string.review_ready && marks.isNotEmpty() -> context.getString(R.string.pl_line_count,marks.size)
+            else -> context.getString(label)
+        }
         button.textSize = when {
             undo != null || marks.size >= 100 -> 11f
             marks.size >= 10 -> 12f
             else -> 15f
         }
-        button.contentDescription = context.getString(description)
+        button.contentDescription = if (undo != null && description != R.string.review_undo)
+            undoLabel + ". " + context.getString(description) else context.getString(description)
         button.backgroundTintList = null
         button.setTextColor(if (description == R.string.review_ready) Color.BLACK else Color.WHITE)
         button.background = GradientDrawable().apply {
@@ -391,7 +410,7 @@ internal class ReviewController(
             snapshot = null
             line?.reset()
             pending = null
-            state()
+            completion(R.string.review_unavailable)
             if (open) message(R.string.review_unavailable) else retryInitialRead()
             return
         }
@@ -423,9 +442,19 @@ internal class ReviewController(
         }
         val ignored = dismissed.toSet()
         val id = revision
-        if (open) state("#225CBA", R.string.review_busy)
-        client.check(scope,lineEnabled || open) { raw ->
-                val edits = raw?.filter { (!lineEnabled || policy(it) != 0) && ReviewOps.valid(doc,it) && (!ReviewOps.isWord(it) || acceptWord(it)) }
+        state("#225CBA", R.string.review_busy)
+        val slates = if (hasLine()) history.slates(doc) else emptyMap()
+        var rounds = 0
+        fun request() {
+            if (closed || id != revision || picked != null || ic !== connection()) return
+            client.check(scope,lineEnabled || open,slates) { report ->
+                if (closed || id != revision || !button.isShown || ic !== connection()) return@check
+                if (ReviewEditor.read(ic) != doc) { changed(true); return@check }
+                if (report?.more == true && ++rounds < 64) {
+                    handler.postDelayed({ request() },60)
+                    return@check
+                }
+                val edits = report?.edits?.filter { (!lineEnabled || policy(it) != 0) && ReviewOps.valid(doc,it) && (!ReviewOps.isWord(it) || acceptWord(it)) }
                 val result = edits?.let {
                     if (open) scope to it else {
                         val parts = ReviewScope.parts(scope.text).map { r ->
@@ -438,9 +467,10 @@ internal class ReviewController(
                         (latest ?: scope) to kept
                     }
                 }
-                if (closed || id != revision || !button.isShown || ic !== connection()) return@check
-                if (ReviewEditor.read(ic) != doc) { changed(true); return@check }
-                if (line?.touching == true) return@check
+                if (line?.touching == true) {
+                    handler.postDelayed({ request() },180)
+                    return@check
+                }
                 if (!open && !manualShift() && mode() == 2 && hasLine() && line?.visible == true && result != null) {
                     val auto = result.second.filter { policy(it) == 2 && !it.previewOnly && !history.blocked(it) }
                     val changes = history.plan(doc,auto.filter { e ->
@@ -458,10 +488,15 @@ internal class ReviewController(
                 }
                 marks = result?.second.orEmpty().filterNot(history::blocked)
                 render(doc,marks,prediction)
-                if (result == null || result.second.isEmpty()) {
+                if (result == null || result.second.isEmpty() || (!open && marks.isEmpty())) {
                     pending = null
-                    ready()
-                    if (open) message(if (result==null) R.string.review_unavailable else R.string.review_none)
+                    val status = when {
+                        report == null -> R.string.review_unavailable
+                        report.partial || report.more -> R.string.review_partial
+                        else -> R.string.review_checked
+                    }
+                    if (scope.offset == 0 && scope.text == doc.text) completion(status) else ready()
+                    if (open) message(if (status == R.string.review_checked) R.string.review_none else status)
                     return@check
                 }
                 pending = result.first
@@ -485,7 +520,9 @@ internal class ReviewController(
                         }
                     }.onFailure { message(R.string.review_unavailable) }
                 }
+            }
         }
+        request()
     }
 
     private fun revert() {

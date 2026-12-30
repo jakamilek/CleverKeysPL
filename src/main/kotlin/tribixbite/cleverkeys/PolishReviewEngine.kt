@@ -3,6 +3,24 @@ package tribixbite.cleverkeys
 import android.content.Context
 import android.os.Build
 
+internal data class ReviewReport(val edits: List<ReviewEdit>, val partial: Boolean, val more: Boolean = false)
+
+/** Owned by one bound client. Only the immediately preceding document can
+ * contribute cached relative offsets. Never persist, share or log sentences. */
+internal class ReviewWindow {
+    private var previous = emptyMap<String,List<ReviewEdit>>()
+    private var current = HashMap<String,List<ReviewEdit>>()
+    fun begin() {
+        previous = current
+        current = HashMap()
+    }
+    fun get(sentence: String, compute: () -> List<ReviewEdit>?): List<ReviewEdit>? {
+        val marks = current[sentence] ?: previous[sentence] ?: compute() ?: return null
+        current[sentence] = marks
+        return marks
+    }
+}
+
 /** Instantiated only by services in :pl_spell. Models are read-only after loading. */
 internal class PolishReviewEngine private constructor(private val context: Context) {
     companion object {
@@ -41,19 +59,29 @@ internal class PolishReviewEngine private constructor(private val context: Conte
         return forms + selected
     }
 
-    fun review(scope: ReviewScope, words: Boolean): List<ReviewEdit> {
+    private val contextVotes by lazy { ReviewV5(context.assets.open("pl_tiny/v5.bin")) }
+    private val tokens = Regex("[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]+")
+
+    fun review(scope: ReviewScope, words: Boolean, swipes: Map<Int,List<String>>,
+               window: ReviewWindow): ReviewReport {
+        val started = android.os.SystemClock.elapsedRealtime()
+        window.begin()
+        var partial = false
+        var more = false
+        var calls = 0
         val marks = punctuation.suggest(scope).toMutableList()
         if (words) {
             val engine = PolishSpellPack.current(context)
+            if (engine == null) partial = true
             if (engine != null) {
                 val dictionary = engine.forms
                 val useClauses = Build.VERSION.SDK_INT >= 31 && context.getSharedPreferences(
                     PolishWordContext.PREFS,Context.MODE_PRIVATE).getBoolean(PolishWordContext.ENABLED,false)
                 val ranges = ReviewScope.parts(scope.text)
-                // Spend at most one neural pass on the newest nonblank sentence.
-                val newest = if (useClauses) ranges.lastOrNull { !scope.text.substring(it).isBlank() } else null
-                for (range in ranges) {
-                    if (Thread.currentThread().isInterrupted) return emptyList()
+                if (dictionary == null || endings == null || (useClauses && classifier == null)) partial = true
+                // Newest first for responsiveness on a large initial paste.
+                for (range in ranges.asReversed()) {
+                    if (Thread.currentThread().isInterrupted) return ReviewReport(emptyList(),true)
                     val sentence = scope.text.substring(range)
                     var from = 0
                     while (from < sentence.length) {
@@ -61,9 +89,20 @@ internal class PolishReviewEngine private constructor(private val context: Conte
                         if (until < sentence.length) {
                             while (until > from && !sentence[until].isWhitespace()) until--
                             if (until == from) {
+                                partial = true
                                 while (from < sentence.length && !sentence[from].isWhitespace()) from++
                                 continue
                             }
+                        }
+                        // PolishSpellText.spans returns at most 96 sites. Split
+                        // at whitespace rather than losing the rest of a dense paragraph.
+                        val slice = sentence.substring(from,until)
+                        val sites = PolishSpellText.spans(slice)
+                        if (sites.size == 96) {
+                            val end = sites.last().let { it.start+it.length }
+                            var gap = end
+                            while (gap < slice.length && !slice[gap].isWhitespace()) gap++
+                            if (gap < slice.length) until = from+gap
                         }
                         val part = sentence.substring(from,until)
                         if (dictionary != null && useClauses) {
@@ -74,7 +113,11 @@ internal class PolishReviewEngine private constructor(private val context: Conte
                             }
                             for (edit in clauses) if (edit !in marks) marks.add(edit)
                         }
-                        val spans = PolishSpellText.spans(part)
+                        val spans = sites
+                        val base = scope.offset+range.first+from
+                        val matches = if (useClauses && swipes.keys.any { it in base until base+part.length })
+                            tokens.findAll(part).toList() else emptyList()
+                        val surfaces = matches.map { it.value.lowercase() }
                         val endingSites = HashSet<Int>()
                         val forms = grammar(part,spans,engine,endingSites)
                         for (span in spans) {
@@ -82,10 +125,19 @@ internal class PolishReviewEngine private constructor(private val context: Conte
                             val result = engine.check(word,5)
                             val form = forms[span.start]
                             val at = scope.offset+range.first+from+span.start
+                            val slate = swipes[at]?.takeIf { it.firstOrNull() == word }
+                            val vote = if (slate != null && matches.isNotEmpty() && result.known &&
+                                word.all(Char::isLowerCase)) {
+                                val i = matches.indexOfFirst { it.range.first == span.start }
+                                contextVotes.preview(surfaces,i,slate.map { it.lowercase() })
+                            } else null
                             if (form != null && form != word && result.known && engine.check(form,0).known) {
                                 marks.add(ReviewEdit(at,word,form,ReviewKind.ALTERNATIVE,
                                     listOf(form) + result.replacements.filter { it != form },span.start in endingSites))
-                            } else if (result.typo && result.replacements.isNotEmpty()) {
+                            } else if (vote != null && engine.check(vote,0).known) {
+                                marks.add(ReviewEdit(at,word,vote,ReviewKind.ALTERNATIVE,
+                                    listOf(vote)+slate.orEmpty().filter { it != word && it != vote },previewOnly=true))
+                            } else if (slate == null && result.typo && result.replacements.isNotEmpty()) {
                                 marks.add(ReviewEdit(at,word,result.replacements.first(),ReviewKind.SPELLING,result.replacements))
                             }
                         }
@@ -93,15 +145,32 @@ internal class PolishReviewEngine private constructor(private val context: Conte
                         if (marks.size >= 256) break
                     }
                     if (marks.size >= 256) break
-                    if (range == newest && !Thread.currentThread().isInterrupted) {
-                        val tokens = DewpointComma.eligible(sentence) ?: continue
-                        // A missing trial asset or unsupported ORT operator must not discard
-                        // the normal offline review or the user's own punctuation.
-                        runCatching { commaModel?.suggest(sentence,scope.offset+range.first,tokens,marks) }
+                    if (useClauses) {
+                        val eligible = DewpointComma.eligible(sentence)
+                        if (eligible == null) {
+                            if (sentence.length > 512 || tokens.findAll(sentence).take(33).count() > 32)
+                                partial = true
+                            continue
+                        }
+                        val hints = window.get(sentence) {
+                            if (calls >= 32 || (calls > 0 && android.os.SystemClock.elapsedRealtime()-started > 2600)) {
+                                more = true
+                                return@get null
+                            }
+                            calls++
+                            val local = mutableListOf<ReviewEdit>()
+                            val ok = runCatching { commaModel?.suggest(sentence,0,eligible,local) }.getOrNull()
+                            if (ok != true) partial = true
+                            local.takeIf { ok == true }
+                        } ?: continue
+                        for (hint in hints) {
+                            val at = scope.offset+range.first+hint.start
+                            if (marks.none { it.start == at }) marks.add(hint.copy(start=at))
+                        }
                     }
                 }
             }
         }
-        return marks.sortedBy { it.start }.take(256)
+        return ReviewReport(marks.sortedBy { it.start }.take(256),partial || marks.size >= 256,more)
     }
 }

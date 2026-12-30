@@ -938,7 +938,11 @@ class KeyEventHandler(
                 // If deletion is refused, commit the literal key instead of claiming success.
                 if (edit != null && (edit.deleteBefore == 0 ||
                         conn.deleteSurroundingText(edit.deleteBefore, 0))) {
-                    textToCommit = edit.text
+                    val closeList = char in ")]" && !isKeyRepeat && before != null &&
+                        PolishKeys.closesList(before.dropLast(edit.deleteBefore)) &&
+                        learningHooks?.polishProse(editor) == true && conn.getSelectedText(0).isNullOrEmpty() &&
+                        conn.getTextAfterCursor(1,0)?.isEmpty() == true
+                    textToCommit = if (closeList) "." + edit.text else edit.text
                     reMarkAutoSpaceAfterCommit = edit.addedSpace
                     if (char == ',' && (config.edit_behavior ?: EditBehaviorOptions()).punctuationAddSpace) {
                         commaBoundary = before?.dropLast(edit.deleteBefore)?.takeLast(16)?.plus(char)

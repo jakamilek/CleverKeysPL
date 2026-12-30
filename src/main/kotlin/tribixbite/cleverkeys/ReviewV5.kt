@@ -114,17 +114,31 @@ internal class ReviewV5(input: InputStream, boundariesOnly: Boolean = false) {
 
     fun alternative(words: List<String>, i: Int, gesture: ReviewGesture): String? {
         if (i <= 0 || i >= words.lastIndex || words[i] != gesture.word || words[i].length < 3) return null
-        val actual = score(words,i,gesture.word)
-        val ranked = gesture.choices.asSequence().filter {
-            it != gesture.word && it.length in 3..32 && it.all { c -> c.isLowerCase() }
+        return rankedAlternative(words,i,gesture.word,gesture.choices,gesture.scores)
+    }
+
+    // Geometric slates have a rank but no comparable hybrid votes. They may
+    // produce a preview only, with both left and right context available.
+    fun preview(words: List<String>, i: Int, choices: List<String>): String? {
+        if (i <= 0 || i >= words.lastIndex || words[i] != choices.firstOrNull() || choices.size < 2) return null
+        return rankedAlternative(words,i,words[i],choices,null)
+    }
+
+    private fun rankedAlternative(words: List<String>, i: Int, word: String, choices: List<String>,
+                                  votes: Map<String,SwipeEvidence>?): String? {
+        val actual = score(words,i,word)
+        val ranked = choices.asSequence().filter {
+            it != word && it.length in 3..32 && it.all { c -> c.isLowerCase() }
         }.distinct().take(4).map { it to score(words,i,it) }.sortedByDescending { it.second }.toList()
         val winner = ranked.firstOrNull() ?: return null
         if (winner.second-actual < 96 || winner.second-(ranked.getOrNull(1)?.second ?: actual) < 24) return null
-        val original = gesture.scores[gesture.word] ?: return null
-        val candidate = gesture.scores[winner.first] ?: return null
-        // At most one hybrid vote behind (1000/12, rounded). Compare like scales.
-        if (candidate.hybrid <= 0 || original.hybrid - candidate.hybrid > 84 ||
-            candidate.geometric <= 0 || original.geometric > 2*candidate.geometric) return null
+        if (votes != null) {
+            val original = votes[word] ?: return null
+            val candidate = votes[winner.first] ?: return null
+            // At most one hybrid vote behind (1000/12, rounded). Compare like scales.
+            if (candidate.hybrid <= 0 || original.hybrid - candidate.hybrid > 84 ||
+                candidate.geometric <= 0 || original.geometric > 2*candidate.geometric) return null
+        }
 
         // Compare sentence score sums. Only the five terms whose windows touch i
         // can differ, so the remaining terms cancel exactly.

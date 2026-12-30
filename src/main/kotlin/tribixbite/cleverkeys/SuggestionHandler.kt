@@ -1434,6 +1434,8 @@ class SuggestionHandler(
      *   ([shouldAugmentPossessives]) in charge, which is correct for every single-language path.
      */
     private var swipeAccepted = false
+    private var swipeReviewAt = -1
+    internal var reviewSlate: ((Int,List<String>) -> Unit)? = null
     private data class ObservedGesture(val trial: GestureTrial, val ic: InputConnection, val info: EditorInfo,
                                        val started: Long, var tapped: Boolean = false)
     private var observing: ObservedGesture? = null
@@ -1697,7 +1699,10 @@ class SuggestionHandler(
                     InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE, InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
                 ) &&
                 barWords.size == barScores.size && barWords.size == barMetas.size
-            val allowComma = polishField && config.polish_auto_comma
+            val allowComma = (polishField || (topLanguage == "pl" && barLanguages?.all { it == "pl" } != false &&
+                !passwordField && !shiftActive && !shiftLocked && !autocapAtCursor &&
+                editorInfo != null && ReviewController.allowed(editorInfo) && polishProse(editorInfo))) &&
+                config.polish_auto_comma
             val contextualWord = if (tinyIndex == 0 && polishField && ic != null &&
                 PolishContextEngine.relevant(leader, level, config.polish_context_caps, config.polish_auto_comma)) {
                 val prefix = try { ic.getTextBeforeCursor(64, 0)?.toString() } catch (_: Exception) { null }
@@ -1808,10 +1813,21 @@ class SuggestionHandler(
 
                     settleObservation(ic,editorInfo,continued = gestureEndpoints != null)
                     swipeAccepted = false
+                    swipeReviewAt = -1
                     val committedWord = onSuggestionSelected(
                         topPrediction, ic, editorInfo, resources, isManualSelection = false,
                         allowPolishComma = allowComma
                     )
+
+                    if (swipeAccepted && wasSwipeAutoInsert && swipeReviewAt >= 0 &&
+                        committedWord != null && !passwordField && !shiftLocked && !shiftActive &&
+                        topLanguage == "pl" && barLanguages?.all { it == "pl" } != false &&
+                        editorInfo != null && ReviewController.allowed(editorInfo) && hasReviewLine?.invoke() == true) {
+                        val slate = (listOf(committedWord) + rescoredPredictions.take(10))
+                            .filter { it.length in 3..32 && it.all(Char::isLetter) }
+                            .distinctBy { it.lowercase() }.take(5)
+                        if (slate.firstOrNull() == committedWord) reviewSlate?.invoke(swipeReviewAt,slate)
+                    }
 
                     // D5 LANDED (step 6): swipe ML capture through MLDataCollector — the single
                     // implementation the tap path (SuggestionBridge) already uses.
@@ -2727,6 +2743,8 @@ class SuggestionHandler(
                 }
                 if (accepted && isSwipeAutoInsert) {
                     swipeAccepted = true
+                    if (preCommitCursorPos >= 0 && writtenWord == capitalizedWord && addedTrailingSpace)
+                        swipeReviewAt = preCommitCursorPos + textToInsert.length + (comma?.delta ?: 0) - 1 - writtenWord.length
                     processedWord = capitalizedWord
                 }
                 keyeventhandler.noteEditorTextMutation(inputConnection)
@@ -3350,6 +3368,15 @@ class SuggestionHandler(
         }.getOrNull()
     }
 
+    private fun typedPolishCorrection(word: String): String? {
+        val predictor = predictionCoordinator.getWordPredictor() ?: return null
+        if (predictionCoordinator.getDictionaryManager()?.isUserWordIgnoringCase(word) == true ||
+            predictor.isWordDisabled(word.lowercase())) return null
+        val spelling = PolishKeys.spelling(word) { predictor.isInDictionary(it,false) }
+        if (spelling != null && !predictor.isWordDisabled(spelling)) return spelling
+        return predictor.autoCorrect(word)
+    }
+
     override fun polishTypedToken(): String? = pendingTypedWord?.takeIf {
         it == contextTracker.getCurrentWord() && contextTracker.getCurrentWordSuffix().isEmpty() &&
             pendingJoinerStem == null
@@ -3937,7 +3964,8 @@ class SuggestionHandler(
                                 beforeTap?.endsWith("$completedWord ") == true && contextTracker.getCurrentWordSuffix().isEmpty()))) {
                             val cached = preview?.takeIf { polishSpace && it.word == completedWord && ic != null &&
                                 autocorrectCursor(ic) == it.cursor + 1 }?.original
-                            var correctedWord = cached ?: predictionCoordinator.getWordPredictor()?.autoCorrect(completedWord)
+                            var correctedWord = cached ?: if (polishSpace) typedPolishCorrection(completedWord)
+                                else predictionCoordinator.getWordPredictor()?.autoCorrect(completedWord)
 
                             // If correction was made, replace the typed word
                             if (correctedWord != null && correctedWord != completedWord) {
@@ -4498,7 +4526,7 @@ class SuggestionHandler(
                 // lookup and no synchronous dictionary scan on a letter press.
                 if (Thread.currentThread().isInterrupted) return@cancelAndSubmit
                 val proposed = if (previewEligible && typingLanguage == "pl")
-                    predictionCoordinator.getWordPredictor()?.autoCorrect(partial)
+                    typedPolishCorrection(partial)
                         ?.takeIf { it.isNotBlank() && it != partial && it.all(Char::isLetter) }
                 else null
                 if ((finalWords.isNotEmpty() || proposed != null) && suggestionBar != null &&

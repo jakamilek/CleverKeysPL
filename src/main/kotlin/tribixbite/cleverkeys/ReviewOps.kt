@@ -6,7 +6,7 @@ internal object ReviewOps {
     // Visual ranges only. The editable span and gesture hit boxes stay exact.
     fun highlight(text: CharSequence, from: Int, end: Int, kind: ReviewKind): IntRange {
         require(from in 0..end && end <= text.length)
-        if (kind != ReviewKind.COMMA && kind != ReviewKind.DELETE && kind != ReviewKind.TERMINAL) return from until end
+        if (kind != ReviewKind.COMMA && kind != ReviewKind.DELETE && kind != ReviewKind.TERMINAL && kind != ReviewKind.ABBREVIATION) return from until end
         fun space(c: Char) = c == ' ' || c == '\t' || c == '\u2009' ||
             c == '\u00a0' || c == '\u202f'
         var a = from
@@ -20,6 +20,12 @@ internal object ReviewOps {
 
     fun valid(doc: ReviewText, edit: ReviewEdit): Boolean {
         if (edit.start !in 0..doc.text.length || !doc.text.startsWith(edit.old,edit.start)) return false
+        if (edit.kind == ReviewKind.ABBREVIATION) {
+            return ((edit.old.isEmpty() && edit.replacement == ".") ||
+                (edit.old == "." && edit.replacement.isEmpty())) &&
+                doc.text.getOrNull(edit.start+edit.old.length) in listOf(')',']') &&
+                PolishKeys.closesList(doc.text.substring(maxOf(0,edit.start-12),edit.start))
+        }
         if (edit.kind == ReviewKind.TERMINAL) {
             val after = doc.text.getOrNull(edit.start+1)
             return ((edit.old == "." && edit.replacement == "?") ||

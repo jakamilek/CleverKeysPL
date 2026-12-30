@@ -10,7 +10,24 @@ internal class ReviewHistory {
     private var armed = false
     private val pending = ArrayList<Entry>()
 
+    // Current editor only. Store candidate spellings, never touch coordinates.
+    private val swipes = LinkedHashMap<Int,List<String>>()
+    fun recordSwipe(at: Int, words: List<String>) {
+        if (at !in 0 until ReviewScope.MAX || words.size !in 1..5 ||
+            words.any { it.length !in 3..32 || !it.all(Char::isLetter) }) return
+        if (swipes.size >= 24) swipes.remove(swipes.keys.first())
+        swipes[at] = words
+    }
+
+    fun slates(doc: ReviewText): Map<Int,List<String>> {
+        swipes.entries.removeAll { (at,words) ->
+            !ReviewOps.valid(doc,ReviewEdit(at,words.first(),words.first(),ReviewKind.SPELLING))
+        }
+        return swipes.toMap()
+    }
+
     fun clear() {
+        swipes.clear()
         entries = emptyList()
         previous = null
         pending.clear()
@@ -31,6 +48,8 @@ internal class ReviewHistory {
             val left = old.commonPrefixWith(text).length
             val tail = old.substring(left).commonSuffixWith(text.substring(left)).length
             val delta = text.length-old.length
+            // Never reuse a candidate at a shifted or retyped occurrence.
+            if (left < old.length) swipes.keys.removeAll { it >= left }
             // Never search for the same spelling elsewhere in the editor.
             entries = entries.mapNotNull { item ->
                 val e = item.edit
@@ -52,6 +71,7 @@ internal class ReviewHistory {
 
     private fun valid(doc: ReviewText, e: ReviewEdit): Boolean {
         if (!ReviewOps.valid(doc,e)) return false
+        if (e.kind == ReviewKind.ABBREVIATION) return true
         if (ReviewOps.isWord(e)) return e.old.all(Char::isLetter)
         val before = doc.text.getOrNull(e.start-1)
         val after = doc.text.getOrNull(e.start+e.old.length)
@@ -82,6 +102,7 @@ internal class ReviewHistory {
                     !e.replacement.all(Char::isLetter) || !e.old.all(Char::isLetter)) continue
             } else when (e.kind) {
                 ReviewKind.TERMINAL -> continue
+                ReviewKind.ABBREVIATION -> if (e.old.isNotEmpty() || e.replacement != ".") continue
                 ReviewKind.COMMA -> if (e.start+1 >= last || e.replacement != ",") continue
                 ReviewKind.DELETE -> if (e.old.any { it != ',' } || e.replacement.isNotEmpty()) continue
                 else -> continue
@@ -97,6 +118,8 @@ internal class ReviewHistory {
 
     /** Publish only after the editor confirms the exact output. Keep unrelated entries. */
     fun committed(after: ReviewText, changes: List<ReviewEdit>, automatic: Boolean) {
+        val first = changes.minOfOrNull { it.start }
+        if (first != null) swipes.keys.removeAll { it >= first }
         val ordered = changes.sortedBy { it.start }
         val saved = entries
         entries = saved.mapNotNull { item ->
@@ -118,6 +141,7 @@ internal class ReviewHistory {
     }
 
     fun restore(doc: ReviewText, saved: List<Entry>) {
+        swipes.clear()
         entries = saved.filter { valid(doc,it.edit) }
         previous = doc.text
         armed = false

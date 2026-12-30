@@ -5,7 +5,7 @@ import java.io.InputStream
 import java.util.zip.CRC32
 import java.util.zip.GZIPInputStream
 
-internal enum class ReviewKind { COMMA, SPELLING, CAPITAL, DELETE, TERMINAL, ALTERNATIVE }
+internal enum class ReviewKind { COMMA, SPELLING, CAPITAL, DELETE, TERMINAL, ALTERNATIVE, ABBREVIATION }
 
 internal data class ReviewEdit(val start: Int, val old: String, val replacement: String, val kind: ReviewKind,
                                val choices: List<String> = emptyList(), val ending: Boolean = false,
@@ -93,6 +93,7 @@ internal class PolishReview private constructor(private val data: ByteArray, pri
     companion object {
         private const val N = 131072
         private val letters = Regex("[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]+")
+        private val missingDot = Regex("""(?:^|[\s(\[])(?:[Ii]tp|[Ii]td)(?=[)\]])""")
         private val duplicates = Regex("(?<=[\\p{L}]),(,+)(?= |$)")
         private val address = Regex("""(?i)https?://|www\.|@|\S+\.\S+""")
         // The IME only needs the comma weights and the two boundary classifiers.
@@ -167,6 +168,9 @@ internal class PolishReview private constructor(private val data: ByteArray, pri
                     extra.checkMark(ws,base+pos,mark,',' in s)?.let { changes.add(it) }
                 }
             }
+            if (mode != Mode.ENDINGS) for (m in missingDot.findAll(s)) {
+                changes.add(ReviewEdit(base+m.range.last+1,"",".",ReviewKind.ABBREVIATION))
+            }
             if (mode != Mode.ENDINGS) for (d in duplicates.findAll(s)) {
                 val g = d.groups[1]!!
                 changes.add(ReviewEdit(base+g.range.first, g.value, "", ReviewKind.DELETE))
@@ -184,8 +188,15 @@ internal class PolishReview private constructor(private val data: ByteArray, pri
                 val gap = s.substring(ms[i-1].range.last+1, m.range.first)
                 if (gap != " " && gap != ", ") continue
                 if (mode != Mode.ENDINGS && gap == " " && w != "ze" &&
-                    !ReviewV5.letterName(ws,i) && score(ws, i, w, false) >= (if (extra == null) 12 else 4))
-                    changes.add(ReviewEdit(at-1, "", ",", ReviewKind.COMMA))
+                    !ReviewV5.letterName(ws,i)) {
+                    val direct = PolishKeys.boundary(ws,i)
+                    val joined = ms.getOrNull(i+1)?.range?.first == m.range.last+2 &&
+                        s.getOrNull(m.range.last+1) == ' '
+                    val incomplete = (w == "co" && ws[i-1] == "wszystko" || w.length <= 6 &&
+                        ws.getOrNull(i+1)?.startsWith("któr") == true && direct == true) && !joined
+                    if (!incomplete && (direct ?: (score(ws,i,w,false) >= (if (extra == null) 12 else 4))))
+                        changes.add(ReviewEdit(at-1, "", ",", ReviewKind.COMMA))
+                }
                 if (mode == Mode.PUNCTUATION) continue
                 val replacement = pass.gestures[at]?.let { extra?.alternative(ws,i,it) }
                 if (replacement != null) {

@@ -18,6 +18,8 @@ import android.os.Process
 class PolishReviewService : Service() {
     private val worker = HandlerThread("PolishReview",Process.THREAD_PRIORITY_BACKGROUND)
     private lateinit var inbox: Messenger
+    private var owner: IBinder? = null
+    private var window = ReviewWindow()
 
     override fun onCreate() {
         super.onCreate()
@@ -30,8 +32,22 @@ class PolishReviewService : Service() {
                 val b = request.data
                 val scope = ReviewScope(b.getInt("at"),requireNotNull(b.getString("text")),b.getBoolean("first"))
                 require(scope.offset in 0..ReviewScope.MAX && scope.text.length <= ReviewScope.MAX-scope.offset)
-                val result = PolishReviewEngine.get(this).review(scope,b.getBoolean("words"))
-                val data = Bundle()
+                if (owner != client.binder) {
+                    owner = client.binder
+                    window = ReviewWindow()
+                }
+                val swipes = HashMap<Int,List<String>>()
+                for (at in b.getIntArray("sites") ?: intArrayOf()) {
+                    val words = b.getStringArrayList("s$at") ?: continue
+                    if (at >= scope.offset && words.size in 1..5 &&
+                        scope.text.startsWith(words.first(),at-scope.offset)) swipes[at] = words
+                }
+                val report = PolishReviewEngine.get(this).review(scope,b.getBoolean("words"),swipes,window)
+                val result = report.edits
+                val data = Bundle().apply {
+                    putBoolean("partial",report.partial)
+                    putBoolean("more",report.more)
+                }
                 for ((i,e) in result.withIndex()) {
                     data.putBundle(i.toString(),Bundle().apply {
                         putInt("at",e.start)
@@ -64,19 +80,20 @@ internal class ReviewClient(private val context: Context) : ServiceConnection {
     private var remote: Messenger? = null
     private var serial = 0
     private var queued: Message? = null
-    private var callback: ((List<ReviewEdit>?) -> Unit)? = null
+    private var callback: ((ReviewReport?) -> Unit)? = null
     private val main = Handler(Looper.getMainLooper())
     private val timeout = Runnable { fail() }
     private val replies = Messenger(Handler(Looper.getMainLooper()) { msg ->
         if (msg.arg1 == serial && callback != null) {
             val result = runCatching {
                 require(msg.what == 1 && msg.arg2 in 0..256)
-                List(msg.arg2) { i ->
+                val edits = List(msg.arg2) { i ->
                     val b = requireNotNull(msg.data.getBundle(i.toString()))
                     ReviewEdit(b.getInt("at"),requireNotNull(b.getString("old")),
                         requireNotNull(b.getString("new")),ReviewKind.values()[b.getInt("kind")],
                         b.getStringArrayList("choices").orEmpty(),b.getBoolean("ending"),b.getBoolean("preview"))
                 }
+                ReviewReport(edits,msg.data.getBoolean("partial"),msg.data.getBoolean("more"))
             }.getOrNull()
             val done = callback
             cancel()
@@ -85,7 +102,7 @@ internal class ReviewClient(private val context: Context) : ServiceConnection {
         true
     })
 
-    fun check(scope: ReviewScope, words: Boolean, done: (List<ReviewEdit>?) -> Unit) {
+    fun check(scope: ReviewScope, words: Boolean, swipes: Map<Int,List<String>>, done: (ReviewReport?) -> Unit) {
         cancel()
         callback = done
         queued = Message.obtain(null,1,serial,0).apply {
@@ -95,6 +112,8 @@ internal class ReviewClient(private val context: Context) : ServiceConnection {
                 putString("text",scope.text)
                 putBoolean("first",scope.beginsSentence)
                 putBoolean("words",words)
+                putIntArray("sites",swipes.keys.toIntArray())
+                for ((at,slate) in swipes) putStringArrayList("s$at",ArrayList(slate))
             }
         }
         main.postDelayed(timeout,8000)

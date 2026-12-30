@@ -290,7 +290,7 @@ internal class ReviewLine(
             if (e.start < at || !ReviewOps.valid(item,e)) continue
             appendTo(e.start)
             val shown = when {
-                e.kind == ReviewKind.TERMINAL && history[e] == null ->
+                (e.kind == ReviewKind.TERMINAL || ReviewOps.isWord(e)) && history[e] == null ->
                     ctx.getString(R.string.review_pair,e.old,e.replacement)
                 e.old.isEmpty() -> "\u2009"+e.replacement+"\u2009"
                 else -> e.old

@@ -12,7 +12,7 @@ internal object ReviewEditor {
             hintMaxChars = ReviewScope.MAX + 1
         }, 0) ?: return null
         val s = x.text ?: return null
-        if (x.startOffset != 0 || x.partialStartOffset > 0 || s.length > ReviewScope.MAX ||
+        if (x.startOffset != 0 || x.partialStartOffset > 0 || (x.partialStartOffset == 0 && x.partialEndOffset > 0) || s.length > ReviewScope.MAX ||
             x.selectionStart !in 0..s.length || x.selectionEnd !in 0..s.length) return null
         ReviewText(s.toString(), x.selectionStart, x.selectionEnd) to s
     }.getOrNull()

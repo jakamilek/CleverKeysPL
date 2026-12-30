@@ -30,7 +30,9 @@ internal object PolishComma {
             if (!endOfField(ic)) return null
             ic.getTextBeforeCursor(if (manualModel == null) 64 else 512, 0)?.toString()
         }.getOrNull() ?: return null
-        if (manualModel != null) {
+        if (PolishKeys.quick(before,word) && !SmartAutoSpace.continuesUrl(before)) {
+            // The same deterministic boundary is used for taps and gestures.
+        } else if (manualModel != null) {
             if (SmartAutoSpace.continuesUrl(before) ||
                 manualModel.commaScore(TinyPolishModel.tokens(before), word) < TinyPolishModel.MANUAL_LIMIT)
                 return null

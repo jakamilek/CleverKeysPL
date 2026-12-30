@@ -61,6 +61,77 @@ class ReviewHistoryTest {
         assertNull(bpe.encode(List(63) { "a" },IntArray(63)))
     }
 
+    @Test fun directCommaChecksTheActualBoundary() {
+        fun commas(s: String) = punctuation.suggest(ReviewScope(0,s,true))
+            .filter { it.kind == ReviewKind.COMMA }.map { it.start }
+        for (rel in listOf("który","którego","któremu","którym")) {
+            assertTrue(PolishKeys.quick("To człowiek ",rel))
+            assertTrue(8 in commas("Człowiek $rel znam"))
+        }
+        assertFalse(PolishKeys.quick("To człowiek, ","którego"))
+        assertTrue(8 in commas("Człowiek z którym pracuję."))
+        assertFalse(10 in commas("Człowiek z którym pracuję."))
+        assertTrue(8 in commas("Wszystko co zostało wpisane."))
+        assertFalse(8 in commas("Wszystko co godzinę."))
+        assertFalse(8 in commas("Wszystko co"))
+        assertFalse(8 in commas("Wszystko, co wiem."))
+        assertTrue(4 in commas("Wiem że wracasz."))
+    }
+
+    @Test fun listPeriodIsIndependentOfClosingParenthesis() {
+        assertTrue(PolishAbbreviation.typedPeriod("(itp","itp"))
+        assertTrue(PolishKeys.closesList("to i inne itp"))
+        assertFalse(PolishKeys.closesList("katalog.itp"))
+        assertFalse(PolishKeys.closesList("itp."))
+        val before = doc("Lista (itp)")
+        val edit = punctuation.suggest(ReviewScope(0,before.text,true)).single { it.kind == ReviewKind.ABBREVIATION }
+        val h = fresh()
+        h.observe(before)
+        val changes = h.plan(before,listOf(edit),true)
+        val after = before.edit(changes)
+        assertEquals("Lista (itp.)",after.text)
+        h.committed(after,changes,true)
+        assertEquals(before,after.edit(listOf(h.entries.single().edit)))
+    }
+
+    @Test fun spellingFallbackRequiresOneKnownResult() {
+        assertEquals("żaba",PolishKeys.spelling("Rzaba") { it == "żaba" })
+        assertNull(PolishKeys.spelling("morze") { it in setOf("morze","może") })
+        assertNull(PolishKeys.spelling("rzuca") { it in setOf("żuca","rzóca") })
+        assertNull(PolishKeys.spelling("RZABA") { true })
+    }
+
+    @Test fun cachedCommasNeverJumpAcrossRevisions() {
+        val window = ReviewWindow()
+        window.begin()
+        var calls = 0
+        fun read(s: String) = window.get(s) { calls++; emptyList() }
+        read("Pierwsze.")
+        read("Drugie.")
+        window.begin()
+        read("Drugie.")
+        read("Zmienione.")
+        assertEquals(3,calls)
+        window.begin()
+        read("Pierwsze.")
+        assertEquals(4,calls)
+    }
+
+    @Test fun swipeCandidatesExpireOnReplacementAndNeverMoveToRepeatedWord() {
+        val history = fresh()
+        val words = listOf("zalane","zależne","zadane")
+        val s = doc("To zalane ")
+        history.observe(s)
+        history.recordSwipe(3,words)
+        assertEquals(words,history.slates(s)[3])
+        val next = doc("To zalane od wody.")
+        history.observe(next)
+        assertEquals(words,history.slates(next)[3])
+        val edited = doc("To zależne od wody. To zalane")
+        history.observe(edited)
+        assertTrue(history.slates(edited).isEmpty())
+    }
+
     private fun doc(s: String) = ReviewText(s,s.length,s.length)
     private fun fresh() = ReviewHistory().apply { observe(doc("")) }
     private fun typo(at: Int) = ReviewEdit(at,"rzaba","żaba",ReviewKind.SPELLING)

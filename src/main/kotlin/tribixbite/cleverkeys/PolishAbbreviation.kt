@@ -40,7 +40,7 @@ internal object PolishAbbreviation {
     fun typedPeriod(before: String, word: String): Boolean {
         if (!before.endsWith(word)) return false
         val left = before.dropLast(word.length)
-        return (left.isEmpty() || left.last().isWhitespace()) && addPeriod(word,left)
+        return (left.isEmpty() || left.last().isWhitespace() || left.last() in "([") && addPeriod(word,left)
     }
 
     fun streetPrefix(before: String): Boolean {

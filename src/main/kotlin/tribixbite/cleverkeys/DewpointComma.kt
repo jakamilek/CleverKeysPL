@@ -106,16 +106,17 @@ internal class DewpointComma(assets: AssetManager) {
         }
     }
 
-    fun suggest(text: String, offset: Int, matches: List<MatchResult>, marks: MutableList<ReviewEdit>) {
+    fun suggest(text: String, offset: Int, matches: List<MatchResult>, marks: MutableList<ReviewEdit>): Boolean {
         val words = matches.map { it.value.lowercase() }
-        val p = probabilities(words) ?: return
+        val p = probabilities(words) ?: return false
         for (i in 1 until words.size) {
             val left = matches[i-1].range.last+1
             if (matches[i].range.first != left+1 || text[left] != ' ' || words[i] == "ze" ||
-                ReviewV5.letterName(words,i) || marks.any { it.start == offset+left }) continue
+                PolishKeys.boundary(words,i) == false || ReviewV5.letterName(words,i) || marks.any { it.start == offset+left }) continue
             val complete = i < words.lastIndex || matches[i].range.last < text.lastIndex
             candidate(offset+left,p[i-1],complete)?.let(marks::add)
         }
+        return true
     }
 
     companion object {
