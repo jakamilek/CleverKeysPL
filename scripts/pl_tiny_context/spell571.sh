@@ -534,6 +534,7 @@ shell('input','text','mamy%sbardzo%sdobry%swynik.')
 nodes=inspect('before separator')
 touch(next(n for n in nodes if n.get('content-desc')=='Space'))
 nodes=inspect('space before newline')
+assert next(n for n in nodes if n.get('content-desc')=='Shift').get('checked')=='true'
 touch(next(n for n in nodes if n.get('content-desc')=='Enter'))
 nodes=inspect('Enter with Shift latched')
 letter=next(n for n in nodes if n.get('content-desc','').lower()=='a')

@@ -807,8 +807,17 @@ class Pointers(
 
         // Don't take latched modifiers into account if an other key is pressed.
         // The other key already "own" the latched modifiers and will clear them.
-        val mods = getModifiers(isOtherPointerDown())
-        val value = _handler.modifyKey(key.keys[0], mods)
+        val captured = getModifiers(isOtherPointerDown())
+        // Automatic sentence case is for letters. Passing it to a plain Enter
+        // sends Shift+Enter instead, which some editors consume as a shortcut.
+        // Leave manual Shift, locks, chords and action keys alone.
+        val center = key.keys[0]
+        val mods = if (center?.getKind() == KeyValue.Kind.Keyevent &&
+            center.getKeyevent() == android.view.KeyEvent.KEYCODE_ENTER &&
+            captured.size() == 1 && captured.has(KeyValue.Modifier.SHIFT) &&
+            _ptrs.any { p -> p.hasFlagsAny(FLAG_P_FAKE) && p.hasFlagsAny(FLAG_P_LATCHED) &&
+                !p.hasFlagsAny(FLAG_P_LOCKED) && p.value == captured[0] }) Modifiers.EMPTY else captured
+        val value = _handler.modifyKey(center, mods)
         val ptr = make_pointer(pointerId, key, value, x, y, mods, snap)
         _ptrs.add(ptr)
 
