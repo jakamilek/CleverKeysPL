@@ -558,9 +558,13 @@ touch(count)
 nodes=inspect('both sentences in one panel')
 boxes=[n for n in nodes if n.get('class')=='android.widget.CheckBox' and '→' in n.get('text','')]
 print('CK681 panel',count.get('text'),[n.get('text') for n in boxes])
-assert len(boxes)==2 and all(n.get('checked')=='false' for n in boxes)
-# Dismiss the non-modal popup by tapping on the empty right end of the strip.
-shell('input','tap',875,1250)
+# --windows may repeat an accessibility subtree. Require two different
+# physical rows and both distinct contexts, plus the panel's own selection count.
+assert len({n.get('bounds') for n in boxes})==2
+assert len({n.get('text') for n in boxes})==2
+assert all(n.get('checked')=='false' for n in boxes)
+assert any(n.get('text')=='Apply 0 of 2' for n in nodes)
+touch(next(n for n in nodes if n.get('text')=='Dismiss'))
 nodes=inspect('after the count panel')
 verify(pair)
 # Check how the default Ctrl south-west action maps on this emulator.
