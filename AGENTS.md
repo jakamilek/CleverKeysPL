@@ -148,6 +148,18 @@ Only a disconnected probe gets a single retry within the original time limit.
 The interior-key fallback reuses the PolishSpelling worker and its display slot.
 Keep personal gesture observation out of ranking and keep :pl_spell off the swipe path.
 
+## Polish review line (v6.5)
+
+[Existing sentence marks](scripts/pl_tiny_context/V65.md) supersedes the
+v6.1.1 pause-based ending policy. A review timer may revisit earlier words
+and commas. It must never suggest or insert a missing sentence ending.
+ReviewKind.TERMINAL may only replace a real period or question mark after
+confirmation. Keep it out of automatic writes and unchecked by default in
+the review panel. Test a real IME Space tap after a period because ADB text
+injection bypasses Autocapitalisation.typed(). The corpus check in
+pl-signs65.yml measures the Kotlin suggestion and edit paths separately
+from the Android 15 UI probe and the model restoration study.
+
 ## Polish review line (v6.1)
 
 See [v6.1](scripts/pl_tiny_context/V61.md). ReviewHistory belongs to one editor
