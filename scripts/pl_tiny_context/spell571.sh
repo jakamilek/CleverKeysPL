@@ -321,7 +321,12 @@ if field().get('text')=='który rzaba':
     touch(row(nodes,'który rzaba'),48)
     nodes=inspect('rejected before gesture')
 verify('ktury rzaba')
-hold(row(nodes,'ktury rzaba'),48)
+# A replacement of selected text can be suggestion-only. Match the first
+# word in the keyboard preview with or without an inline arrow.
+target=next(n for n in nodes if n.get('class')=='android.widget.TextView' and
+            n.get('package')=='tribixbite.cleverkeys.debug' and
+            n.get('text','').startswith(('ktury → który rzaba','ktury rzaba')))
+hold(target,48)
 nodes=inspect('swipe target')
 assert any('✓ który' in n.get('text','') for n in nodes)
 def key(ch):
