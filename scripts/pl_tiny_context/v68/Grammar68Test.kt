@@ -63,6 +63,7 @@ class Grammar68Test {
             val clean = mutableListOf<ReviewEdit>()
             PolishPunctuation.analyze(text,0,forms::flags).apply(clean)
             cleanDeletes += clean.count { it.old.isNotEmpty() }
+            if (clean.any { it.old.isNotEmpty() }) println("CK68 clean repair $text $clean")
             for ((name,marks) in listOf("v67" to old,"rules" to rules,"mmbert" to neural,"v68" to combined)) {
                 for (auto in listOf(true,false)) {
                     val selected = marks.filter { !auto || !it.previewOnly }.map { it.start }.toSet()
@@ -75,8 +76,18 @@ class Grammar68Test {
                     t[4]++
                     if (group == "examples" && name == "v68" && !auto && selected != gold)
                         println("CK68 missed $text expected=$gold got=$selected")
-                    if (group == "UD" && name == "rules" && auto && (selected-gold).isNotEmpty())
-                        println("CK68 rule FP $text extras="+(selected-gold))
+                    if (!auto && name in setOf("rules","v68")) for (e in marks) {
+                        val j = bare.take(e.start).count { it == ' ' }
+                        val oldMark = old.firstOrNull { it.start == e.start }
+                        val impact = when {
+                            e.start !in gold -> "extra"
+                            name == "rules" && e.previewOnly -> "weakHit"
+                            name == "v68" && (oldMark == null || oldMark.previewOnly && !e.previewOnly) -> "gain"
+                            else -> continue
+                        }
+                        println("CK68 $name $impact at="+e.start+" p="+probabilities[j]+
+                            " preview="+e.previewOnly+" previous="+oldMark?.previewOnly+" "+text)
+                    }
                 }
             }
         }
