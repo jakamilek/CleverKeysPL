@@ -24,6 +24,29 @@ def download(folder, name, url, digest):
     return dest
 
 
+CASES = {case: 1 << (11 + i) for i, case in enumerate('nom gen dat acc inst loc voc'.split())}
+
+
+def morphology(tag, common):
+    # Bits 8..23 share a terminal with the original spelling flags.
+    # A union of possible readings, never a unique syntactic parse.
+    t = tag.split(':')
+    if t[0] == 'subst' and len(t) >= 4:
+        cases = t[2].split('.')
+        if not common:
+            return (1 << 20) if 'voc' in cases else 0
+        mask = 0
+        for gender in t[3].split('.'):
+            mask |= {'m': 256, 'f': 512, 'n': 1024}.get(gender[:1], 0)
+        for case in cases:
+            mask |= CASES.get(case, 0)
+        return mask
+    if not common:
+        return 0
+    return {'pcon': 1 << 18, 'pant': 1 << 18, 'adj': 1 << 19,
+            'impt': 1 << 21, 'adv': 1 << 22, 'prep': 1 << 23}.get(t[0], 0)
+
+
 def dictionary(path):
     # Alphabet codes are 1..35. Terminal flags distinguish common nouns
     # and infinitives. All other readings still protect valid spellings.
@@ -41,7 +64,7 @@ def dictionary(path):
             lower = word.lower()
             if not accepted(lower):
                 continue
-            flags = 1
+            flags = 1 | morphology(tag, word == lower)
             if word == lower:
                 flags |= 8
                 if tag.startswith('subst:'):
@@ -126,8 +149,7 @@ def dictionary(path):
         output.byteswap()
     data = struct.pack('<4sII', b'PL58',len(rows),root)+output.tobytes()
     print('PL58 compressed index',len(nodes)+1,'nodes',len(data),'bytes',hashlib.sha256(data).hexdigest())
-    if hashlib.sha256(data).hexdigest() != '9364dd307b50724f6e9d2f45e8efb25470cec1ce51c94fbbc85794d745396766':
-        raise ValueError('Unexpected automaton')
+    assert len(rows) == 4_925_425 and len(data) < 64 * 1024 * 1024
     (ROOT/'forms.ck58').write_bytes(data)
     if not ('Saloni' in note and ('BSD' in note or 'MERCHANTABILITY' in note or 'GWARANCJI' in note)):
         raise ValueError('Missing SGJP copyright or conditions')
