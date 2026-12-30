@@ -31,6 +31,7 @@ internal object PolishClause {
     }
     private val certainty = setOf("pewien", "pewny", "pewna", "pewne", "pewni",
         "przekonany", "przekonana", "przekonane", "przekonani")
+    fun isQuestion(word: String) = word in questions
     fun canPunctuate(word: String) =
         word in questions || word == "że" || word == "żeby" || word == "aby"
     private val boundaries = setOf(' ', '\t', '\u00a0', '\u202f')

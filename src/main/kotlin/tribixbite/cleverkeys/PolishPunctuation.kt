@@ -20,6 +20,9 @@ internal object PolishPunctuation {
         "dzięki","nad","pod","przed","po","za","między","pomiędzy","przeciwko","według","wśród")
     private val verbs = setOf("ma","są","da","wie","jest","był","była","było","będzie","będą","mam",
         "można","trzeba","chcę","wiem","chcesz","wiesz","daj","idź","zrób","powiedz","zadzwoń")
+    // Function words only. Content words are classified using the SGJP index.
+    private val copulas = setOf("jest","było","będzie","byłoby")
+    private val ungoverned = setOf("czy","jak","dlaczego","skąd","dokąd","którędy","odkąd")
     private val auxiliary = setOf("będę","będzie","będziesz","będziemy","będziecie","będą")
     private val correlative = setOf("wszystko","wszystkim","wszystkiego","nic","niczego","tym","tego","to")
     private val joins = setOf("i","lub","albo","ani","czy","oraz","a","że","gdy","jak","ale","bo","aby","żeby")
@@ -111,6 +114,78 @@ internal object PolishPunctuation {
             return has(i,PolishForms.SG_NOUN) && has(i,gender) ||
                 has(i,PolishForms.PL_NOUN) && w in many
         }
+        // A short predicate may lack a copula. Require a neuter-looking
+        // adjective confirmed by SGJP, or an adverb with a complementizer.
+        // Do not mistake modifiers inside a noun phrase for predicates.
+        fun predicateHead(end: Int, conjunction: Boolean): Boolean {
+            val head = end-1
+            if (head !in 0..3) return false
+            val adj = has(head,PolishForms.ADJ) && ws[head].endsWith('e')
+            val adv = has(head,PolishForms.ADVERB)
+            if (!adj && !(conjunction && adv)) return false
+            for (j in 0 until head) {
+                if (comma[j+1]) return false
+                val prefix = ws[j]
+                if (prefix != "to" && prefix != "nie" && prefix !in copulas &&
+                    !has(j,PolishForms.ADVERB)) return false
+            }
+            return true
+        }
+        // Keep the entire fronted phrase together, including its preposition.
+        // An interrogative by itself is insufficient ("nie wiem kiedy").
+        fun complement(i: Int) {
+            val w = ws[i]
+            val question = PolishClause.isQuestion(w)
+            val assertion = w == "że" || w == "iż" || w == "żeby" || w == "aby"
+            if (!question && !assertion && w != "gdy") return
+            val prep = question && w !in ungoverned &&
+                (ws[i-1] in preps || has(i-1,PolishForms.PREP))
+            val a = if (prep) i-1 else i
+            if (a == 0 || comma[a] || comma[i]) return
+            val prior = ws[a-1]
+            if (prior in joins || prior in preps || prior in time || prior in rel) return
+            val before = text.take(offsets[a]-base)
+            val licensed = PolishClause.supports(before,w,2)
+            val impersonal = predicateHead(a,assertion || w == "gdy") ||
+                (question && a <= 2 && !verb(a-1) && !noun(a-1) &&
+                    (a == 1 || ws[0] == "nie") && PolishClause.supports(before,"że",2))
+            if (!licensed && !impersonal) return
+            if (prep) block(i)
+            val start = i+1
+            if (start == n) {
+                if (question && licensed) block(a)
+                return
+            }
+            // Alternative adjective/adverb phrases can share a later verb.
+            if (w == "czy" && impersonal && !licensed &&
+                (has(a-1,PolishForms.ADJ) && has(start,PolishForms.ADJ) ||
+                 has(a-1,PolishForms.ADVERB) && has(start,PolishForms.ADVERB)) &&
+                 !verb(start)) {
+                if (ws[start].last() == prior.last() || !has(start,PolishForms.ADJ)) {
+                    block(a)
+                    return
+                }
+            }
+            val stop = minOf(n,start+7)
+            for (j in start until stop) {
+                if (comma[j] || ws[j] in joins || ws[j] in link || ws[j] in rel || ws[j] in time) break
+                if (!closed(j)) break
+                if (verb(j) || (j == start+1 && ws[start] == "to" && has(j,PolishForms.SG_VERB or PolishForms.PL_VERB)) ||
+                    (question || w == "żeby" || w == "aby") && has(j,PolishForms.INFINITIVE)) {
+                    add(a)
+                    return
+                }
+            }
+            // Nominal questions have no finite verb. Anchor on the pronoun,
+            // copular "to" and a completed nominal expression.
+            if (question && !prep && w !in ungoverned && ws[start] == "to" &&
+                n-start in 2..5 && closed(n-1) && (start+1 until n).none {
+                    comma[it] || ws[it] in joins || ws[it] in link || ws[it] in rel
+                }) {
+                if (has(n-1,PolishForms.NOM)) add(a)
+                else if (text.trimEnd().last() in ".?!") add(a,true)
+            }
+        }
         // Only a narrow set of resumptions is safe to attach to a relative clause.
         fun closeAfter(first: Int, relative: Boolean) {
             var p = finite(first,first+7) ?: return
@@ -155,6 +230,10 @@ internal object PolishPunctuation {
                 }
             }
             if (i == 0) continue
+            // A repeated subordinator belongs to the coordinating conjunction.
+            if (l in setOf("i","lub","albo","oraz","ani") && (w in rel || w == "że" || w == "jak") &&
+                (0 until i-1).any { ws[it] == w }) block(i)
+            complement(i)
             if (w in rel) {
                 val a = if (l in preps) i-1 else i
                 if (a < i) block(i)
@@ -166,7 +245,9 @@ internal object PolishPunctuation {
             if (w == "co") {
                 val repeat = r == null || PolishKeys.frequencyWord(r) || frequency.matches(r) ||
                     ws.getOrNull(i+2)?.let { frequency.matches(it) } == true && r in setOf("pięć","sześć","dziesięć")
-                if (repeat && l in correlative) block(i,r != null && l == "wszystko" && right == null)
+                if (l in correlative && right == null && noun(i+1) && has(i+1,PolishForms.ACC) &&
+                    !has(i+1,PolishForms.SG_VERB or PolishForms.PL_VERB) && !repeat) block(i)
+                else if (repeat && l in correlative) block(i,r != null && l == "wszystko" && right == null)
                 else if (l in correlative && right != null && (l != "to" || i == 1 || ws.getOrNull(i-2) in preps)) {
                     add(i)
                     if (i == 1) closeAfter(i+1,true)
@@ -183,8 +264,6 @@ internal object PolishPunctuation {
             if (w in time && left != null && right != null && l !in joins && l !in preps &&
                 l !in setOf("nawet","tylko","dopiero","zwłaszcza","właśnie","wtedy","także","aż") &&
                 w != "aż" && (w != "kiedy" || l !in setOf("od","do"))) add(i)
-            if (w in setOf("że","żeby","aby","czy","kiedy","gdzie","dlaczego","jak","kto","skąd","co") &&
-                right != null && closed(right) && PolishClause.supports(text.take(offsets[i]-base),w,2)) add(i)
             if (w == "to" && opener > 0 && left != null && right != null && l !in joins &&
                 (i == left+1 || i == left+2 && l == "się") &&
                 !has(i+1,PolishForms.INFINITIVE) && (i+1..right).none { comma[it] }) add(i,true)
@@ -202,6 +281,8 @@ internal object PolishPunctuation {
                 // Only suggest deletion for two confirmed instrumental forms.
                 block(i,has(i-1,PolishForms.INST) && has(i+1,PolishForms.INST) && l != r)
             }
+            if (w == "jak" && right == null && (l == "tak" || has(i-1,PolishForms.ADJ)) &&
+                (i+1 until minOf(n,i+8)).none { has(it,PolishForms.INFINITIVE or PolishForms.SG_VERB or PolishForms.PL_VERB) }) block(i)
             if (w == "jak" && l in compares && noun(i+1) && right == null) block(i,true)
             if (w == "tylko" && right == null && (noun(i+1) || r in setOf("jeden","dwa","trzy","cztery","pięć"))) block(i)
             if (w == "gdzie" && l == "tam" && opener > 0 && right != null) {

@@ -4,6 +4,37 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReviewHistoryTest {
+    @Test fun predicateComplementsUseMorphologyAndKeepQuestionPhrasesTogether() {
+        val tags = mapOf("oczywiste" to PolishForms.ADJ, "pożyteczne" to PolishForms.ADJ,
+            "zadziwiające" to PolishForms.ADJ, "niesamowite" to PolishForms.ADJ,
+            "niezwykle" to PolishForms.ADVERB, "próba" to PolishForms.NOM,
+            "słusznie" to PolishForms.ADVERB, "stać" to PolishForms.INFINITIVE,
+            "zaczekać" to PolishForms.INFINITIVE, "mieszkasz" to PolishForms.SG_VERB,
+            "odjedzie" to PolishForms.SG_VERB, "zniknie" to PolishForms.SG_VERB)
+        fun check(s: String, offset: Int = 0, hint: Int? = null): List<ReviewEdit> {
+            val out = mutableListOf<ReviewEdit>()
+            if (hint != null) out.add(ReviewEdit(hint,"",",",ReviewKind.COMMA))
+            PolishPunctuation.analyze(s,offset) { tags[it] ?: 0 }.apply(out)
+            return out
+        }
+        for (s in listOf("Oczywiste, że zniknie.", "Słusznie, że tak postąpiłeś.",
+            "Niezwykle zadziwiające, o której odjedzie.", "Niesamowite, która to już próba.",
+            "Nie pamiętam, z kim mieszkasz.", "Powiedz, gdzie stać.", "Wiem, na kogo zaczekać.")) {
+            val bare = s.replace(",","")
+            val e = check(bare,17).single()
+            assertEquals(s,17+s.indexOf(','),e.start)
+            assertFalse(s,e.previewOnly)
+            assertEquals(s,",",e.replacement)
+            assertTrue(s,check(s).isEmpty())
+        }
+        for (s in listOf("Pożyteczne czy zadziwiające?", "Oczywiste jak słońce.",
+            "Oczywiste że zniknie", "Nie pamiętam z kim", "Nie wiem co", "Powiedz gdzie",
+            "Nie wiem czy", "O której odjedzie?", "Nie pamiętam z kim, ale zniknie.")) assertTrue(s,check(s).isEmpty())
+        val s = "Nie wiem z kim mieszkasz."
+        assertEquals(s.indexOf(" z"),check(s,hint=s.indexOf(" kim")).single().start)
+        assertTrue(check("Nie wiem kiedy.",hint=8).isEmpty())
+    }
+
     private fun punctuation68(text: String, initial: List<ReviewEdit> = emptyList()): List<ReviewEdit> {
         val tags = mapOf("samochód" to (PolishForms.SG_NOUN or PolishForms.MASC),
             "dokument" to (PolishForms.SG_NOUN or PolishForms.MASC),

@@ -67,8 +67,6 @@ class Grammar68Test {
     }
 
     @Test fun evaluate() {
-        for (w in "ciekawe szkoda wiadomo ważne dobrze dziwne ile czyj test która piętrze wróci pada który masz czytamy ciekawego czego powiedz nie".split(" "))
-            println("CK69 flags $w "+forms.flags(w))
         val totals = sortedMapOf<String,IntArray>()
         val rows = File("scores68.tsv").readLines()
         check(rows.count { it.startsWith("UD\t") } == 835)
@@ -117,6 +115,8 @@ class Grammar68Test {
             plan.apply(deep)
             val clean = mutableListOf<ReviewEdit>()
             PolishPunctuation.analyze(text,0,forms::flags).apply(clean)
+            if (group == "syntax" && clean.isNotEmpty())
+                println("CK69 clean changed $text $clean")
             cleanDeletes += clean.count { it.old.isNotEmpty() }
             if (clean.any { it.old.isNotEmpty() }) println("CK68 clean repair $text $clean")
             for ((name,marks) in listOf("v67" to old,"rules" to rules,"mmbert" to neural,"light" to light,"deep" to deep,"v68" to combined)) {
@@ -129,8 +129,8 @@ class Grammar68Test {
                     t[2] += (gold-selected).size
                     if (selected == gold) t[3]++
                     t[4]++
-                    if (group == "syntax" && auto && name in setOf("rules","v68") && selected != gold)
-                        println("CK69 $name expected=$gold got=$selected $text")
+                    if (group == "syntax" && (auto || (selected-gold).isNotEmpty()) && name in setOf("rules","v68") && selected != gold)
+                        println("CK69 $name auto=$auto expected=$gold got=$selected $text")
                     if (group == "examples" && name == "v68" && !auto && selected != gold)
                         println("CK68 missed $text expected=$gold got=$selected")
                     if (!auto && name in setOf("rules","v68")) for (e in marks) {
