@@ -1,0 +1,87 @@
+package tribixbite.cleverkeys
+
+import java.io.File
+import java.nio.ByteBuffer
+import org.junit.Test
+
+/** Only public corpora and checked-in examples. Compare the same boundaries on each pass. */
+class Grammar68Test {
+    private val dir = File("src/main/assets/pl_spell")
+    private val forms = PolishForms(ByteBuffer.wrap(dir.resolve("forms.ck58").readBytes()), emptySet())
+    private val tiny = File("src/main/assets/pl_tiny")
+    private val model = PolishReview.punctuation(tiny.resolve("review.bin").inputStream(),
+        tiny.resolve("v5.bin").inputStream())
+
+    @Test fun morphology() {
+        for ((word,mask) in listOf("droga" to PolishForms.FEM,"samochód" to PolishForms.MASC,
+                "dziecko" to PolishForms.NEUT,"kamilu" to PolishForms.NAME_VOC,
+                "wracając" to PolishForms.PARTICIPLE,"klawiatury" to PolishForms.GEN)) {
+            check(forms.flags(word) and mask != 0) { word }
+        }
+    }
+
+    @Test fun evaluate() {
+        val totals = sortedMapOf<String,IntArray>()
+        val rows = File("scores68.tsv").readLines()
+        check(rows.count { it.startsWith("UD\t") } == 835)
+        var elapsed = 0L
+        var cleanDeletes = 0
+        for (row in rows) {
+            val (group,text,scores) = row.split('\t')
+            val probabilities = scores.split(" ").map { it.toFloat() }
+            val gold = mutableSetOf<Int>()
+            for ((i,c) in text.withIndex()) if (c == ',') gold.add(i-gold.size)
+            val bare = text.replace(",","")
+            val ws = bare.dropLast(1).lowercase().split(" ")
+            check(ws.size == probabilities.size)
+            val old = model.suggest(ReviewScope(0,bare,true)).filter { it.kind == ReviewKind.COMMA }.toMutableList()
+            val clauses = ReviewPolishClause.edits(bare,0) {
+                val f = forms.flags(it)
+                f and (PolishForms.SG_VERB or PolishForms.PL_VERB) != 0 && f and PolishForms.NOUN == 0
+            }.filter { it.kind == ReviewKind.COMMA }
+            for (e in clauses) if (e !in old) old.add(e)
+            val neural = mutableListOf<ReviewEdit>()
+            val rules = clauses.toMutableList()
+            var pos = ws.first().length
+            for (i in 1 until ws.size) {
+                val rule = PolishKeys.boundary(ws,i)
+                val hint = DewpointComma.candidate(pos,probabilities[i-1],true)
+                if (hint != null) {
+                    neural.add(hint)
+                    if (rule != false && ws[i] != "ze" && !ReviewV5.letterName(ws,i) &&
+                        old.none { it.start == pos }) old.add(hint)
+                }
+                if (rule == true && rules.none { it.start == pos }) rules.add(ReviewEdit(pos,"",",",ReviewKind.COMMA))
+                pos += ws[i].length+1
+            }
+            val combined = old.toMutableList()
+            val start = System.nanoTime()
+            val plan = PolishPunctuation.analyze(bare,0,forms::flags)
+            plan.apply(combined)
+            elapsed += System.nanoTime()-start
+            plan.apply(rules)
+            val clean = mutableListOf<ReviewEdit>()
+            PolishPunctuation.analyze(text,0,forms::flags).apply(clean)
+            cleanDeletes += clean.count { it.old.isNotEmpty() }
+            for ((name,marks) in listOf("v67" to old,"rules" to rules,"mmbert" to neural,"v68" to combined)) {
+                for (auto in listOf(true,false)) {
+                    val selected = marks.filter { !auto || !it.previewOnly }.map { it.start }.toSet()
+                    val label = group+" "+name+if (auto) " auto" else " all"
+                    val t = totals.getOrPut(label) { IntArray(5) }
+                    t[0] += selected.intersect(gold).size
+                    t[1] += (selected-gold).size
+                    t[2] += (gold-selected).size
+                    if (selected == gold) t[3]++
+                    t[4]++
+                    if (group == "examples" && name == "v68" && !auto && selected != gold)
+                        println("CK68 missed $text expected=$gold got=$selected")
+                    if (group == "UD" && name == "rules" && auto && (selected-gold).isNotEmpty())
+                        println("CK68 rule FP $text extras="+(selected-gold))
+                }
+            }
+        }
+        for ((k,t) in totals) println("CK68 $k TP FP FN exact n "+t.joinToString(" "))
+        println("CK68 redundant/move suggestions in reference texts=$cleanDeletes ruleTimeNs=$elapsed")
+        check(totals.getValue("UD v68 auto").let { it[0]+it[2] == 583 })
+    }
+}

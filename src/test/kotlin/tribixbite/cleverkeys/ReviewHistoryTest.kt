@@ -4,6 +4,63 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReviewHistoryTest {
+    private fun punctuation68(text: String, initial: List<ReviewEdit> = emptyList()): List<ReviewEdit> {
+        val tags = mapOf("samochód" to (PolishForms.SG_NOUN or PolishForms.MASC),
+            "dokument" to (PolishForms.SG_NOUN or PolishForms.MASC),
+            "droga" to (PolishForms.SG_NOUN or PolishForms.FEM),
+            "pracownicy" to PolishForms.PL_NOUN, "wracając" to PolishForms.PARTICIPLE,
+            "kamilu" to PolishForms.NAME_VOC, "wrócę" to PolishForms.SG_VERB,
+            "zadzwonię" to PolishForms.SG_VERB, "przyjechał" to PolishForms.SG_VERB,
+            "była" to PolishForms.SG_VERB,"padało" to PolishForms.SG_VERB,
+            "kawa" to PolishForms.NOUN,"herbata" to PolishForms.NOUN,
+            "domem" to PolishForms.NOUN,"szkołą" to PolishForms.NOUN)
+        val out = initial.toMutableList()
+        PolishPunctuation.analyze(text,0) { tags[it] ?: 0 }.apply(out)
+        return out
+    }
+
+    @Test fun morphologyGeneralizesAndClosesClauses() {
+        for (text in listOf("Samochód, który kupiłem, jest sprawny.",
+            "Droga, którą jechałem, była pusta.", "Dokument, o którym wspominałem.",
+            "Pracownicy, którym zapłaciłem.", "Wszystko, co napisałem.",
+            "Gdy tylko wrócę, zadzwonię do ciebie.", "Przyjechał, mimo że padało.",
+            "Mimo że padało, zadzwonię.", "Kamilu, możesz mi pomóc?",
+            "Wracając do domu, spotkałem kolegę.")) {
+            val bare = text.replace(",","")
+            assertEquals(text,doc(bare).edit(punctuation68(bare)).text)
+            assertTrue(text,punctuation68(text).isEmpty())
+        }
+    }
+
+    @Test fun redundantAndMisplacedCommasAreReversibleSuggestions() {
+        for ((text,expected) in listOf("Przyjechał mimo, że padało." to "Przyjechał, mimo że padało.",
+            "Mimo, że padało." to "Mimo że padało.",
+            "Sprawdzam wszystko, co godzinę." to "Sprawdzam wszystko co godzinę.")) {
+            val h = fresh()
+            val before = doc(text)
+            h.observe(before)
+            val e = punctuation68(text).single()
+            assertTrue(e.previewOnly)
+            assertTrue(h.plan(before,listOf(e),true).isEmpty())
+            val after = ReviewOps.replace(before,e,e.replacement,false)!!
+            assertEquals(expected,after.text)
+            h.committed(after,listOf(e),false)
+            assertEquals(before,after.edit(listOf(h.entries.single().edit)))
+        }
+    }
+
+    @Test fun protectModelBoundariesAndTechnicalText() {
+        for ((s,lead) in listOf("Sprawdzam wszystko co godzinę." to " co", "Kawa czy herbata?" to " czy",
+            "Między domem a szkołą." to " a", "Mimo że padało." to " że")) {
+            val suggestion = ReviewEdit(s.indexOf(lead),"",",",ReviewKind.COMMA)
+            assertTrue(s,punctuation68(s,listOf(suggestion)).isEmpty())
+        }
+        for (s in listOf("a@b.pl mimo że padało.", "Samochód który", "Wszystko co", "https://x.pl",
+            "Kawa czy herbata?", "Przyjechał mimo że", "Wszystko co godzinę."))
+            assertTrue(s,punctuation68(s).isEmpty())
+    }
+
+
     @Test fun punctuationHasSoftMarginsButWordsKeepTheirOwnRange() {
         val s = "wiem\u2009,\u2009 kiedy"
         assertEquals("m\u2009,\u2009 k",s.substring(ReviewOps.highlight(s,5,6,ReviewKind.COMMA)))

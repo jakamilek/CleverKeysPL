@@ -1,0 +1,44 @@
+name: Polish grammar and comma comparison
+on:
+  push:
+    branches: [research/polish-review-v5]
+    paths:
+      - '.github/workflows/pl-grammar68.yml'
+      - 'scripts/pl_tiny_context/v68/**'
+      - 'src/main/kotlin/tribixbite/cleverkeys/PolishPunctuation.kt'
+permissions:
+  contents: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    env:
+      ORG_GRADLE_PROJECT_arm64Only: "true"
+      GRADLE_GUARD_XMX: 2048m
+      GRADLE_GUARD_METASPACE: 512m
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+      - name: Score public sentences and paired fixtures with mobile mmBERT
+        env:
+          PYTHONPATH: scripts/pl_tiny_context:scripts/pl_tiny_context/v64
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          HF_HUB_DISABLE_XET: '1'
+          HF_HUB_DOWNLOAD_TIMEOUT: '150'
+        run: |
+          sed '/^python3 -m venv/,$d' scripts/pl_tiny_context/v64/prepare.sh | bash
+          sed '/^"\$venv\/bin\/python" -u/,$d' scripts/pl_tiny_context/v66/package.sh > prepare68.sh
+          echo '"$venv/bin/python" -u scripts/pl_tiny_context/v68/score.py' >> prepare68.sh
+          bash prepare68.sh
+      - name: Compare rules, mobile model and both keyboard versions
+        run: |
+          python3 scripts/pl_tiny_context/spell58.py
+          chmod +x gradlew
+          cp scripts/pl_tiny_context/v68/Grammar68Test.kt src/test/kotlin/tribixbite/cleverkeys/
+          bash scripts/gradle-guard.sh runPureTests -PtestClass=Grammar68Test --stacktrace

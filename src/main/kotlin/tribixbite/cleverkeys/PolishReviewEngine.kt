@@ -70,8 +70,8 @@ internal class PolishReviewEngine private constructor(private val context: Conte
         var more = false
         var calls = 0
         val marks = punctuation.suggest(scope).toMutableList()
+        val engine = if (words) PolishSpellPack.current(context) else null
         if (words) {
-            val engine = PolishSpellPack.current(context)
             if (engine == null) partial = true
             if (engine != null) {
                 val dictionary = engine.forms
@@ -170,6 +170,17 @@ internal class PolishReviewEngine private constructor(private val context: Conte
                     }
                 }
             }
+        }
+        // Apply once after merging both score sources, including cached scores.
+        // No SGJP load in the fast IME path or when only punctuation was requested.
+        val dictionary = engine?.forms
+        for (range in ReviewScope.parts(scope.text).asReversed()) {
+            if (Thread.currentThread().isInterrupted) return ReviewReport(emptyList(),true)
+            if (marks.size >= 256) { partial = true; break }
+            val plan = PolishPunctuation.analyze(scope.text.substring(range),scope.offset+range.first) {
+                dictionary?.flags(it) ?: 0
+            }
+            plan.apply(marks)
         }
         return ReviewReport(marks.sortedBy { it.start }.take(256),partial || marks.size >= 256,more)
     }

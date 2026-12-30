@@ -79,6 +79,23 @@ internal class PolishForms(input: ByteBuffer, private val exact: Set<String>) {
         const val PL_NOUN = 32
         const val SG_VERB = 64
         const val PL_VERB = 128
+        // All possible readings, unioned by surface form (spell58.py).
+        const val MASC = 1 shl 8
+        const val FEM = 1 shl 9
+        const val NEUT = 1 shl 10
+        const val NOM = 1 shl 11
+        const val GEN = 1 shl 12
+        const val DAT = 1 shl 13
+        const val ACC = 1 shl 14
+        const val INST = 1 shl 15
+        const val LOC = 1 shl 16
+        const val VOC = 1 shl 17
+        const val PARTICIPLE = 1 shl 18
+        const val ADJ = 1 shl 19
+        const val NAME_VOC = 1 shl 20
+        const val IMPERATIVE = 1 shl 21
+        const val ADVERB = 1 shl 22
+        const val PREP = 1 shl 23
         private const val ABC = "abcdefghijklmnopqrstuvwxyząćęłńóśźż"
         private const val BASE = "abcdefghijklmnopqrstuvwxyzacelnoszz"
         private val keys = Array(26) { i ->

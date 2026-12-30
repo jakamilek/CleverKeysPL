@@ -18,6 +18,7 @@ internal object PolishKeys {
     private val frequency = setOf("dzień","dzien","dnia","godzinę","godzine","godzina","tydzień","tydzien","miesiąc",
         "rok","chwilę","chwila","chwile","minutę","minute","sekundę","rano","wieczór","noc","raz",
         "poniedziałek","wtorek","środę","czwartek","piątek","sobotę","niedzielę","dwa","dwie","trzy","kilka")
+    fun frequencyWord(word: String) = word in frequency
     private val closable = Regex("""(?:^|[\s(\[])((?:[Ii]tp|[Ii]td))$""")
     fun closesList(before: String): Boolean = closable.containsMatchIn(before)
 
@@ -34,7 +35,7 @@ internal object PolishKeys {
         val left = s.takeLastWhile { it.isLetter() }
         val prev = s.getOrNull(s.length-left.length-1)
         return left.isNotEmpty() && (prev == null || prev.isWhitespace() || prev == '(') &&
-            direct(left.lowercase(),word)
+            (direct(left.lowercase(),word) || PolishPunctuation.quick(left.lowercase(),word))
     }
 
     // True = direct insertion. False = block a false positive, null = leave to SI.

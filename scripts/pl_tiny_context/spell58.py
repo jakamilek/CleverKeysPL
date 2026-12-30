@@ -149,7 +149,8 @@ def dictionary(path):
         output.byteswap()
     data = struct.pack('<4sII', b'PL58',len(rows),root)+output.tobytes()
     print('PL58 compressed index',len(nodes)+1,'nodes',len(data),'bytes',hashlib.sha256(data).hexdigest())
-    assert len(rows) == 4_925_425 and len(data) < 64 * 1024 * 1024
+    if hashlib.sha256(data).hexdigest() != '6c3b352ee1cd1b5ebaf70b009dac41458e7b6489d277435ddc21b61afbf7bb83':
+        raise ValueError('Unexpected SGJP morphology index')
     (ROOT/'forms.ck58').write_bytes(data)
     if not ('Saloni' in note and ('BSD' in note or 'MERCHANTABILITY' in note or 'GWARANCJI' in note)):
         raise ValueError('Missing SGJP copyright or conditions')
