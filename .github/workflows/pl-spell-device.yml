@@ -4,6 +4,7 @@ on:
     branches: [research/polish-review-v5]
     paths:
       - 'scripts/pl_tiny_context/spell571.sh'
+      - 'scripts/pl_tiny_context/v66/**'
       - '.github/workflows/pl-spell-device.yml'
 permissions:
   contents: read
@@ -25,6 +26,8 @@ jobs:
           cache: gradle
       - name: Prepare offline Polish spelling and context assets
         run: python3 -u scripts/pl_tiny_context/spell58.py
+      - name: Export offline Dewpoint mmBERT INT8
+        run: bash scripts/pl_tiny_context/v66/package.sh
       - name: Build debug with x86_64
         run: |
           chmod +x gradlew

@@ -137,6 +137,19 @@ internal object PolishAbbreviation {
         return !SmartAutoSpace.continuesUrl(stem) && stem.none { it in "@/\\_=" }
     }
 
+    // An editorial (?) or (!) and a short parenthetical question inside
+    // running prose do not end the enclosing sentence. Do not cross a line.
+    fun inlineAside(before: String): Boolean {
+        val end = before.takeLast(192).trimEnd(' ', '\t', '\u00a0', '\u202f')
+        if (!end.endsWith(')')) return false
+        val open = end.lastIndexOf('(')
+        if (open < 1) return false
+        val inside = end.substring(open+1,end.lastIndex)
+        if (inside.any { it in ")\r\n" } || inside.trimEnd().lastOrNull() !in listOf('?','!')) return false
+        val left = end.substring(0,open).trimEnd(' ', '\t', '\u00a0', '\u202f')
+        return left.isNotEmpty() && left.last() !in ".!?…\r\n"
+    }
+
     fun startsSentence(before: String, info: EditorInfo?, allowAdjacent: Boolean = false): Boolean {
         if (info == null || (info.inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) == 0 ||
             (!allowAdjacent && before.lastOrNull()?.isWhitespace() != true)) return false
@@ -149,7 +162,7 @@ internal object PolishAbbreviation {
             val text = ic.getTextBeforeCursor(192 + partial.length, 0)?.toString() ?: return null
             if (!text.endsWith(partial)) return null
             val left = text.dropLast(partial.length)
-            if ((key(left) == null && !expectsName(left) && !ellipsis(left)) || !ic.getSelectedText(0).isNullOrEmpty() ||
+            if ((key(left) == null && !expectsName(left) && !ellipsis(left) && !inlineAside(left)) || !ic.getSelectedText(0).isNullOrEmpty() ||
                 ic.getTextAfterCursor(1,0)?.isEmpty() != true) return null
             left
         }.getOrNull()

@@ -4,6 +4,63 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReviewHistoryTest {
+    @Test fun punctuationHasSoftMarginsButWordsKeepTheirOwnRange() {
+        val s = "wiem\u2009,\u2009 kiedy"
+        assertEquals("m\u2009,\u2009 k",s.substring(ReviewOps.highlight(s,5,6,ReviewKind.COMMA)))
+        assertEquals("wiem",s.substring(ReviewOps.highlight(s,0,4,ReviewKind.ALTERNATIVE)))
+        assertEquals(0..1,ReviewOps.highlight("a?\nb",1,2,ReviewKind.TERMINAL))
+        assertEquals(0..2,ReviewOps.highlight(", b",0,1,ReviewKind.DELETE))
+        assertEquals(1..3,ReviewOps.highlight("ab ,!",3,4,ReviewKind.COMMA))
+    }
+
+    @Test fun parentheticalDoubtKeepsTheEnclosingSentence() {
+        for (text in listOf("To podobno (?) działa.", "To (!) działa.", "To (czy aby na pewno?) działa.")) {
+            assertEquals(listOf(text.indices),ReviewScope.parts(text))
+        }
+        assertTrue(PolishAbbreviation.inlineAside("To (?) "))
+        assertTrue(ReviewScope.parts("To (?) ",true).isEmpty())
+        assertFalse(PolishAbbreviation.inlineAside("(Czy działa?) "))
+        assertFalse(PolishAbbreviation.inlineAside("To (?)\n"))
+        assertEquals(2,ReviewScope.parts("(Czy działa?) Tak.").size)
+        assertEquals(2,ReviewScope.parts("Czy działa? Tak.").size)
+        assertEquals(2,ReviewScope.parts("To (chyba) działa! Tak.").size)
+    }
+
+    @Test fun knownWordNeedsEvidenceOfAnIndirectQuestion() {
+        fun shouldFix(input: String): Boolean {
+            val seq = input.split(" ")
+            return PolishWordContext.indirectQuestion(seq,seq.indexOf("wiek")) { it in setOf("wracasz","przyjdzie") }
+        }
+        assertTrue(shouldFix("nie wiek , kiedy wracasz"))
+        assertTrue(shouldFix("nie wiek czy jutro przyjdzie"))
+        assertFalse(shouldFix("nie wiek ale doświadczenie"))
+        assertFalse(shouldFix("to nie wiek , kiedy wracasz"))
+        assertFalse(shouldFix("nie wiek , kiedy"))
+        assertFalse(shouldFix("wiek , kiedy wracasz"))
+    }
+
+    @Test fun neuralCommaIsInsertOnlyAndWeakerSignalsNeedATap() {
+        assertNull(DewpointComma.eligible("Adres https://example.pl i dalej"))
+        assertNull(DewpointComma.eligible("Wynik 3.4 i dalej"))
+        assertNotNull(DewpointComma.eligible(" Nie wiem, kiedy wracasz."))
+        assertNull(DewpointComma.candidate(3,.64f,true))
+        assertTrue(DewpointComma.candidate(3,.89f,true)!!.previewOnly)
+        assertTrue(DewpointComma.candidate(3,.99f,false)!!.previewOnly)
+        assertEquals(ReviewEdit(3,"",",",ReviewKind.COMMA),DewpointComma.candidate(3,.91f,true))
+    }
+
+    @Test fun exportedVocabularyPreservesWordOffsets() {
+        val file = java.io.File("src/main/assets/pl_spell/bpe66.bin")
+        if (!file.exists() && System.getenv("PL58_REQUIRED") != "true") return
+        val bpe = java.io.DataInputStream(file.inputStream().buffered()).use { PolishBpe(it) }
+        val offsets = IntArray(4)
+        assertArrayEquals(longArrayOf(1,3042,3673,103231,37700,9411,2846,103233,0),
+            bpe.encode(listOf("nie","wiek","kiedy","wracasz"),offsets))
+        assertArrayEquals(intArrayOf(1,2,4,5),offsets)
+        assertNull(bpe.encode(listOf("🙂"),IntArray(1)))
+        assertNull(bpe.encode(List(63) { "a" },IntArray(63)))
+    }
+
     private fun doc(s: String) = ReviewText(s,s.length,s.length)
     private fun fresh() = ReviewHistory().apply { observe(doc("")) }
     private fun typo(at: Int) = ReviewEdit(at,"rzaba","żaba",ReviewKind.SPELLING)

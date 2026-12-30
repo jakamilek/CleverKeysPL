@@ -78,6 +78,13 @@ internal class PolishWordContext(input: InputStream) {
         for ((i,match) in words.withIndex()) {
             val w = seq[i]
             if (allowed[match.range.first] != w.length || match.value != w || w.length !in 4..32) continue
+            if (w == "wiek" && indirectQuestion(seq,i) { word ->
+                    val f = forms.flags(word)
+                    f and (PolishForms.SG_VERB or PolishForms.PL_VERB) != 0 && f and PolishForms.NOUN == 0
+                }) {
+                result[match.range.first] = "wiem"
+                continue
+            }
             val flags = forms.flags(w)
             val noun = flags and PolishForms.NOUN != 0
             val infinitive = flags and PolishForms.INFINITIVE != 0
@@ -109,6 +116,22 @@ internal class PolishWordContext(input: InputStream) {
         const val PREFS = "pl_spell_options"
         const val ENABLED = "context_v58"
         private val stops = setOf(".","!","?","…","\n","\r")
+        // Both words exist. Require sentence-initial negation, an indirect
+        // question and an actual finite verb, even when the comma is missing.
+        private val questions = setOf("kiedy","czy","gdzie","dlaczego","czemu","jak","skąd","dokąd",
+            "kto","co","ile","kogo","komu","czego","czym")
+        private val particles = setOf("ty","on","ona","oni","one","się","nie","to","już","teraz","jutro")
+        fun indirectQuestion(seq: List<String>, at: Int, verb: (String) -> Boolean): Boolean {
+            if (seq.getOrNull(at-1) != "nie" || (at > 1 && seq[at-2] !in stops)) return false
+            val q = if (seq.getOrNull(at+1) == ",") at+2 else at+1
+            if (seq.getOrNull(q) !in questions) return false
+            for (j in q+1..q+3) {
+                val word = seq.getOrNull(j) ?: return false
+                if (word !in particles) return verb(word)
+            }
+            return false
+        }
+
         private val modifiers = setOf("ADV","PART")
         private val governors = setOf("VERB","AUX","PRON","INF","ADV")
     }

@@ -9,7 +9,6 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.method.LinkMovementMethod
 import android.text.style.ClickableSpan
-import android.text.style.ForegroundColorSpan
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
 import android.text.style.UnderlineSpan
@@ -94,6 +93,7 @@ internal class ReviewPanel(private val ctx: Context, private val dark: Boolean) 
         val toggles = ArrayList<CheckBox>()
         fun redraw() {
             val value = SpannableStringBuilder()
+            val fills = ArrayList<Pair<IntRange,ReviewEdit>>()
             var at = 0
             for ((i,e) in edits.withIndex()) {
                 val pos = e.start - scope.offset
@@ -102,18 +102,29 @@ internal class ReviewPanel(private val ctx: Context, private val dark: Boolean) 
                 val on = e in active
                 value.append(if (!on || e.kind == ReviewKind.DELETE) e.old else e.replacement)
                 if (on && value.length > from) {
+                    fills.add((from until value.length) to e)
                     fun mark(span: Any) = value.setSpan(span,from,value.length,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     mark(object: ClickableSpan() {
                         override fun onClick(widget: View) { toggles[i].toggle() }
-                        override fun updateDrawState(ds: android.text.TextPaint) { ds.color = color(e.kind) }
+                        override fun updateDrawState(ds: android.text.TextPaint) { ds.color = ink }
                     })
-                    mark(ForegroundColorSpan(color(e.kind)))
                     mark(StyleSpan(Typeface.BOLD))
                     if (e.kind == ReviewKind.DELETE) mark(StrikethroughSpan()) else mark(UnderlineSpan())
                 }
                 at = pos + e.old.length
             }
             value.append(scope.text.substring(at))
+            for ((range,e) in fills) {
+                val area = ReviewOps.highlight(value,range.first,range.last+1,e.kind)
+                val tint = (color(e.kind) and 0xffffff) or if (dark) 0x38000000 else 0x24000000
+                value.setSpan(android.text.style.BackgroundColorSpan(tint),area.first,area.last+1,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            for ((range,e) in fills) {
+                val tint = (color(e.kind) and 0xffffff) or if (dark) 0x59000000 else 0x3e000000
+                value.setSpan(android.text.style.BackgroundColorSpan(tint),range.first,range.last+1,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
             preview.text = value
             accept.isEnabled = active.isNotEmpty()
             accept.alpha = if (accept.isEnabled) 1f else .45f

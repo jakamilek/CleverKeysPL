@@ -12,6 +12,10 @@ internal class PolishReviewEngine private constructor(private val context: Conte
         }
     }
 
+    private val commaModel by lazy {
+        runCatching { DewpointComma(context.assets) }.getOrNull()
+    }
+
     private val punctuation by lazy {
         context.assets.open("pl_tiny/review.bin").use {
             PolishReview.punctuation(it,context.assets.open("pl_tiny/v5.bin"))
@@ -45,7 +49,10 @@ internal class PolishReviewEngine private constructor(private val context: Conte
                 val dictionary = engine.forms
                 val useClauses = Build.VERSION.SDK_INT >= 31 && context.getSharedPreferences(
                     PolishWordContext.PREFS,Context.MODE_PRIVATE).getBoolean(PolishWordContext.ENABLED,false)
-                for (range in ReviewScope.parts(scope.text)) {
+                val ranges = ReviewScope.parts(scope.text)
+                // Spend at most one neural pass on the newest nonblank sentence.
+                val newest = if (useClauses) ranges.lastOrNull { !scope.text.substring(it).isBlank() } else null
+                for (range in ranges) {
                     if (Thread.currentThread().isInterrupted) return emptyList()
                     val sentence = scope.text.substring(range)
                     var from = 0
@@ -86,6 +93,12 @@ internal class PolishReviewEngine private constructor(private val context: Conte
                         if (marks.size >= 256) break
                     }
                     if (marks.size >= 256) break
+                    if (range == newest && !Thread.currentThread().isInterrupted) {
+                        val tokens = DewpointComma.eligible(sentence) ?: continue
+                        // A missing trial asset or unsupported ORT operator must not discard
+                        // the normal offline review or the user's own punctuation.
+                        runCatching { commaModel?.suggest(sentence,scope.offset+range.first,tokens,marks) }
+                    }
                 }
             }
         }

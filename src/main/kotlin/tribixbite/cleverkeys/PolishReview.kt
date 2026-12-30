@@ -44,6 +44,8 @@ internal data class ReviewScope(val offset: Int, val text: String, val beginsSen
             var at = 0
             for (m in stop.findAll(value)) {
                 val end = m.range.last + 1
+                if (m.value.endsWith(')') && PolishAbbreviation.inlineAside(
+                    value.substring(maxOf(at,end-192),end))) continue
                 if (m.value == "." && PolishAbbreviation.internalPeriod(
                     value.substring(maxOf(at, end - 24), end), value.substring(end,minOf(value.length,end+16)))) continue
                 result.add(at until end)

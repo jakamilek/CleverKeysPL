@@ -5,6 +5,7 @@ on:
     paths:
       - 'src/**'
       - 'res/**'
+      - 'scripts/pl_tiny_context/v66/**'
       - '.github/workflows/tiny-pl-trial.yml'
 permissions:
   contents: read
@@ -37,6 +38,8 @@ jobs:
 
     - name: Prepare offline Polish spelling and context assets
       run: python3 -u scripts/pl_tiny_context/spell58.py
+    - name: Export offline Dewpoint mmBERT INT8
+      run: bash scripts/pl_tiny_context/v66/package.sh
     - name: Build with Gradle
       run: bash scripts/gradle-guard.sh assembleDebug --stacktrace
 
@@ -49,7 +52,10 @@ jobs:
             prefix = "assets/pl_spell/"
             assert z.getinfo(prefix+"forms.ck58").compress_type == zipfile.ZIP_STORED
             assert z.getinfo(prefix+"exact.txt").file_size > 0
-            for name in ("NOTICE-SGJP.txt","NOTICE-LFG.txt","context.tsv"):
+            model = z.getinfo(prefix+"comma66.ck58")
+            assert model.compress_type == zipfile.ZIP_STORED and model.file_size > 150000000
+            print("CK66 packaged",model.file_size)
+            for name in ("NOTICE-Dewpoint.txt","bpe66.bin","NOTICE-SGJP.txt","NOTICE-LFG.txt","context.tsv"):
                 assert z.getinfo(prefix+name).file_size > 100
             print("PL58 APK verified",apk)
         PY

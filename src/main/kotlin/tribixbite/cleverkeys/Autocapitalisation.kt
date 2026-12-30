@@ -211,6 +211,7 @@ class Autocapitalisation(
             val prefix = if (config.autocapitalisation && (capsMode == 0 ||
                 capsMode == InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) &&
                 polishProse?.invoke(editorInfo) == true) PolishAbbreviation.prefix(ic,editorInfo) else null
+            if (prefix != null && PolishAbbreviation.inlineAside(prefix)) shouldDisableShift = true
             streetLatch = prefix != null && !config.herbert_live_enabled && PolishAbbreviation.expectsName(prefix)
             shouldEnableShift = if (prefix != null) streetLatch ||
                 PolishAbbreviation.startsSentence(prefix,editorInfo) ||
@@ -263,7 +264,7 @@ class Autocapitalisation(
 
     private fun is_trigger_character(c: Char): Boolean {
         return when (c) {
-            ' ', '.', '!', '?', '…', '\n' -> true
+            ' ', '.', '!', '?', ')', '…', '\n' -> true
             else -> false
         }
     }
@@ -328,6 +329,10 @@ class Autocapitalisation(
                 SmartAutoSpace.numericPeriodStartsSentence(ic.getTextBeforeCursor(256, 0)?.toString(),
                     ic.getTextAfterCursor(1, 0)?.toString(), allowAdjacentNumericPeriod)
             } catch (_: Exception) { false }) return false
+            // Some editors report CAP_SENTENCES even after an inline (?).
+            if (capsMode == InputType.TYPE_TEXT_FLAG_CAP_SENTENCES && PolishAbbreviation.field(info) &&
+                runCatching { PolishAbbreviation.inlineAside(ic.getTextBeforeCursor(192,0)?.toString().orEmpty()) }
+                    .getOrDefault(false)) return false
             val editorCaps = try { ic.getCursorCapsMode(capsMode) } catch (_: Exception) { 0 }
             return editorCaps != 0 || sentenceBoundary(ic, info, allowAdjacentNumericPeriod, options)
         }

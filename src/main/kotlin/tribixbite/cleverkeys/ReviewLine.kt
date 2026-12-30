@@ -253,17 +253,19 @@ internal class ReviewLine(
         var at = 0
         var target = 0
         val caret = item.end.coerceIn(0,item.text.length)
-        fun link(text: String, tint: Int, chosen: Boolean, ghost: Boolean, edit: ReviewEdit? = null, run: () -> Unit) {
+        val fills = ArrayList<Triple<IntRange,ReviewEdit,Int>>()
+        fun link(text: String, tint: Int, ghost: Boolean, edit: ReviewEdit? = null, run: () -> Unit) {
             val from = out.length
             out.append(text)
             targets.add(Triple(from until out.length,edit,run))
+            if (edit != null) fills.add(Triple(from until out.length,edit,tint))
             out.setSpan(object : ClickableSpan() {
                 override fun onClick(widget: View) { if (id == generation) run() }
                 override fun updateDrawState(ds: TextPaint) {
-                    ds.color = tint
+                    ds.color = if (ghost) tint else ink
                     ds.isUnderlineText = !ghost
                     ds.isFakeBoldText = true
-                    if (chosen || ghost) ds.bgColor = (tint and 0xffffff) or 0x30000000
+                    if (ghost) ds.bgColor = (tint and 0xffffff) or 0x30000000
                 }
             },from,out.length,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
@@ -299,14 +301,29 @@ internal class ReviewLine(
                 null -> if (e.kind == ReviewKind.TERMINAL) tone("#FFCC80","#914400") else color(e)
             }
             val label = if (!ReviewOps.isWord(e) && e.old.isNotEmpty()) " "+shown+" " else shown
-            link(label,tint,e==active,false,e) { tap(e) }
+            link(label,tint,false,e) { tap(e) }
             at += e.old.length
             if (caret in e.start..at) target = out.length
         }
         appendTo(item.text.length)
+        // Fill before appending the green prediction. Paint the core last so
+        // a neighbouring correction keeps its own colour under its first letter.
+        fun fill(range: IntRange, tint: Int, alpha: Int) {
+            if (range.isEmpty()) return
+            val color = (tint and 0xffffff) or (alpha shl 24)
+            out.setSpan(android.text.style.BackgroundColorSpan(color),range.first,
+                range.last+1,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        for ((range,e,tint) in fills) {
+            val halo = ReviewOps.highlight(out,range.first,range.last+1,e.kind)
+            if (halo != range) fill(halo,tint,if (dark) 64 else 45)
+        }
+        for ((range,e,tint) in fills) {
+            fill(range,tint,if (e == active) (if (dark) 127 else 92) else (if (dark) 89 else 62))
+        }
         continuation?.let { word ->
             out.append("  ")
-            link(ctx.getString(R.string.pl_line_next,word),green,false,true) { next(word) }
+            link(ctx.getString(R.string.pl_line_next,word),green,true) { next(word) }
         }
         if (!expanded) for (i in out.indices) if (out[i]=='\n' || out[i]=='\r') out.replace(i,i+1," ")
         val oldX = horizontal.scrollX

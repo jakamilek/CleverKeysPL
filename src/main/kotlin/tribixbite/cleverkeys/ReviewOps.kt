@@ -3,6 +3,21 @@ package tribixbite.cleverkeys
 internal object ReviewOps {
     fun isWord(e: ReviewEdit) = e.kind == ReviewKind.SPELLING || e.kind == ReviewKind.ALTERNATIVE
 
+    // Visual ranges only. The editable span and gesture hit boxes stay exact.
+    fun highlight(text: CharSequence, from: Int, end: Int, kind: ReviewKind): IntRange {
+        require(from in 0..end && end <= text.length)
+        if (kind != ReviewKind.COMMA && kind != ReviewKind.DELETE && kind != ReviewKind.TERMINAL) return from until end
+        fun space(c: Char) = c == ' ' || c == '\t' || c == '\u2009' ||
+            c == '\u00a0' || c == '\u202f'
+        var a = from
+        var b = end
+        while (a > 0 && space(text[a-1])) a--
+        while (b < text.length && space(text[b])) b++
+        if (a > 0 && text[a-1].isLetter()) a--
+        if (b < text.length && text[b].isLetter()) b++
+        return a until b
+    }
+
     fun valid(doc: ReviewText, edit: ReviewEdit): Boolean {
         if (edit.start !in 0..doc.text.length || !doc.text.startsWith(edit.old,edit.start)) return false
         if (edit.kind == ReviewKind.TERMINAL) {
