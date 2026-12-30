@@ -397,8 +397,14 @@ shell('input','text','wiem%sze%swracasz.')
 nodes=inspect('reporting clause')
 verify('wiem, że wracasz.')
 # Reuse the real letter ż from the correction. ADB input text only sends ASCII.
-shell('input','keyevent','KEYCODE_MOVE_HOME',*(['KEYCODE_DPAD_RIGHT']*4))
+# Compose may coalesce rapid DPAD events before the caret update arrives.
+shell('input','keyevent','KEYCODE_MOVE_HOME')
+time.sleep(.4)
+for _ in range(4):
+    shell('input','keyevent','KEYCODE_DPAD_RIGHT')
+    time.sleep(.25)
 shell('input','text','%stylko')
+time.sleep(.5)
 shell('input','keyevent','KEYCODE_MOVE_END')
 nodes=inspect('restrictive particle before an existing comma')
 verify('wiem tylko, że wracasz.')
