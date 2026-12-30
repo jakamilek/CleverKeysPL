@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/pl-mmbert66.yml'
       - 'scripts/pl_tiny_context/v66/*.py'
+      - 'scripts/pl_tiny_context/check_mobile66.py'
 permissions:
   contents: read
 jobs:
@@ -26,4 +27,4 @@ jobs:
       - run: |
           bash scripts/pl_tiny_context/v64/prepare.sh
           .env/bin/pip install -q onnxruntime==1.21.1 onnx==1.17.0
-      - run: .env/bin/python -u scripts/pl_tiny_context/v66/mobile.py
+      - run: .env/bin/python -u scripts/pl_tiny_context/check_mobile66.py

@@ -11,6 +11,16 @@ class Context58Test {
         val forms = PolishForms(ByteBuffer.wrap(File(dir,"forms.ck58").readBytes()), File(dir,"exact.txt").readLines().toSet())
         val model = PolishWordContext(File(dir,"context.tsv").inputStream())
         val spelling = PolishSpellChecker.standalone(forms)
+        val indirect = listOf("Nie wiek, kiedy wracasz.", "Nie wiek kiedy wracasz.",
+            "Nie wiek, czy jutro przyjdzie.", "Nie wiek, gdzie mieszkasz.")
+        val controls = listOf("Nie wiek, ale doświadczenie.", "To nie wiek, kiedy wracasz.",
+            "Nie wiek, kiedy", "Podeszły wiek.", "Nie wiem, kiedy wracasz.", "Nie wiek, lecz zdrowie.")
+        for (text in indirect + controls) {
+            val at = text.indexOf("wiek")
+            val changes = model.suggest(text,PolishSpellText.spans(text),forms)
+            check((changes[at] == "wiem") == (text in indirect)) { "Indirect question fixture $text $changes" }
+        }
+        println("CK66 indirect questions passed="+indirect.size+" controls="+controls.size)
         val data = File("heldout58.txt").readLines().distinct()
         val cases = mapOf("który" to "kutry", "pomóc" to "pomoc", "pomoc" to "pomóc")
         val total = mutableMapOf<String,Int>()
