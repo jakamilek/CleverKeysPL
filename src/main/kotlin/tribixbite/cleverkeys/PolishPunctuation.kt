@@ -7,7 +7,7 @@ package tribixbite.cleverkeys
 internal object PolishPunctuation {
     private val token = Regex("[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]+")
     private val personal = Regex(".{2,}(?:łem|łam|łeś|łaś|liśmy|łyśmy|liście|łyście)")
-    private val compound = setOf("mimo że","pomimo że","chyba że","zwłaszcza że","tylko że",
+    private val compound = setOf("mimo że","pomimo że","chyba że","zwłaszcza że",
         "jako że","podczas gdy","zwłaszcza gdy","zwłaszcza kiedy","zwłaszcza jeżeli","tym bardziej że")
     private val time = setOf("gdy","jeśli","jeżeli","kiedy","zanim","skoro","chociaż","choć","dopóki","aż")
     private val link = setOf("ale","lecz","więc","toteż","czyli","ponieważ","gdyż","żeby","aby","bo","że","iż")
@@ -129,6 +129,23 @@ internal object PolishPunctuation {
             val r = ws.getOrNull(i+1)
             val right = finite(i+1,i+8)?.takeIf { closed(it) }
             val left = finite(i-8,i)
+            // A restrictive particle can qualify a reporting verb. In contrastive
+            // use "tylko że" starts the next clause. Preserve either marked reading.
+            if (w == "że" && l == "tylko") {
+                val a = i-1
+                when {
+                    a == 0 || comma[a] -> block(i)
+                    comma[i] -> block(a)
+                    ws[a-1] in setOf("szkoda","ważne","dobrze","źle","pewne") ||
+                        PolishClause.supports(text.take(offsets[a]-base),w,2) -> {
+                        block(a)
+                        if (right != null) add(i)
+                    }
+                    // Without a governing predicate, leave the choice to context.
+                    else -> Unit
+                }
+                continue
+            }
             if (w == "że" || w == "gdy" || w == "kiedy" || w == "jeżeli") {
                 val a = (maxOf(0,i-2) until i).firstOrNull { ws.subList(it,i+1).joinToString(" ") in compound }
                 if (a != null) {
@@ -156,7 +173,12 @@ internal object PolishPunctuation {
                 }
             }
             if (w == "gdzie" && l == "tam" && right != null) add(i)
-            if (w in link && l !in joins && l !in preps && r != null && w != "że" && w != "iż" && l !in setOf("po","tak","tylko","chyba") &&
+            // A postposed "więc" may share the first predicate. A verb behind
+            // a coordinating conjunction does not license a new clause here.
+            val internalWiec = w == "więc" && right != null &&
+                (i+1 until right).any { ws[it] in joins || comma[it] }
+            if (internalWiec) block(i)
+            if (!internalWiec && w in link && l !in joins && l !in preps && r != null && w != "że" && w != "iż" && l !in setOf("po","tak","tylko","chyba") &&
                 (left != null || w == "czyli") && (right != null || w in setOf("czyli","ale","lecz"))) add(i)
             if (w in time && left != null && right != null && l !in joins && l !in preps &&
                 l !in setOf("nawet","tylko","dopiero","zwłaszcza","właśnie","wtedy","także","aż") &&
@@ -164,7 +186,8 @@ internal object PolishPunctuation {
             if (w in setOf("że","żeby","aby","czy","kiedy","gdzie","dlaczego","jak","kto","skąd","co") &&
                 right != null && closed(right) && PolishClause.supports(text.take(offsets[i]-base),w,2)) add(i)
             if (w == "to" && opener > 0 && left != null && right != null && l !in joins &&
-                (i == left+1 || i == left+2 && l == "się")) add(i,true)
+                (i == left+1 || i == left+2 && l == "się") &&
+                !has(i+1,PolishForms.INFINITIVE) && (i+1..right).none { comma[it] }) add(i,true)
             if (w == "tym" && ws.first() == "im" && left != null && right != null) add(i)
             if (w in setOf("albo","bądź","ani","czy","i") && l !in joins && r != null) {
                 val prev = ws.subList(0,i).lastIndexOf(w)
@@ -175,7 +198,10 @@ internal object PolishPunctuation {
                     (0 until i).none { comma[it] } && right == null) block(i)
             }
             if (w == "a" && (maxOf(0,i-4) until i).any { ws[it] == "między" || ws[it] == "pomiędzy" } &&
-                noun(i-1) && noun(i+1) && (0 until i).none { comma[it] }) block(i,true)
+                noun(i-1) && noun(i+1) && (0 until i).none { comma[it] }) {
+                // Only suggest deletion for two confirmed instrumental forms.
+                block(i,has(i-1,PolishForms.INST) && has(i+1,PolishForms.INST) && l != r)
+            }
             if (w == "jak" && l in compares && noun(i+1) && right == null) block(i,true)
             if (w == "tylko" && right == null && (noun(i+1) || r in setOf("jeden","dwa","trzy","cztery","pięć"))) block(i)
             if (w == "gdzie" && l == "tam" && opener > 0 && right != null) {
@@ -190,7 +216,7 @@ internal object PolishPunctuation {
         if (opener > 0) closeAfter(opener,false)
         if (has(0,PolishForms.PARTICIPLE) && ws[0] != "wyjąwszy") {
             val p = finite(1,8)
-            if (p != null && (1 until p).none { comma[it] || ws[it] in joins } &&
+            if (p != null && (1 until p).none { comma[it] || ws[it] in joins || ws[it] in rel || ws[it] in time } &&
                 ws[p-1] !in joins && ws[p-1] !in preps && ws[p-1] != "nie") add(p,true)
         }
         if (ms[0].value.first().isUpperCase() && has(0,PolishForms.NAME_VOC or PolishForms.VOC) &&

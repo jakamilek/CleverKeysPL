@@ -94,5 +94,13 @@ class Grammar68Test {
         for ((k,t) in totals) println("CK68 $k TP FP FN exact n "+t.joinToString(" "))
         println("CK68 redundant/move suggestions in reference texts=$cleanDeletes ruleTimeNs=$elapsed")
         check(totals.getValue("UD v68 auto").let { it[0]+it[2] == 583 })
+        for (mode in listOf("auto","all")) {
+            val before = totals.getValue("UD v67 $mode")
+            val after = totals.getValue("UD v68 $mode")
+            check(after[1] <= before[1]) { "More extra commas in $mode" }
+        }
+        check(totals.getValue("UD v68 auto")[0] > totals.getValue("UD v67 auto")[0])
+        check(totals.getValue("examples v68 all").let { it[3] == it[4] })
+        check(cleanDeletes == 0) { "Unexpected repair of a reference comma" }
     }
 }

@@ -13,10 +13,32 @@ class ReviewHistoryTest {
             "zadzwonię" to PolishForms.SG_VERB, "przyjechał" to PolishForms.SG_VERB,
             "była" to PolishForms.SG_VERB,"padało" to PolishForms.SG_VERB,
             "kawa" to PolishForms.NOUN,"herbata" to PolishForms.NOUN,
-            "domem" to PolishForms.NOUN,"szkołą" to PolishForms.NOUN)
+            "domem" to PolishForms.NOUN,"szkołą" to PolishForms.NOUN,
+            "wysiadł" to PolishForms.SG_VERB,"piknął" to PolishForms.SG_VERB,
+            "zacznie" to PolishForms.SG_VERB,"dostrzegać" to PolishForms.INFINITIVE,
+            "oddając" to PolishForms.PARTICIPLE,"będą" to PolishForms.PL_VERB)
         val out = initial.toMutableList()
         PolishPunctuation.analyze(text,0) { tags[it] ?: 0 }.apply(out)
         return out
+    }
+
+    @Test fun distinguishRestrictiveParticlesFromConjunctions() {
+        for (text in listOf("Szkoda tylko, że padało.", "Nie wie tylko, że przyjechał.",
+                "Powiedziałem tylko, że wrócę.", "Wysiadł, więc zadzwonię.")) {
+            val bare = text.replace(",","")
+            assertEquals(text,doc(bare).edit(punctuation68(bare)).text)
+            assertTrue(text,punctuation68(text).isEmpty())
+        }
+        for (text in listOf("Wrócę, tylko że później.", "Tylko że padało.",
+                "Wysiadł więc i piknął pilotem.", "Jeśli zacznie to dostrzegać, zadzwonię.",
+                "Oddając dokumenty, które tam będą potrzebne, zadzwonię.")) {
+            assertTrue(text,punctuation68(text).isEmpty())
+        }
+        for ((text,gap) in listOf("Szkoda tylko, że padało." to " tylko",
+                "Wrócę, tylko że później." to " że", "Wysiadł więc i piknął pilotem." to " więc")) {
+            val e = ReviewEdit(text.indexOf(gap),"",",",ReviewKind.COMMA)
+            assertTrue(text,punctuation68(text,listOf(e)).isEmpty())
+        }
     }
 
     @Test fun morphologyGeneralizesAndClosesClauses() {
