@@ -13,7 +13,7 @@ permissions:
 jobs:
   build:
     name: Build and Test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       # The full compiler exceeds the phone wrapper's 1 GiB default on this runner.
       # Keep guarded single-worker/no-daemon execution with an explicit CI-only cap.
