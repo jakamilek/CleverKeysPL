@@ -24,12 +24,15 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
           cache: gradle
-      - name: Evaluate the current review components
+      - name: Prepare the public split and compare thresholds
         run: |
           sed '/^python3 -m venv/,$d' scripts/pl_tiny_context/v64/prepare.sh | bash
           python3 -m venv .env
           .env/bin/pip install -q numpy==2.2.6
           PYTHONPATH=scripts/pl_tiny_context:scripts/pl_tiny_context/v64 .env/bin/python scripts/pl_tiny_context/v65/prepare65.py
+          PYTHONPATH=scripts/pl_tiny_context:scripts/pl_tiny_context/v64 .env/bin/python scripts/pl_tiny_context/v65/thresholds.py
+      - name: Evaluate the current review components
+        run: |
           python3 scripts/pl_tiny_context/spell58.py
           chmod +x gradlew
           cp scripts/pl_tiny_context/v65/Review65Test.kt src/test/kotlin/tribixbite/cleverkeys/
