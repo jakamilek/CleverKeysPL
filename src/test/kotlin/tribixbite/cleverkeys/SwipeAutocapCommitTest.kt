@@ -2420,6 +2420,19 @@ class SwipeAutocapCommitTest {
         check(offer("pdal",first) == null)
         check(offer("padal",listOf("padał")) == null)
         check(offer("karal",listOf("koral")) == "karał")
+        // Near-tied variants from the spelling index must not hide an
+        // exact literal reversal. Reproduce the competing v13 spellings.
+        val full = checkNotNull(PolishSpelling.build(ArrayBackedDictionary("pl",1L,
+            words + arrayOf("poszerzył","pożądał","poszerzał","polał","pchał")),keys))
+        fun competing(path: String): String? {
+            val stroke = path.mapIndexed { i,ch ->
+                val key = keys.single { it.label.single() == ch }
+                TracePoint(key.cx*1000f,key.cy*400f,i*30L)
+            }
+            return full.suggest(stroke,1000f,400f,first,emptySet())
+        }
+        check(competing("padal") == "padał")
+        check(competing("podal") == null)
         check(first.single() == "podał")
         check(slate.first() == "rośnie")
     }

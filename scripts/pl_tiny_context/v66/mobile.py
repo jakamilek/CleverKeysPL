@@ -1,4 +1,5 @@
 """Offline build step. Only data from the pinned revision, never remote code."""
+import hashlib
 import json
 import re
 import struct
@@ -109,6 +110,20 @@ def export(folder):
         quantize_dynamic(fp, str(path), weight_type=QuantType.QInt8, per_channel=True,
                          op_types_to_quantize=['MatMul'])
     print('CK66 bytes', path.stat().st_size)
+    # Separate changes in exported bytes from host-specific CPU inference.
+    with path.open('rb') as model_file:
+        digest = hashlib.sha256()
+        for block in iter(lambda: model_file.read(1024 * 1024), b''):
+            digest.update(block)
+    flags = set()
+    cpuinfo = Path('/proc/cpuinfo')
+    if cpuinfo.is_file():
+        for line in cpuinfo.read_text().splitlines():
+            if line.startswith('flags'):
+                flags = set(line.split())
+                break
+    print('CK66 ONNX', digest.hexdigest(), 'ORT', ort.__version__, 'CPU',
+          sorted(flags & {'avx2', 'avx512f', 'avx512_vnni', 'avx_vnni', 'amx_int8'}))
     notice = (f'https://huggingface.co/{REPO}/tree/{REV}/mmbert-base\n'
               'Base https://huggingface.co/jhu-clsp/mmBERT-base (MIT)\n'
               'CleverKeysPL adaptation: reduced BPE vocabulary, ONNX INT8, punctuation only.\n\n')

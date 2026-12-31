@@ -164,12 +164,15 @@ internal class PolishSpelling private constructor(
         return null
     }
 
-    /** A single interior neighbour may explain a deeper turn. The whole
-     * trajectory must fit, including its direction and both endpoints. */
-    private fun turn(raw: Line, ordinary: List<String>, blocked: Set<String>): String? {
+    /** A single interior key may explain a deeper turn. Require the whole
+     * path to fit. Only a clear reversal may outrank a spelling variant. */
+    private fun turn(raw: Line, ordinary: List<String>, blocked: Set<String>,
+                     spellingCost: Float? = null): String? {
         val path = fold(ordinary.firstOrNull() ?: return null) ?: return null
         if (path.length !in 5..12 || path != collapse(path) || path in blocked) return null
         val original = ordinaryCost(raw,line(path))
+        if (spellingCost != null && (original < 0.85f || spellingCost < GAP)) return null
+        var reversal = false
         var best = minOf(0.38f, original-0.11f)
         if (best <= 0f) return null
         var choice: String? = null
@@ -197,11 +200,13 @@ internal class PolishSpelling private constructor(
                 if (score < best) {
                     if (choice != null) second = minOf(second,best)
                     choice = word
+                    reversal = distant
                     best = score
                 } else second = minOf(second,score)
             }
         }
         val result = choice ?: return null
+        if (spellingCost != null && (!reversal || spellingCost-best < GAP)) return null
         if (second-best < GAP || ordinary.take(3).any { fold(it) == fold(result) }) return null
         return result
     }
@@ -385,7 +390,10 @@ internal class PolishSpelling private constructor(
                 } else if (winner?.word != entry.word) next = minOf(next,cost)
             }
         }
-        val result = winner ?: return turn(raw,ordinary,blocked) ?: crossed(raw,ordinary,blocked)
+        // Compare with the best variant even when two spelling variants
+        // tie. Their mutual ambiguity need not veto a better literal path.
+        turn(raw,ordinary,blocked,if (winner == null) null else best)?.let { return it }
+        val result = winner ?: return crossed(raw,ordinary,blocked)
         if (result.word.isEmpty() || result.path in blocked || next-best < GAP) return null
         return result.word
     }
