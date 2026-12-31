@@ -34,7 +34,7 @@ class Grammar68Test {
         for (raw in listOf("Dzień dobry panie Kam","Te panie","Jutro w","Kamilu","Panie Kamilu",
                 "Nie mam", "Dzień dobry", "Pani Anno", "Tak naprawdę nie wiem.",
                 "Ważne jest to pytanie.", "Ich wyniki poznamy w przyszłym tygodniu.",
-                "Tak spędziliśmy całe lato.", "Nie lubię cukru.", "Idę do domu."))) {
+                "Tak spędziliśmy całe lato.", "Nie lubię cukru.", "Idę do domu.")) {
             val changes = mutableListOf<ReviewEdit>()
             PolishPunctuation.analyze(raw,0,forms::flags).apply(changes)
             check(changes.isEmpty()) { "CK70 CHECK partial $raw $changes" }

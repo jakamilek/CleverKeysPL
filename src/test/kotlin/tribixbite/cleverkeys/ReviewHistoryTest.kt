@@ -41,6 +41,7 @@ class ReviewHistoryTest {
             "droga" to (PolishForms.SG_NOUN or PolishForms.FEM),
             "pracownicy" to PolishForms.PL_NOUN, "wracając" to PolishForms.PARTICIPLE,
             "kamilu" to PolishForms.NAME_VOC, "wrócę" to PolishForms.SG_VERB,
+            "możesz" to PolishForms.SG_VERB, "spotkałem" to PolishForms.SG_VERB,
             "zadzwonię" to PolishForms.SG_VERB, "przyjechał" to PolishForms.SG_VERB,
             "była" to PolishForms.SG_VERB,"padało" to PolishForms.SG_VERB,
             "kawa" to PolishForms.NOUN,"herbata" to PolishForms.NOUN,
@@ -72,9 +73,31 @@ class ReviewHistoryTest {
         }
     }
 
-    @Test fun countedSuggestionsKeepBothSentencesAndAbsoluteOffsets() {
+    @Test fun automaticCommasKeepBothSentencesAndAbsoluteOffsets() {
         val first = "Wracając do domu spotkałem kolegę."
         val second = "Kamilu możesz mi pomóc?"
+        val text = "Gotowe.\n$first \n$second\nKoniec."
+        val before = doc(text)
+        val marks = ReviewScope.parts(text).flatMap { r ->
+            punctuation68(text.substring(r)).map { it.copy(start=it.start+r.first) }
+        }
+        assertEquals(2,marks.size)
+        assertTrue(marks.none { it.previewOnly })
+        val scope = requireNotNull(ReviewOps.markedScope(before,before,marks))
+        assertEquals("$first \n$second",scope.text)
+        assertTrue(marks.all { ReviewOps.inside(scope,it) })
+        assertEquals("Gotowe.\nWracając do domu, spotkałem kolegę. \nKamilu, możesz mi pomóc?\nKoniec.",
+            before.edit(marks).text)
+        assertEquals("Gotowe.\n$first \nKamilu, możesz mi pomóc?\nKoniec.",
+            before.edit(marks.takeLast(1)).text)
+        assertNull(ReviewOps.markedScope(doc(text+" "),before,marks))
+        assertNull(ReviewOps.markedScope(before.copy(start=0),before,marks))
+        assertNull(ReviewOps.markedScope(before,before,emptyList()))
+    }
+
+    @Test fun countedSuggestionsKeepBothSentencesAndAbsoluteOffsets() {
+        val first = "Och jak pięknie!"
+        val second = "Przyszedłem zwyciężyłem."
         val text = "Gotowe.\n$first \n$second\nKoniec."
         val before = doc(text)
         val marks = ReviewScope.parts(text).flatMap { r ->
@@ -85,9 +108,9 @@ class ReviewHistoryTest {
         val scope = requireNotNull(ReviewOps.markedScope(before,before,marks))
         assertEquals("$first \n$second",scope.text)
         assertTrue(marks.all { ReviewOps.inside(scope,it) })
-        assertEquals("Gotowe.\nWracając do domu, spotkałem kolegę. \nKamilu, możesz mi pomóc?\nKoniec.",
+        assertEquals("Gotowe.\nOch, jak pięknie! \nPrzyszedłem, zwyciężyłem.\nKoniec.",
             before.edit(marks).text)
-        assertEquals("Gotowe.\n$first \nKamilu, możesz mi pomóc?\nKoniec.",
+        assertEquals("Gotowe.\n$first \nPrzyszedłem, zwyciężyłem.\nKoniec.",
             before.edit(marks.takeLast(1)).text)
         assertNull(ReviewOps.markedScope(doc(text+" "),before,marks))
         assertNull(ReviewOps.markedScope(before.copy(start=0),before,marks))
