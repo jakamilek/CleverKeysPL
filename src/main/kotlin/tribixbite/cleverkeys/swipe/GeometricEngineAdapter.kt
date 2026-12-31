@@ -418,7 +418,7 @@ class GeometricEngineAdapter(
                     } else trace
                     val base = engineFor().decode(if (adjusted === trace) request else
                         GeometricSwipeRequest(adjusted, frameWidthPx, frameHeightPx, mapped.geometry, memo.dictionary))
-                    val ranked = if (parallel == null) base else try {
+                    val voted = if (parallel == null) base else try {
                         // Only the decode worker waits. Late native results have no callback.
                         PolishHybridRank.combine(base, parallel.get(20, TimeUnit.MILLISECONDS))
                     } catch (_: TimeoutException) {
@@ -426,6 +426,19 @@ class GeometricEngineAdapter(
                     } catch (_: ExecutionException) {
                         base
                     }
+                    // Only the two-engine path can promote a decoded word.
+                    // Geometric-only and timeout results retain their original order.
+                    val combined = voted !== base
+                    val ranked = if (memo.dictionary.language == "pl" &&
+                        Config.globalConfig().swipe_engine_mode in setOf("polish_hybrid","geometric")) {
+                        val pair = directPolishPair(points, frameWidthPx, frameHeightPx, mapped.geometry.keys,
+                            memo.base, downLetter, voted.words)
+                            ?: shortPolishHint(trace, frameWidthPx, frameHeightPx, mapped.geometry.keys, memo.base)
+                        if (pair != null) voted.copy(shortPolishHint = pair)
+                        else spelling.current(memo.base, mapped.geometry.keys)?.resolve(
+                            trace, frameWidthPx, frameHeightPx, voted, memo.protectedSpellings, combined
+                        ) ?: voted
+                    } else voted
                     val displayed = applyContractionDisplay(
                         ranked,
                         language,
@@ -433,18 +446,8 @@ class GeometricEngineAdapter(
                         memo.pairingBaseFrequencies,
                         memo.userPreferences,
                     )
-                    // A timeout or an empty native response returns base by identity.
                     val cases = memo.cases
-                    val hint = if (memo.dictionary.language == "pl" &&
-                        Config.globalConfig().swipe_engine_mode in setOf("polish_hybrid","geometric")) {
-                        // Both hints use one display-only slot. Never wait for the index.
-                        directPolishPair(points, frameWidthPx, frameHeightPx, mapped.geometry.keys,
-                            memo.base, downLetter, ranked.words)
-                            ?: shortPolishHint(trace, frameWidthPx, frameHeightPx, mapped.geometry.keys, memo.base)
-                            ?: spelling.current(memo.base, mapped.geometry.keys)?.suggest(
-                                trace, frameWidthPx, frameHeightPx, ranked.words, memo.protectedSpellings
-                            )
-                    } else null
+                    val hint = ranked.shortPolishHint
                     // Keep the first point on the worker. Only a few possible
                     // leading letters travel with this particular decode.
                     val startKeys = if (hint == null && memo.dictionary.language == "pl" &&
@@ -456,7 +459,7 @@ class GeometricEngineAdapter(
                             trace.first().x/frameWidthPx,trace.first().y/frameHeightPx,
                             trace.last().x/frameWidthPx,trace.last().y/frameHeightPx,it)
                     }
-                    if (ranked !== base) displayed.copy(
+                    if (combined) displayed.copy(
                         gestureEndpoints = endpoints,
                         shortPolishHint = hint, polishStartKeys = startKeys,
                         combinedPolish = true,

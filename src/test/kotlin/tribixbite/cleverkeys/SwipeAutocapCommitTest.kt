@@ -243,6 +243,73 @@ class SwipeAutocapCommitTest {
         check(index.suggest(trace("pisanie"),1000f,400f,listOf("pisanie","panie"),emptySet()) == null)
     }
 
+    @Test fun hybridPromotesOnlyUnambiguousInteriorTurnsAlreadyDecoded() {
+        val keys = ArrayList<SwipeKey>()
+        listOf("qwertyuiop","asdfghjkl","zxcvbnm").forEachIndexed { row, labels ->
+            labels.forEachIndexed { col, ch ->
+                keys.add(SwipeKey(keys.size,ch.toString(),(col+0.5f+row*0.5f)/10f,
+                    (row+0.5f)/4f,0.1f,0.25f,row,col,true))
+            }
+        }
+        val dictionary = ArrayBackedDictionary("pl",1L,arrayOf("przyjdę","przyjadę","przyjmę",
+            "przejdę","podał","padał","polał","podać","padać","polać","podal","panie","pisanie",
+            "koral","karał","poszerzył","pożądał","poszerzał"))
+        val index = checkNotNull(PolishSpelling.build(dictionary,keys))
+        fun decode(path: String, words: List<String>, hybrid: Boolean = true,
+                   blocked: Set<String> = emptySet(), jitter: Float = 0f): PredictionResult {
+            val stroke = path.mapIndexed { i,ch ->
+                val key = keys.single { it.label.single() == ch }
+                TracePoint(key.cx*1000f + jitter*((i%3)-1),key.cy*400f + jitter*((i%2)*2-1),i*30L)
+            }
+            val voted = tribixbite.cleverkeys.swipe.PolishHybridRank.combine(
+                PredictionResult(words,words.indices.map { 250-it*25 }),words.take(3))
+            val result = index.resolve(stroke,1000f,400f,voted,blocked,hybrid)
+            check(result.words.sorted() == words.sorted())
+            check(result.scores.size == words.size && result.scores.all { it in 0..1000 })
+            check(result.scores.zipWithNext().all { it.first >= it.second })
+            return result
+        }
+        val travel = listOf("przyjdę","przejdę","przyjmę","przyjadę")
+        for ((path,slate) in listOf(
+                "przyjade" to travel,
+                "przyjde" to listOf("przyjadę","przyjdę"),
+                "padal" to listOf("podał","padał","polał"),
+                "podal" to listOf("padał","podał","polał"),
+                "padac" to listOf("podać","padać","polać"),
+                "podac" to listOf("padać","podać","polać"),
+                "karal" to listOf("koral","karał"))) {
+            val expected = if (slate == travel) "przyjadę" else slate[1]
+            for (noise in listOf(0f,12f)) {
+                val result = decode(path,slate,jitter=noise)
+                check(result.words.take(2) == listOf(expected,slate[0])) { "$path $noise $result" }
+                check(decode(path,result.words,jitter=noise).words.first() == expected)
+            }
+            check(decode(path,slate,hybrid=false).words == slate)
+            check(decode(path,slate,blocked=setOf(path)).words == slate)
+        }
+        val absent = decode("przyjade",travel.take(3))
+        check(absent.words == travel.take(3) && absent.shortPolishHint == "przyjadę") { absent.toString() }
+        check(decode("przyjade",travel.take(3),blocked=setOf("przyjade")).shortPolishHint == null)
+        check(decode("przyjde",travel).words == travel)
+        check(decode("przyjade",travel,blocked=setOf("przyjde")).words == travel)
+        check(decode("podal",listOf("padał","podał","podal")).words.first() == "padał")
+        check(decode("pisanie",listOf("panie","pisanie")).words.first() == "panie")
+        check(decode("przyjadw",travel).words == travel)
+
+        val (h,info) = liveFixture(contextText = "")
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.swipe_engine_mode = "polish_hybrid"
+        every { predictor.isInDictionary(any(),false) } returns true
+        every { predictor.isWordDisabled(any()) } returns false
+        every { ic.commitText(any(),any()) } returns true
+        val chosen = decode("przyjade",travel)
+        h.handleSwipePredictionResults(chosen.words,chosen.scores,ic,info,resources,
+            true,false,inputCoordinator,combinedPolish=true,shortPolishHint=chosen.shortPolishHint)
+        check(barWords.first() == "Przyjadę" && barWords.any { it.equals("przyjdę",true) }) { barWords.toString() }
+        verify(exactly = 1) { ic.commitText("Przyjadę ",1) }
+    }
+
     @Test fun hybridKeepsTheLiftEndingVisibleAfterVotingAndPairing() {
         val (h,info) = liveFixture(contextText = "To jest ")
         config.herbert_live_enabled = false

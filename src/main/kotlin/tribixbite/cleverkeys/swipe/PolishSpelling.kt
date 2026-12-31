@@ -1,6 +1,7 @@
 package tribixbite.cleverkeys.swipe
 
 import tribixbite.cleverkeys.PolishSuggestionOrder
+import tribixbite.cleverkeys.PredictionResult
 import tribixbite.cleverkeys.swipe.geometric.*
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -44,7 +45,7 @@ internal class PolishSpellingCache : AutoCloseable {
     }
 }
 
-/** An alternative for the display slot only. Scores never enter hybrid voting. */
+/** Geometry of dictionary words. Only existing Hybrid results can be promoted. */
 internal class PolishSpelling private constructor(
     private val x: FloatArray, private val y: FloatArray,
     private val w: Float, private val h: Float, private val base: GeometricDictionary
@@ -170,7 +171,8 @@ internal class PolishSpelling private constructor(
                      spellingCost: Float? = null): String? {
         val path = fold(ordinary.firstOrNull() ?: return null) ?: return null
         if (path.length !in 5..12 || path != collapse(path) || path in blocked) return null
-        val original = ordinaryCost(raw,line(path))
+        val template = line(path)
+        val original = ordinaryCost(raw,template)
         if (spellingCost != null && (original < 0.85f || spellingCost < GAP)) return null
         var reversal = false
         var best = minOf(0.38f, original-0.11f)
@@ -203,6 +205,36 @@ internal class PolishSpelling private constructor(
                     reversal = distant
                     best = score
                 } else second = minOf(second,score)
+            }
+        }
+        // A missing turn can also omit an entire key. Probe the letters
+        // nearest up to four horizontal extrema of the actual stroke.
+        if (original >= 0.85f && raw.length > template.length + 1.8f) {
+            var tested = 0
+            var seen = 0
+            val v = raw.samples
+            for (p in 2 until v.size-2 step 2) {
+                val dx = v[p]-v[p-2]
+                if (dx == 0f || dx*(v[p+2]-v[p]) > 0f) continue
+                val key = nearest(v[p],v[p+1])[0]
+                if (key < 0 || (seen and (1 shl key)) != 0) continue
+                seen = seen or (1 shl key)
+                val letter = 'a'+key
+                for (i in 1 until path.length) {
+                    if (letter == path[i-1] || letter == path[i]) continue
+                    val alt = path.substring(0,i) + letter + path.substring(i)
+                    if (alt in blocked || !detour(path,alt)) continue
+                    val word = reading(alt) ?: continue
+                    val score = ordinaryCost(raw,line(alt))
+                    if (score > 0.28f) continue
+                    if (score < best) {
+                        if (choice != null) second = minOf(second,best)
+                        choice = word
+                        reversal = true
+                        best = score
+                    } else second = minOf(second,score)
+                }
+                if (++tested == 4) break
             }
         }
         val result = choice ?: return null
@@ -332,16 +364,88 @@ internal class PolishSpelling private constructor(
         return lengthCost(raw.length,other.length)+2f*sum*sum/(N*N)
     }
 
+    // Only re-rank existing Hybrid candidates. The dictionary search below
+    // remains display-only. Compare a single interior detour in either
+    // direction, allowing a missed key or a substituted key on a reversal.
+    private fun detour(a: String, b: String): Boolean {
+        if (abs(a.length-b.length) > 1 || a.first()!=b.first() || a.last()!=b.last()) return false
+        var i = 0
+        while (i < minOf(a.length,b.length) && a[i] == b[i]) i++
+        if (i == 0 || i >= minOf(a.length,b.length)) return false
+        val ai = if (a.length >= b.length) i+1 else i
+        val bi = if (b.length >= a.length) i+1 else i
+        if (ai == a.length || !a.regionMatches(ai,b,bi,a.length-ai)) return false
+        val left = x[a[i-1]-'a']
+        val right = x[a[ai]-'a']
+        fun excursion(key: Char): Float {
+            val pos = x[key-'a']
+            return pos - pos.coerceIn(minOf(left,right),maxOf(left,right))
+        }
+        val da = if (ai == i) 0f else excursion(a[i])
+        val db = if (bi == i) 0f else excursion(b[i])
+        return abs(da-db) >= 1.45f
+    }
+
+    private fun prefer(raw: Line, slate: PredictionResult, blocked: Set<String>): PredictionResult {
+        val words = slate.words
+        if (words.size !in 2..128 || slate.scores.size != words.size || slate.languages != null) return slate
+        val leader = fold(words.first()) ?: return slate
+        if (leader.length !in 5..12 || leader in blocked || leader != collapse(leader)) return slate
+        fun close(at: Int, key: Char) = abs(raw.samples[at]-x[key-'a']) <= 0.72f &&
+            abs(raw.samples[at+1]-y[key-'a']) <= 0.72f
+        if (!close(0,leader.first()) || !close(2*N-2,leader.last())) return slate
+        val initial = ordinaryCost(raw,line(leader))
+        if (initial < 0.78f) return slate
+        var best = initial
+        var next = Float.POSITIVE_INFINITY
+        var winner = 0
+        var candidate = leader
+        for (i in 1 until minOf(12,words.size)) {
+            val path = fold(words[i])?.let(::collapse) ?: continue
+            if (path.length !in 2..16) continue
+            val score = ordinaryCost(raw,line(path))
+            if (score < best) {
+                next = best
+                best = score
+                winner = i
+                candidate = path
+            } else if (score < next) next = score
+        }
+        if (winner == 0 || best > 0.28f || next-best < 0.12f ||
+            candidate in blocked || candidate != fold(words[winner]) ||
+            !detour(leader,candidate) || reading(candidate) != words[winner]) return slate
+
+        // Add only enough support to put the winner just ahead of the
+        // previous leader. Preserve the relative votes of all other words.
+        val support = slate.scores.first()+20
+        val total = slate.scores.sum()-slate.scores[winner]+support
+        if (total <= 0) return slate
+        val order = listOf(winner) + words.indices.filter { it != winner }
+        return slate.copy(words=order.map { words[it] },
+            scores=order.map { (if (it == winner) support else slate.scores[it])*1000/total })
+    }
+
     fun suggest(points: List<TracePoint>, width: Float, height: Float, ordinary: List<String>,
-                blocked: Set<String>): String? {
-        if (points.size !in 3..2048 || width <= 0f || height <= 0f) return null
+                blocked: Set<String>): String? =
+        resolve(points,width,height,PredictionResult(ordinary,emptyList()),blocked,false).shortPolishHint
+
+    fun resolve(points: List<TracePoint>, width: Float, height: Float, slate: PredictionResult,
+                blocked: Set<String>, hybrid: Boolean): PredictionResult {
+        if (points.size !in 3..2048 || width <= 0f || height <= 0f) return slate
         val coords = FloatArray(points.size*2)
         for (i in points.indices) {
             coords[2*i] = points[i].x/(w*width)
             coords[2*i+1] = points[i].y/(h*height)
         }
         val raw = sample(coords)
-        if (raw.length !in 2.5f..140f) return null
+        if (raw.length !in 2.5f..140f) return slate
+        val ranked = if (hybrid) prefer(raw,slate,blocked) else slate
+        val hint = suggestion(raw,coords,ranked.words,blocked) ?: return ranked
+        return ranked.copy(shortPolishHint=hint)
+    }
+
+    private fun suggestion(raw: Line, coords: FloatArray, ordinary: List<String>,
+                           blocked: Set<String>): String? {
         var best = 0.45f
         for (i in 0 until minOf(ordinary.size,12)) {
             val path = fold(ordinary[i])?.let(::collapse) ?: continue
