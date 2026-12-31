@@ -412,6 +412,32 @@ preview=row(nodes,'wiem').get('text','').replace('\u2009','').split('⟨')[0].st
 assert preview == 'wiem tylko, że wracasz.',preview
 assert any('AI ✓' in n.get('text','') for n in nodes)
 print('CK68 verified restrictive particle and clean preview')
+# Reuse the two Polish letters produced by the service in the temporary
+# emulator. Pause at the conjunction, before feeding the predicate.
+shell('input','keyevent','KEYCODE_MOVE_HOME')
+time.sleep(.4)
+for _ in range(len('wiem tylko, ')):
+    shell('input','keyevent','KEYCODE_DPAD_RIGHT')
+    time.sleep(.25)
+for _ in range(2):
+    shell('input','keycombination','-t','80','KEYCODE_SHIFT_LEFT','KEYCODE_DPAD_RIGHT')
+    time.sleep(.35)
+shell('input','keycombination','-t','80','KEYCODE_CTRL_LEFT','KEYCODE_C')
+time.sleep(.6)
+clear_draft()
+shell('input','text','pojedziemy%spod%swarunkiem%s')
+time.sleep(.6)
+shell('input','keycombination','-t','80','KEYCODE_CTRL_LEFT','KEYCODE_V')
+time.sleep(.6)
+shell('input','keyevent','KEYCODE_SPACE')
+nodes=inspect('pause before the predicate')
+fragment=field().get('text','').rstrip()
+print('CK6101 paused',repr(fragment))
+assert fragment in ('pojedziemy pod warunkiem że','pojedziemy, pod warunkiem że'),fragment
+shell('input','text','jest%sczas.')
+nodes=inspect('finished condition')
+verify('pojedziemy, pod warunkiem że jest czas.')
+print('CK6101 verified full condition')
 clear_draft()
 shell('input','text','wracam%sze%ssklepu.')
 nodes=inspect('preposition control')

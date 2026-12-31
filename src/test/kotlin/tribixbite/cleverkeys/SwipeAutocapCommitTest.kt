@@ -766,6 +766,23 @@ class SwipeAutocapCommitTest {
         }
     }
 
+    @Test fun manualVoteCannotSplitAConjunctionAtCommitTime() {
+        val manual = mockk<TinyPolishModel>()
+        every { manual.commaScore(any(),any()) } returns TinyPolishModel.MANUAL_LIMIT+1
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.getTextAfterCursor(any(),any()) } returns ""
+        for (lead in listOf("Wyjdę pod warunkiem ","Pod warunkiem ","Przyjdę mimo ","Zostanę chyba ")) {
+            every { ic.getTextBeforeCursor(any(),any()) } returns lead
+            check(PolishPunctuation.insideConjunction(lead,"że"))
+            check(PolishComma.insert(ic,"że","że ",2,lead.length,manual) == null)
+            check(PolishComma.insert(ic,"że","że ",2,lead.length) == null)
+        }
+        verify(exactly = 0) { ic.deleteSurroundingText(any(),any()) }
+        verify(exactly = 0) { ic.commitText(any(),any()) }
+        for (lead in listOf("Wiem ","Wiem tylko ","Mówię pod jednym warunkiem ","Pomimochodem "))
+            check(!PolishPunctuation.insideConjunction(lead,"że"))
+    }
+
     @Test fun polishCommaReplacesOnlySpaceAndUndoChecksCursor() {
         val snapshot = objenesis.newInstance(ExtractedText::class.java)
         var text = "Wiem "
@@ -2374,7 +2391,7 @@ class SwipeAutocapCommitTest {
                     (row+0.5f)/4f, 0.1f, 0.25f, row, col, true))
             }
         }
-        val words = arrayOf("rośnie","różnie","karta","karma","rożnie")
+        val words = arrayOf("rośnie","różnie","karta","karma","rożnie","podał","padał","koral","karał")
         val index = checkNotNull(PolishSpelling.build(ArrayBackedDictionary("pl",1L,words),keys))
         fun offer(path: String, rivals: List<String>, blocked: Set<String> = emptySet(), offset: Float = 0f): String? {
             val stroke = path.mapIndexed { i,ch ->
@@ -2394,6 +2411,16 @@ class SwipeAutocapCommitTest {
         check(offer("rosnie",listOf("różnie")) == "rośnie")
         check(offer("roznie",emptyList()) == null)
         check(offer("karma",listOf("karta")) == null) // distant keys
+        val first = listOf("podał")
+        check(offer("padal",first) == "padał")
+        check(offer("padal",first + listOf("polał","podatki","padał")) == "padał")
+        check(offer("padal",first + "padał") == null)
+        check(offer("padal",first,setOf("padal")) == null)
+        check(offer("podal",first) == null)
+        check(offer("pdal",first) == null)
+        check(offer("padal",listOf("padał")) == null)
+        check(offer("karal",listOf("koral")) == "karał")
+        check(first.single() == "podał")
         check(slate.first() == "rośnie")
     }
 

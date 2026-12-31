@@ -57,6 +57,26 @@ internal object PolishPunctuation {
         "tym bardziej iż","tyle że","zamiast żeby","mimo iż","pomimo iż","zwłaszcza jeśli",
         "nawet jeśli","nawet jeżeli","nawet gdyby","w razie gdyby","z uwagi na to że")
     private val tails = groups.map { it.substringAfterLast(' ') }.toSet()
+    // Some conjunctions are identifiable as soon as the last function
+    // word arrives. Others (e.g. "o ile") still need a clause on the right.
+    private val immediate = groups.filterTo(HashSet()) {
+        it in compound || it != "tyle że" &&
+            it.substringAfterLast(' ') in setOf("że","iż","żeby","aby")
+    }
+    private val prefixes = immediate.groupBy({ it.substringAfterLast(' ') }, { it.substringBeforeLast(' ') })
+
+    // Also used by the direct swipe / manual selection path. No SGJP
+    // dependency here. A relative edit at the caret cannot move punctuation
+    // to the beginning of a phrase, so let sentence review handle it.
+    fun insideConjunction(before: String, word: String): Boolean {
+        val options = prefixes[word.lowercase()] ?: return false
+        val end = before.length - if (before.endsWith(" ")) 1 else 0
+        return options.any { prefix ->
+            val start = end - prefix.length
+            start >= 0 && (start == 0 || !before[start-1].isLetterOrDigit()) &&
+                before.regionMatches(start,prefix,0,prefix.length,ignoreCase = true)
+        }
+    }
     private val consequences = setOf("wobec tego","skutkiem tego","wskutek tego","a więc","a zatem",
         "a jednak","a mianowicie")
     private val pronouns = setOf("mnie","ciebie","sobie","tobie","jego","jej","nimi","ich","nam","was","wam","nią")
@@ -576,10 +596,20 @@ internal object PolishPunctuation {
             }
             if (w in tails) {
                 val a = (maxOf(0,i-4) until i).firstOrNull { ws.subList(it,i+1).joinToString(" ") in groups }
-                if (a != null && (right != null || ws.subList(a,i+1).joinToString(" ") in compound)) {
-                    phrase(a,i)
-                    if (a == 0) opener = i+1
-                    continue
+                if (a != null) {
+                    val group = ws.subList(a,i+1).joinToString(" ")
+                    if (right != null || group in immediate) {
+                        // Never split the group while waiting for the first
+                        // word of its clause. Preserve the existing behaviour
+                        // for connectors already licensed without look-ahead.
+                        if (right == null && group !in compound && !closed(i+1)) {
+                            for (gap in a..i) block(gap)
+                        } else {
+                            phrase(a,i)
+                            if (a == 0) opener = i+1
+                        }
+                        continue
+                    }
                 }
             }
             if (i == 0) continue

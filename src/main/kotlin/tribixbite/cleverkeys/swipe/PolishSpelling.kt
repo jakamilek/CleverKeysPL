@@ -169,7 +169,8 @@ internal class PolishSpelling private constructor(
     private fun turn(raw: Line, ordinary: List<String>, blocked: Set<String>): String? {
         val path = fold(ordinary.firstOrNull() ?: return null) ?: return null
         if (path.length !in 5..12 || path != collapse(path) || path in blocked) return null
-        var best = minOf(0.38f, ordinaryCost(raw,line(path))-0.11f)
+        val original = ordinaryCost(raw,line(path))
+        var best = minOf(0.38f, original-0.11f)
         if (best <= 0f) return null
         var choice: String? = null
         var second = Float.POSITIVE_INFINITY
@@ -178,13 +179,21 @@ internal class PolishSpelling private constructor(
             for (b in x.indices) {
                 val dx = x[b]-x[a]
                 val dy = y[b]-y[a]
-                if (dx*dx + dy*dy !in 0.55f..2.30f) continue
                 val letter = 'a'+b
+                val distant = dx*dx + dy*dy > 2.30f
+                if (a == b) continue
+                // A missing out-and-back turn can change a distant key.
+                // Probe at most two such letters per position, and only
+                // for a poor initial fit. This is a strip hint only.
+                if (distant && (original < 0.85f ||
+                        letter != path.getOrNull(i+2) && letter != path.getOrNull(i-2))) continue
+                if (!distant && dx*dx + dy*dy < 0.55f) continue
                 if (letter == path[i-1] || letter == path[i+1]) continue
                 val alt = path.replaceRange(i,i+1,letter.toString())
                 if (alt in blocked) continue
                 val word = reading(alt) ?: continue
                 val score = ordinaryCost(raw,line(alt))
+                if (distant && score > 0.22f) continue
                 if (score < best) {
                     if (choice != null) second = minOf(second,best)
                     choice = word

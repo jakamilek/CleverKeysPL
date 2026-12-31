@@ -30,6 +30,7 @@ internal object PolishComma {
             if (!endOfField(ic)) return null
             ic.getTextBeforeCursor(if (manualModel == null) 64 else 512, 0)?.toString()
         }.getOrNull() ?: return null
+        if (PolishPunctuation.insideConjunction(before,word)) return null
         if (PolishKeys.quick(before,word) && !SmartAutoSpace.continuesUrl(before)) {
             // The same deterministic boundary is used for taps and gestures.
         } else if (manualModel != null) {

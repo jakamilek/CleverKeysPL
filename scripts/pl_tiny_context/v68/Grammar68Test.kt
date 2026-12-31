@@ -60,6 +60,53 @@ class Grammar68Test {
         }
     }
 
+    @Test fun incrementalConjunctionsKeepTheirInternalSpaces() {
+        val samples = listOf("Wyjdę, pod warunkiem że przestanie padać.",
+            "Pojadę, pod warunkiem że będzie ciepło.",
+            "Przyjechałem, mimo że padał deszcz.")
+        for (reference in samples) for (sgjp in listOf(false,true)) {
+            val prefix = "Gotowe.\n"
+            var value = prefix
+            fun doc() = ReviewText(value,value.length,value.length)
+            val history = ReviewHistory()
+            history.observe(doc())
+            val words = reference.dropLast(1).replace(",","").split(" ")
+            for ((i,word) in words.withIndex()) {
+                history.recordSwipe(value.length,listOf(word))
+                value += word+" "
+                val before = doc()
+                history.observe(before)
+                val marks = model.suggest(requireNotNull(ReviewScope.paused(before))).toMutableList()
+                val raw = marks.filter { it.kind == ReviewKind.COMMA }.map { it.start-prefix.length }
+                val sentence = value.removePrefix(prefix)
+                val plan = PolishPunctuation.analyze(sentence,prefix.length) { if (sgjp) forms.flags(it) else 0 }
+                plan.apply(marks)
+                val changes = history.plan(before,marks,false).filter { it.kind == ReviewKind.COMMA }
+                val after = before.edit(changes)
+                if (changes.isNotEmpty()) history.committed(after,changes,true)
+                value = after.text
+                val current = value.removePrefix(prefix)
+                println("CK6101 sgjp=$sgjp step=$i raw=$raw result=$current")
+                check(current.replace(",","") == words.take(i+1).joinToString(" ")+" ") { value }
+                check(current.none { it == ',' } || reference.startsWith(current.trimEnd())) { value }
+            }
+            check(value.trimEnd()+"." == prefix+reference) { value }
+        }
+        // Even a positive vote from another stage must not split a phrase.
+        for (text in listOf("Wyjdę pod warunkiem że", "Wyjdę pod warunkiem że ",
+                "Wyjdę pod warunkiem że prze", "Pod warunkiem że ", "Pójdę mimo że ")) {
+            val at = text.indexOf(" że")
+            val marks = mutableListOf(ReviewEdit(at,"",",",ReviewKind.COMMA))
+            PolishPunctuation.analyze(text,0) { 0 }.apply(marks)
+            check(marks.none { it.start == at }) { "$text $marks" }
+        }
+        val typed = "Wyjdę pod warunkiem, że przestanie padać."
+        val moves = mutableListOf<ReviewEdit>()
+        PolishPunctuation.analyze(typed,0,forms::flags).apply(moves)
+        check(moves.size == 1 && moves.single().previewOnly)
+        check(ReviewText(typed,typed.length,typed.length).edit(moves).text == samples.first())
+    }
+
     @Test fun morphology() {
         for ((word,mask) in listOf("droga" to PolishForms.FEM,"samochód" to PolishForms.MASC,
                 "dziecko" to PolishForms.NEUT,"kamilu" to PolishForms.NAME_VOC,
