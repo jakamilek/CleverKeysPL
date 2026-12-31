@@ -66,6 +66,46 @@ class Grammar68Test {
         }
     }
 
+    // The IME usually adds a space after a swipe. A period replaces that
+    // space before a delayed punctuation report arrives. Run the real SGJP
+    // and light scorer through history at this point, not just the raw plan.
+    @Test fun severalSwipedLinesWithLateReview() {
+        fun doc(s: String) = ReviewText(s,s.length,s.length)
+        val lines = listOf("Ciekawe, który to już test.", "Dobrze, że jesteś.",
+            "Ważne, żeby zdążyć.", "Nie wiem, jak zacząć.", "Powiedz, o której wrócisz.",
+            "Nie wiem, z kim rozmawiasz.", "Ciekawe czy nudne książki.", "Jasne jak słońce.")
+        for (enter in listOf(false,true)) {
+            var value = ""
+            val history = ReviewHistory()
+            history.observe(doc(value))
+            for (expected in lines) {
+                val prefix = value
+                for (word in expected.dropLast(1).replace(",","").split(" ")) {
+                    history.recordSwipe(value.length,listOf(word))
+                    value += word+" "
+                    history.observe(doc(value))
+                }
+                value = value.dropLast(1)+". "
+                history.observe(doc(value))
+                if (enter) value = value.dropLast(1)+"\n"
+                val before = doc(value)
+                history.observe(before)
+                val marks = model.suggest(requireNotNull(ReviewScope.paused(before))).toMutableList()
+                for (r in ReviewScope.parts(value)) {
+                    PolishPunctuation.analyze(value.substring(r),r.first,forms::flags).apply(marks)
+                }
+                val edits = history.plan(before,marks,false).filter { it.kind == ReviewKind.COMMA }
+                val after = before.edit(edits)
+                if (edits.isNotEmpty()) history.committed(after,edits,true)
+                value = after.text
+                println("CK691 delayed enter=$enter "+value.removePrefix(prefix).trimEnd())
+                check(value.trimEnd() == prefix+expected) { "edits=$edits marks=$marks actual=$value" }
+                if (!enter) value += "\n"
+                history.observe(doc(value))
+            }
+        }
+    }
+
     @Test fun comparisonsAreNotCoordination() {
         for (text in listOf("Kupuję zarówno owoce świeże, jak i suszone.",
             "Zarówno mali, jak i duzi ucieszyli się z prezentów.", "Zarówno dziś, jak i jutro.")) {
