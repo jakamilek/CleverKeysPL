@@ -12,6 +12,16 @@ class Grammar68Test {
     private val model = PolishReview.punctuation(tiny.resolve("review.bin").inputStream(),
         tiny.resolve("v5.bin").inputStream())
 
+    @Test fun boundaryMorphology() {
+        val tags = listOf("noun","inf","lower","sg","pl","v","vp","m","f","n","nom","gen",
+            "dat","acc","inst","loc","voc","part","adj","nameVoc","imp","adv","prep")
+        for (word in File("scripts/pl_tiny_context/v68/boundaries.txt").readLines()
+            .flatMap { it.lowercase().replace(",","").dropLast(1).split(" ") }.distinct().sorted()) {
+            val bits = forms.flags(word)
+            println("CK70 flags $word "+tags.filterIndexed { i,_ -> bits and (2 shl i) != 0 }.joinToString(" "))
+        }
+    }
+
     @Test fun morphology() {
         for ((word,mask) in listOf("droga" to PolishForms.FEM,"samochód" to PolishForms.MASC,
                 "dziecko" to PolishForms.NEUT,"kamilu" to PolishForms.NAME_VOC,
@@ -209,6 +219,11 @@ class Grammar68Test {
                     t[2] += (gold-selected).size
                     if (selected == gold) t[3]++
                     t[4]++
+                    if (group == "boundaries" && name in setOf("rules","v68") &&
+                        selected != gold && (!auto || name == "rules"))
+                        println("CK70 $name auto=$auto gold=$gold got=$selected $text")
+                    if (group == "UD" && name == "v68" && !auto && (gold-selected).isNotEmpty())
+                        println("CK70 residual ${gold-selected} $text")
                     if (group == "syntax" && (auto || (selected-gold).isNotEmpty()) && name in setOf("rules","v68") && selected != gold)
                         println("CK69 $name auto=$auto expected=$gold got=$selected $text")
                     if (group == "examples" && name == "v68" && !auto && selected != gold)

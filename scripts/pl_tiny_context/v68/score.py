@@ -10,6 +10,7 @@ cases = [("UD", " ".join(w + (LABELS[t] if t else "") for w,t in zip(words, tags
 assert len(cases) == 835
 cases.extend(("examples", line) for line in Path(__file__).with_name("examples.txt").read_text().splitlines())
 cases.extend(("syntax", line) for line in Path(__file__).with_name("syntax.txt").read_text().splitlines())
+cases.extend(("boundaries", line) for line in Path(__file__).with_name("boundaries.txt").read_text().splitlines())
 with TemporaryDirectory() as tmp, open("scores68.tsv","w") as out:
     predict = export(Path(tmp))
     for group, text in cases:
