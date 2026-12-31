@@ -8,7 +8,7 @@ adb install -t build/outputs/apk/debug/*x86_64*.apk
 python3 - <<'PY'
 import struct
 from pathlib import Path
-forms = ['który','żaba','dalej','pomóc','pomoc','za','kilka','minut','kot','koty','która','którą','pot','ma','na','mą','panie','pisanie']
+forms = ['który','żaba','dalej','pomóc','pomoc','za','kilka','minut','kot','koty','która','którą','pot','na','ma','ja','panie','psa','panią','pisanie','pisania','ba','NBA','NSA','mą','panien','panienko']
 data = struct.pack('<4sI4sII28x', b'CKDT',2,b'pl',len(forms),48)
 for i, word in enumerate(forms):
     raw = word.encode()

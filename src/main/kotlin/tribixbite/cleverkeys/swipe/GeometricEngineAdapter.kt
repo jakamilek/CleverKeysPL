@@ -363,6 +363,7 @@ class GeometricEngineAdapter(
         timestamps: List<Long>,
         language: String,
         observationEpoch: Long? = null,
+        downLetter: Char? = null,
         onResult: (PredictionResult) -> Unit,
     ) {
         if (frameWidthPx <= 0f || frameHeightPx <= 0f || swipePath.isEmpty()) {
@@ -437,7 +438,8 @@ class GeometricEngineAdapter(
                     val hint = if (memo.dictionary.language == "pl" &&
                         Config.globalConfig().swipe_engine_mode in setOf("polish_hybrid","geometric")) {
                         // Both hints use one display-only slot. Never wait for the index.
-                        directPolishPair(trace,frameWidthPx,frameHeightPx,mapped.geometry.keys,memo.base)
+                        directPolishPair(points, frameWidthPx, frameHeightPx, mapped.geometry.keys,
+                            memo.base, downLetter, ranked.words)
                             ?: shortPolishHint(trace, frameWidthPx, frameHeightPx, mapped.geometry.keys, memo.base)
                             ?: spelling.current(memo.base, mapped.geometry.keys)?.suggest(
                                 trace, frameWidthPx, frameHeightPx, ranked.words, memo.protectedSpellings
@@ -992,34 +994,52 @@ internal fun shortPolishHint(
     return best
 }
 
-// Long straight two-letter strokes cross unrelated letters. Use the actual
-// down/up keys and only common dictionary entries. This is a strip hint.
+// Use unshifted touch coordinates here. The vertical offset used for decoding
+// must not move the key that received DOWN into a neighbouring row.
 internal fun directPolishPair(points: List<TracePoint>, width: Float, height: Float,
-                              keys: List<SwipeKey>, dictionary: GeometricDictionary): String? {
+                              keys: List<SwipeKey>, dictionary: GeometricDictionary,
+                              downLetter: Char? = null, ranked: List<String> = emptyList()): String? {
     if (dictionary.language != "pl" || points.size !in 3..512 || width <= 0f || height <= 0f) return null
     val first = points.first()
     val last = points.last()
-    fun hit(p: TracePoint): SwipeKey? = keys.firstOrNull { key ->
-        key.isLetterNode && key.label.length == 1 && key.label[0] in 'a'..'z' && key.w > 0f && key.h > 0f &&
-            kotlin.math.abs(p.x/width-key.cx) <= 0.48f*key.w &&
-            kotlin.math.abs(p.y/height-key.cy) <= 0.55f*key.h
-    }
-    val start = hit(first) ?: return null
+    fun letter(k: SwipeKey) = k.isLetterNode && k.label.length == 1 &&
+        k.label[0] in 'a'..'z' && k.w > 0f && k.h > 0f
+    fun near(p: TracePoint, k: SwipeKey, tolerance: Float) =
+        kotlin.math.abs(p.x/width-k.cx) <= tolerance*k.w &&
+            kotlin.math.abs(p.y/height-k.cy) <= tolerance*k.h
+    val start = keys.firstOrNull { letter(it) &&
+        if (downLetter != null) it.label[0] == downLetter && near(first,it,0.75f)
+        else near(first,it,0.5f)
+    } ?: return null
     val dx = (last.x-first.x)/(width*start.w)
     val dy = (last.y-first.y)/(height*start.h)
     val length = kotlin.math.sqrt(dx*dx+dy*dy)
     if (length !in 2.4f..12f) return null
-    val end = hit(last) ?: return null
     var prev = 0f
+    var deviation = 0f
     for (p in points) {
         val x = (p.x-first.x)/(width*start.w)
         val y = (p.y-first.y)/(height*start.h)
         val along = (x*dx+y*dy)/length
-        if (along !in -0.22f..(length+0.22f) || along < prev-0.32f ||
-            kotlin.math.abs(x*dy-y*dx) > 0.55f*length) return null
+        deviation = maxOf(deviation,kotlin.math.abs(x*dy-y*dx)/length)
+        if (along !in -0.32f..(length+0.32f) || along < prev-0.42f || deviation > 1.05f) return null
         prev = maxOf(prev,along)
     }
-    val pair = start.label+end.label
-    for (i in 0 until minOf(512,dictionary.size)) if (dictionary.word(i) == pair) return pair
-    return null
+    // A shallow arc or early lift needs independent support from a short
+    // decoder candidate with both endpoints. Never infer the start from it.
+    val end = keys.firstOrNull { letter(it) && near(last,it,0.50f) }
+    val exact = if (end != null && deviation <= 0.55f) start.label+end.label else null
+    var supported: String? = null
+    for (i in 0 until minOf(512,dictionary.size)) {
+        val word = dictionary.word(i)
+        if (word == exact) return word
+        if (word.length != 2 || word[0] != start.label[0] || word[1] !in 'a'..'z' ||
+            supported != null || length < 3.5f) continue
+        val target = keys.firstOrNull { letter(it) && it.label[0] == word[1] } ?: continue
+        if (!near(last,target,0.82f)) continue
+        if (ranked.take(12).any { it.length in 2..4 &&
+                it.first().lowercaseChar() == word[0] && it.last().lowercaseChar() == word[1] })
+            supported = word
+    }
+    return supported
 }

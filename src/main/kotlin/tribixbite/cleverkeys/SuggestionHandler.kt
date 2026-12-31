@@ -1540,7 +1540,9 @@ class SuggestionHandler(
                 EditorSpacingPolicy.allowsAutomaticSpacing(editorInfo, false) &&
                 !EditorSpacingPolicy.keepPeriodAttached(editorInfo) &&
                 predictionCoordinator.getWordPredictor()?.let {
-                    !it.isWordDisabled(word) && it.isInDictionary(word, false)
+                    // Pair hints have already matched a frequent entry in the
+                    // gesture dictionary. The tap dictionary can still be loading.
+                    !it.isWordDisabled(word) && (word.length == 2 || it.isInDictionary(word, false))
                 } == true
         }
         if (predictions.isNullOrEmpty()) {

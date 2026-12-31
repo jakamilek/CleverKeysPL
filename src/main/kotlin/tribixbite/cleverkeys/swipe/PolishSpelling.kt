@@ -201,37 +201,51 @@ internal class PolishSpelling private constructor(
     // Probe only paths on that segment, using the existing dictionary index.
     // Ambiguous paths supplement the strip, never the committed candidate.
     private fun crossed(raw: Line, ordinary: List<String>, blocked: Set<String>): String? {
-        val path = fold(ordinary.firstOrNull() ?: return null) ?: return null
-        if (path.length !in 4..10 || path != collapse(path) || path in blocked) return null
+        val endX = raw.samples[raw.samples.size-2]
+        val endY = raw.samples.last()
+        val end = nearest(endX,endY)[0]
+        if (end < 0 || abs(endX-x[end]) > 0.65f || abs(endY-y[end]) > 0.65f) return null
+        val lastKey = 'a'+end
         var best = 0.32f
         var result: String? = null
         var probes = 0
-        for (i in 1 until path.length) {
-            val a = path[i-1]-'a'
-            val b = path[i]-'a'
-            val dx = x[b]-x[a]
-            val dy = y[b]-y[a]
-            val length = sqrt(dx*dx+dy*dy)
-            if (length < 4.5f) continue
-            val along = FloatArray(26) { -1f }
-            for (j in x.indices) {
-                val u = x[j]-x[a]
-                val v = y[j]-y[a]
-                if (abs(u*dy-v*dx) > 0.60f*length) continue
-                val at = (u*dx+v*dy)/length
-                if (at in 0.65f..(length-0.65f)) along[j] = at
-            }
-            for (j in along.indices) if (along[j] >= 0f) {
-                for (k in along.indices) {
-                    if (along[k]-along[j] < 0.75f) continue
-                    if (++probes > 96 || Thread.currentThread().isInterrupted) return result
-                    val alt = path.substring(0,i) + ('a'+j) + ('a'+k) + path.substring(i)
-                    if (alt in blocked) continue
-                    val word = reading(alt) ?: continue
-                    val score = ordinaryCost(raw,line(alt))
-                    if (score < best) {
-                        best = score
-                        result = word
+        // Several leading readings can share the same long stroke. Resolve
+        // the ending from the lift, even when the leader ends on another row.
+        val seen = HashSet<String>()
+        paths@ for (candidate in ordinary.take(3)) {
+            val seed = fold(candidate) ?: continue
+            if (seed.length !in 4..10 || seed in blocked) continue
+            val path = if (seed.last() == lastKey) seed else seed.dropLast(1)+lastKey
+            if (path in blocked || path != collapse(path) || !seen.add(path)) continue
+            for (i in 1 until path.length) {
+                val a = path[i-1]-'a'
+                val b = path[i]-'a'
+                val dx = x[b]-x[a]
+                val dy = y[b]-y[a]
+                val length = sqrt(dx*dx+dy*dy)
+                if (length < 4.5f) continue
+                val along = FloatArray(26) { -1f }
+                for (j in x.indices) {
+                    val u = x[j]-x[a]
+                    val v = y[j]-y[a]
+                    if (abs(u*dy-v*dx) > 0.60f*length) continue
+                    val at = (u*dx+v*dy)/length
+                    if (at in 0.65f..(length-0.65f)) along[j] = at
+                }
+                for (j in along.indices) if (along[j] >= 0f) {
+                    for (k in along.indices) {
+                        if (along[k]-along[j] < 0.75f) continue
+                        if (Thread.currentThread().isInterrupted) return null
+                        if (++probes > 96) break@paths
+                        val alt = path.substring(0,i) + ('a'+j) + ('a'+k) + path.substring(i)
+                        val word = reading(alt) ?: continue
+                        // Prefer a path that the decoder independently found further down.
+                        val observed = ordinary.take(16).any { it.equals(word,true) }
+                        val score = ordinaryCost(raw,line(alt)) - if (observed) 0.12f else 0f
+                        if (score < best) {
+                            best = score
+                            result = word.takeUnless { alt in blocked }
+                        }
                     }
                 }
             }

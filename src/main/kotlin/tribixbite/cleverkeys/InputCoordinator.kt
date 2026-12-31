@@ -721,7 +721,10 @@ class InputCoordinator(
             keyboard, params, frameW, frameH, swipePath, timestamps, language,
             observationEpoch = if (language == "pl" && swipeResultDelegate?.observePolishGestures(editorInfo) == true &&
                 GestureProfiles.canStart(context))
-                GestureProfiles.epoch else null
+                GestureProfiles.epoch else null,
+            downLetter = swipedKeys.firstOrNull()?.keys?.getOrNull(0)
+                ?.takeIf { it.getKind() == KeyValue.Kind.Char }?.getChar()?.lowercaseChar()
+                ?.takeIf { it in 'a'..'z' }
         ) { result ->
             // The decode callback replays the InputConnection/EditorInfo captured at swipe
             // time. A decode can land after the field changed (cold Tier-A build takes

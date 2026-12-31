@@ -209,16 +209,54 @@ class SwipeAutocapCommitTest {
             val key = keys.single { it.label.single() == ch }
             TracePoint(key.cx*1000f,key.cy*400f,i*25L)
         }
-        val dictionary = ArrayBackedDictionary("pl",1L,arrayOf("ma","na","panie","panien","pisanie","panienko"))
+        val dictionary = ArrayBackedDictionary("pl",1L,arrayOf("na","ma","ja","pytanie","panie",
+            "pytania","psa","panią","pisanie","pisania","ba","podanie","podania","NBA","NSA",
+            "mą","panien","panienko"))
         fun pair(path: String) = tribixbite.cleverkeys.swipe.directPolishPair(trace(path),1000f,400f,keys,dictionary)
         check(pair("nva") == "na")
         check(pair("mva") == "ma")
         check(pair("npa") == null)
+        val short = listOf("PSA","NSA","ma","NBA","ba","ja","mą")
+        fun anchored(path: List<TracePoint>, down: Char, choices: List<String> = short) =
+            tribixbite.cleverkeys.swipe.directPolishPair(path,1000f,400f,keys,dictionary,down,choices)
+        val arc = trace("nva").toMutableList()
+        arc[1] = TracePoint(420f,290f,25L)
+        check(anchored(arc,'n') == "na")
+        check(anchored(arc,'n',listOf("ma","ba","PSA")) == null)
+        check(anchored(arc,'m') == null)
+        arc[2] = TracePoint(164f,150f,50L)
+        check(anchored(arc,'n') == "na")
+        check(anchored(trace("mva"),'m') == "ma")
+        check(anchored(trace("npa"),'n') == null)
+        check(anchored(trace("navna"),'n') == null)
         val index = checkNotNull(PolishSpelling.build(dictionary,keys))
         val rivals = listOf("panie","panien","panienko")
         check(index.suggest(trace("pisanie"),1000f,400f,rivals,emptySet()) == "pisanie")
+        val deep = listOf("panien","panie","panienko","pytanie","podanie","pisania","pisanie")
+        check(index.suggest(trace("pisanie"),1000f,400f,deep,emptySet()) == "pisanie")
+        check(index.suggest(trace("pisania"),1000f,400f,deep,emptySet()) == "pisania")
+        check(index.suggest(trace("pisania"),1000f,400f,listOf("panią","panie","pisania"),emptySet()) == null)
         check(index.suggest(trace("pisanie"),1000f,400f,rivals,setOf("pisanie")) == null)
         check(index.suggest(trace("pisanie"),1000f,400f,listOf("pisanie","panie"),emptySet()) == null)
+    }
+
+    @Test fun verifiedPairSurvivesAcronymsAndColdTapVocabularyButHonoursDisabledWords() {
+        val (h,info) = liveFixture()
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.swipe_engine_mode = "geometric"
+        every { predictor.isInDictionary("na",false) } returns false
+        every { predictor.isWordDisabled("na") } returns false
+        every { ic.commitText(any(),any()) } returns true
+        val words = listOf("PSA","NSA","ma","NBA","ba","ja","mą")
+        fun show() = h.handleSwipePredictionResults(words,words.indices.map { 220-it*10 },
+            ic,info,resources,false,false,inputCoordinator,shortPolishHint="na")
+        show()
+        check(barWords.take(3).count { it.equals("na",true) } == 1) { barWords.toString() }
+        check(barScores.size == barWords.size && barWords.size == barMetas.size)
+        every { predictor.isWordDisabled("na") } returns true
+        show()
+        check(barWords.none { it.equals("na",true) }) { barWords.toString() }
     }
 
     @Test fun geometricEndpointHintRemainsVisibleBesideAccentVariants() {
