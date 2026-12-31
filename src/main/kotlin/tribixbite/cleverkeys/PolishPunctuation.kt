@@ -44,6 +44,7 @@ internal object PolishPunctuation {
     private val boundaries = opposed + equal + result + link + dependent + rel.keys
     private val greetings = setOf("dzień dobry","dobry wieczór","do widzenia","do zobaczenia","dobranoc")
     private val titles = setOf("panie","pani","państwo","panowie")
+    private val politeReplies = setOf("dziękuję","dziękujemy","dzięki","proszę","przepraszam","przepraszamy")
     private val calls = setOf("och","ach","hej","halo","oj","ojej","ej","ech","hurra","hura")
     private val comparisons = setOf("jak","jakby","jako","niby","niczym","niż")
     private val fillers = setOf("owszem","niestety","oczywiście","zapewne","rzeczywiście","naturalnie",
@@ -109,10 +110,12 @@ internal object PolishPunctuation {
             if (!closed(at) || i == 0 && at == n-1) return
             val oblique = !has(at,PolishForms.NOM or PolishForms.ACC)
             val greeting = i in 1..2 && w.subList(0,i).joinToString(" ") in greetings
-            val name = has(at,PolishForms.NAME_VOC) && word(at).last() in "ueo" &&
+            val name = has(at,PolishForms.NAME_VOC) && !has(at,PolishForms.ADJ) && word(at).last() in "ueo" &&
                 (capital(at) || title && greeting) && oblique
-            val role = has(at,PolishForms.VOC) && oblique
+            val role = has(at,PolishForms.VOC) && oblique &&
+                (title || capital(at) && !has(at,PolishForms.LOC or PolishForms.GEN or PolishForms.ADJ))
             if (!group && !name && !role) return
+            if (!title && !group && i > 0 && has(i-1,PolishForms.ADJ) && !greeting) return
             val end = at+1
             val next = word(end)
             val response = next == "czy" || pred(end) || (next == "nie" && pred(end+1))
@@ -132,7 +135,7 @@ internal object PolishPunctuation {
             val r = word(i+1)
             if (i == 0) return
             // Preserve a conjunction cluster, but close its internal condition.
-            if ((l in equal || l in rel || l in opposed || l == "że" || l == "iż") &&
+            if ((l in equal || l in rel || l == "a" || l == "ale" || l == "lecz" || l == "że" || l == "iż") &&
                 (sub(i) || x in rel || x == "więc" || x == "zatem")) {
                 veto(i)
                 if (l in equal && (0 until i-1).any { w[it] == x }) veto(i-1)
@@ -160,8 +163,10 @@ internal object PolishPunctuation {
             val linked = left != null && right != null && simple(left+1,i) &&
                 simple(i+1,right) && (i+1..right).none { comma[it] }
             if (x == "dlatego" && r in setOf("że","iż") && !comma[i+1] && left != null && right != null) {
-                veto(i+1)
-                if (l !in focus && l != "nie") offer(i,true)
+                if (l !in focus && l != "nie") {
+                    veto(i+1)
+                    offer(i,true)
+                } else veto(i)
                 return
             }
             if ("$x $r" in consequences && left != null && right != null && !comma[i+1]) {
@@ -178,7 +183,7 @@ internal object PolishPunctuation {
             if ((x == "ale" || x == "lecz") && (r in setOf("także","też","również","i") &&
                     (1 until i).any { w[it] == "tylko" && w[it-1] == "nie" } ||
                     has(i-1,PolishForms.ADJ) && has(i+1,PolishForms.ADJ))) offer(i,false)
-            if (linked && (x == "niż" || conditional.matches(x) || x == "odkąd" || x == "nim"))
+            if (linked && (x == "niż" && !noun(i-1) || conditional.matches(x) || x == "odkąd" || x == "nim"))
                 offer(i,x == "nim" || x == "jakby" && l in copulas)
             if (x in time && l == "wtedy" && left != null && right != null) offer(i,false)
             if (x == "zamiast" && has(i+1,PolishForms.INFINITIVE) && left != null) offer(i,true)
@@ -222,12 +227,12 @@ internal object PolishPunctuation {
                 if (a == 0 || joined || head == null && (noun(a-1) || capital(a-1))) {
                     val firm = personal.matches(w[p]) || has(p,PolishForms.IMPERATIVE) ||
                         i+1 == end || (a == 0 && i+1 < end && prep(i+1) && !noun(p))
-                    if (a > 0 && !joined) offer(a,!firm)
+                    if (a > 0 && !joined && (firm || first(p+1,n) == null || capital(a-1))) offer(a,!firm)
                     offer(end,!firm)
                     return
                 }
             }
-            if (a > 0 && !joined && head != null && simple(head+1,a) && complete &&
+            if (a > 0 && !joined && head != null && last(0,head) == null && simple(head+1,a) && complete &&
                 (i+1 until n).none { comma[it] || w[it] in boundaries || pred(it) }) {
                 if (a == head+1 || prev == "się" || a == head+2 && noun(a-1))
                     offer(a,a != head+1 && prev != "się")
@@ -240,8 +245,8 @@ internal object PolishPunctuation {
             if (i == 0) {
                 if (x in calls && r !in calls && r !in setOf("to","ty","wy") && closed(1))
                     offer(1,true)
-                if (closed(1) && ((x == "tak" || x == "owszem") && pred(1) ||
-                        x == "nie" && r == "dziękuję" && n == 2 && complete)) offer(1,true)
+                if (closed(1) && ((x == "tak" && person.matches(r) && !past.matches(r) || x == "owszem") && pred(1) ||
+                        x == "nie" && r in politeReplies && n == 2 && complete)) offer(1,true)
                 if (x in calendar && r in setOf("w","we") && word(2) in weekdays &&
                     pred(3) && complete) span(1,3,true)
                 return
@@ -284,11 +289,15 @@ internal object PolishPunctuation {
             if (word(i-1) == "nie" && word(i+1) == "nie" && pred(i+2) && closed(i+2)) offer(i+1,true)
             if (past.matches(w[i]) || has(i,PolishForms.IMPERATIVE)) {
                 val p = first(i+2,i+6)
+                // Do not guess which predicate governs two consecutive
+                // arguments or which one a new subject belongs to.
                 if (p != null && simple(i+1,p) && !pred(i+1) && !prep(p-1) &&
+                    (p == i+2 && !has(p-1,PolishForms.NOM) ||
+                     p == i+3 && prep(i+1) || p == i+5 && word(i+1) == "się" && prep(i+2)) &&
                     (past.matches(w[i]) && past.matches(w[p]) ||
                      has(i,PolishForms.IMPERATIVE) && has(p,PolishForms.IMPERATIVE)) &&
-                    (noun(p-1) && has(p-1,PolishForms.ACC or PolishForms.GEN or PolishForms.INST or PolishForms.LOC) ||
-                        w[p-1] in pronouns) && (0 until i).none { sub(it) || w[it] in rel || comma[it] })
+                    noun(p-1) && has(p-1,PolishForms.ACC or PolishForms.GEN or PolishForms.INST or PolishForms.LOC) &&
+                    w[p-1] !in pronouns && (0 until i).none { sub(it) || w[it] in rel || comma[it] })
                     offer(p,true)
             }
             if (i+3 >= n || !has(i+1,PolishForms.ACC) || !noun(i+1)) return
@@ -312,7 +321,7 @@ internal object PolishPunctuation {
             if (x in comparisons && r.isNotEmpty() && r != "i" && !pred(i+1) &&
                 !has(i+1,PolishForms.INFINITIVE) && (has(i-1,PolishForms.ADJ or PolishForms.ADVERB) ||
                     x == "jako" || l == "się") &&
-                (i+1 until n).none { pred(it) || has(it,PolishForms.INFINITIVE) || comma[it] } &&
+                (i+1 until n).none { pred(it) || has(it,PolishForms.INFINITIVE or PolishForms.SG_VERB or PolishForms.PL_VERB) || comma[it] } &&
                 !(w.first() == "zarówno" || x == "jak" && r in setOf("widać","wiadomo"))) veto(i)
             if (x in equal && x != "czy" && pred(i+1) &&
                 (pred(i-1) || l == "się" && pred(i-2) || noun(i-1) && last(i-6,i-1) != null) &&

@@ -509,6 +509,7 @@ for raw,expected in [
     ('zrobi to tak jak wczoraj.', 'zrobi to tak jak wczoraj.'),
     ('witam panie Kamilu.', 'witam, panie Kamilu.'),
     ('widzi dwie panie.', 'widzi dwie panie.'),
+    ('nie mam cukru.', 'nie mam cukru.'),
     ('pojedziemy o ile jest czas.', 'pojedziemy, o ile jest czas.'),
 ]:
     clear_draft()
