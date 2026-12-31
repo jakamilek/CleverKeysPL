@@ -29,6 +29,7 @@ class KeyEventHandler(
     override fun onShiftChoice(enabled: Boolean?) = autocap.chooseShift(enabled)
     internal fun hasShiftChoice() = autocap.manualShift != null
     internal fun reviewCommitted(old: ReviewText, new: ReviewText) = autocap.reviewCommitted(old,new)
+    internal fun emptyPolishStart() = autocap.emptyPolishStart()
     internal fun lowerNextWord() = autocap.manualShift == false
     internal fun lowerTypedWord() = autocap.typedLower
     internal fun automaticStreetInitial() = autocap.typedStreet
@@ -122,6 +123,7 @@ class KeyEventHandler(
         backspaceHold = null
         cursorWordCapitalization.reset()
         val conn = recv.getCurrentInputConnection()
+        autocap.clearWordChoice()
         if (conn != null) {
             autocap.started(info, conn)
         }

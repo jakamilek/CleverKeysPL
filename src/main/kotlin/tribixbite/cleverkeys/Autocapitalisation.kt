@@ -19,6 +19,24 @@ class Autocapitalisation(
     private var shouldUpdateCapsMode = false
     // Enter may be acknowledged after the first delayed caps query.
     private var awaitingEnter = false
+    private var firstLetter = false
+    // A view rebind can clear the latch after started(). Retry once, on this
+    // session only, and never after an edit, cursor move or explicit Shift.
+    private val verifyStart = Runnable {
+        if (emptyPolishStart()) callback.update_shift_state(true,false)
+    }
+
+    internal fun emptyPolishStart(): Boolean {
+        if (!firstLetter || manualShift != null || !Config.globalConfig().autocapitalisation) return false
+        val live = ic ?: return false
+        val info = editorInfo ?: return false
+        if (polishProse?.invoke(info) != true || !ReviewController.allowed(info)) return false
+        return runCatching {
+            live.getTextBeforeCursor(1,0)?.isEmpty() == true &&
+                live.getTextAfterCursor(1,0)?.isEmpty() == true &&
+                live.getSelectedText(0).isNullOrEmpty()
+        }.getOrDefault(false)
+    }
 
     private var ic: InputConnection? = null
     private var editorInfo: EditorInfo? = null
@@ -35,6 +53,7 @@ class Autocapitalisation(
     private var streetLatch = false
 
     internal fun chooseShift(value: Boolean?) {
+        firstLetter = false
         handler.removeCallbacks(delayed_callback)
         shouldEnableShift = false
         shouldUpdateCapsMode = false
@@ -43,6 +62,7 @@ class Autocapitalisation(
     }
 
     internal fun clearWordChoice() {
+        firstLetter = false
         awaitingEnter = false
         manualShift = null
         typedLower = false
@@ -68,6 +88,7 @@ class Autocapitalisation(
     /** First tap can beat the 50 ms Shift callback. Use only a verified Polish
      * boundary at the end of prose, never override a manual case choice. */
     internal fun initialBeforeCallback(): Boolean {
+        if (emptyPolishStart()) return true
         if (!shouldUpdateCapsMode || manualShift != null || typedLower ||
             !Config.globalConfig().autocapitalisation || polishProse?.invoke(editorInfo) != true) return false
         val live = ic ?: return false
@@ -112,8 +133,14 @@ class Autocapitalisation(
 
         vlog { "AUTOCAP started: setting=$autocapEnabled, capsMode=$capsMode, inputType=0x${info.inputType.toString(16)}" }
 
+        handler.removeCallbacks(verifyStart)
+        firstLetter = autocapEnabled && info.initialSelStart <= 0 && info.initialSelEnd <= 0 &&
+            (capsMode == 0 || capsMode == InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) &&
+            PolishAbbreviation.field(info)
+        if (firstLetter) handler.postDelayed(verifyStart,100)
         if (!autocapEnabled || capsMode == 0) {
             enabled = false
+            if (emptyPolishStart()) callback.update_shift_state(true,false)
             vlog { "AUTOCAP: Disabled (setting=$autocapEnabled, capsMode=$capsMode)" }
             return
         }
@@ -126,6 +153,7 @@ class Autocapitalisation(
     }
 
     fun typed(c: CharSequence) {
+        firstLetter = false
         awaitingEnter = false
         if (c.firstOrNull()?.isLetter() == true) {
             if (manualShift != null) typedLower = manualShift == false
@@ -237,7 +265,7 @@ class Autocapitalisation(
                     (config.edit_behavior ?: EditBehaviorOptions()).showCaseVariants &&
                     PolishAbbreviation.canFinish(prefix) &&
                     PolishAbbreviation.newSentence(prefix,TinyPolishRuntime.boundaries))
-                else shouldCapitalizeAtCursor(ic, editorInfo, enabled,
+                else emptyPolishStart() || shouldCapitalizeAtCursor(ic, editorInfo, enabled,
                     options = config.edit_behavior ?: EditBehaviorOptions())
             vlog { "AUTOCAP callback: enabled=$enabled, shouldEnableShift=$shouldEnableShift" }
             shouldUpdateCapsMode = false

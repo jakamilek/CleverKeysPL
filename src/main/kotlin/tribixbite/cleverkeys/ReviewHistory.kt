@@ -61,7 +61,14 @@ internal class ReviewHistory {
                 item.copy(edit=e.copy(start=at)).takeIf { valid(doc,it.edit) }
             }
             floor = minOf(floor,left)
-            armed = delta > 0 && tail == 0 && doc.start == text.length && doc.end == doc.start
+            // A swiped token normally owns a trailing space. Finishing the
+            // sentence may replace it with ". ", "." or a newline. A shared
+            // blank suffix is not evidence of an edit inside the document.
+            val closing = armed && old.endsWith(' ') && left == old.lastIndex &&
+                text.length-left in 1..4 && text[left] in ".!?…\n" &&
+                (left+1 until text.length).all { text[it] in " \r\n" }
+            armed = (delta > 0 && tail == 0 || closing) &&
+                doc.start == text.length && doc.end == doc.start
         }
         if (doc.start != text.length || doc.start != doc.end) armed = false
         previous = text
@@ -118,9 +125,22 @@ internal class ReviewHistory {
 
     /** Publish only after the editor confirms the exact output. Keep unrelated entries. */
     fun committed(after: ReviewText, changes: List<ReviewEdit>, automatic: Boolean) {
-        val first = changes.minOfOrNull { it.start }
-        if (first != null) swipes.keys.removeAll { it >= first }
         val ordered = changes.sortedBy { it.start }
+        val first = ordered.firstOrNull()?.start
+        if (first != null && swipes.isNotEmpty()) {
+            // Only our confirmed comma-only transaction owns the exact delta.
+            // Keep the conservative invalidation in observe() for external edits.
+            if (ordered.all { (it.old == "" && it.replacement == ",") ||
+                    (it.old == "," && it.replacement == "") }) {
+                val savedSwipes = swipes.toList()
+                swipes.clear()
+                for ((at,words) in savedSwipes) {
+                    val pos = at + ordered.filter { it.start < at }.sumOf { it.replacement.length-it.old.length }
+                    if (ReviewOps.valid(after,ReviewEdit(pos,words.first(),words.first(),ReviewKind.SPELLING)))
+                        swipes[pos] = words
+                }
+            } else swipes.keys.removeAll { it >= first }
+        }
         val saved = entries
         entries = saved.mapNotNull { item ->
             val e = item.edit

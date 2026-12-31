@@ -435,9 +435,10 @@ class GeometricEngineAdapter(
                     // A timeout or an empty native response returns base by identity.
                     val cases = memo.cases
                     val hint = if (memo.dictionary.language == "pl" &&
-                        Config.globalConfig().swipe_engine_mode == "polish_hybrid") {
+                        Config.globalConfig().swipe_engine_mode in setOf("polish_hybrid","geometric")) {
                         // Both hints use one display-only slot. Never wait for the index.
-                        shortPolishHint(trace, frameWidthPx, frameHeightPx, mapped.geometry.keys, memo.base)
+                        directPolishPair(trace,frameWidthPx,frameHeightPx,mapped.geometry.keys,memo.base)
+                            ?: shortPolishHint(trace, frameWidthPx, frameHeightPx, mapped.geometry.keys, memo.base)
                             ?: spelling.current(memo.base, mapped.geometry.keys)?.suggest(
                                 trace, frameWidthPx, frameHeightPx, ranked.words, memo.protectedSpellings
                             )
@@ -507,7 +508,8 @@ class GeometricEngineAdapter(
                 val mapped = geometryFor(keyboard, params, frameWidthPx, frameHeightPx)
                     ?: return@submitBackground
                 val memo = dictionaryFor(language) ?: return@submitBackground
-                if (hybridFor(memo) != null) spelling.current(memo.base, mapped.geometry.keys)
+                if (hybridFor(memo) != null || memo.dictionary.language == "pl" &&
+                    Config.globalConfig().swipe_engine_mode == "geometric") spelling.current(memo.base, mapped.geometry.keys)
                 val warm = engineFor().warmUp(mapped.geometry, memo.dictionary)
                 if (BuildConfig.ENABLE_VERBOSE_LOGGING) {
                     Log.d(
@@ -988,4 +990,36 @@ internal fun shortPolishHint(
         }
     }
     return best
+}
+
+// Long straight two-letter strokes cross unrelated letters. Use the actual
+// down/up keys and only common dictionary entries. This is a strip hint.
+internal fun directPolishPair(points: List<TracePoint>, width: Float, height: Float,
+                              keys: List<SwipeKey>, dictionary: GeometricDictionary): String? {
+    if (dictionary.language != "pl" || points.size !in 3..512 || width <= 0f || height <= 0f) return null
+    val first = points.first()
+    val last = points.last()
+    fun hit(p: TracePoint): SwipeKey? = keys.firstOrNull { key ->
+        key.isLetterNode && key.label.length == 1 && key.label[0] in 'a'..'z' && key.w > 0f && key.h > 0f &&
+            kotlin.math.abs(p.x/width-key.cx) <= 0.48f*key.w &&
+            kotlin.math.abs(p.y/height-key.cy) <= 0.55f*key.h
+    }
+    val start = hit(first) ?: return null
+    val dx = (last.x-first.x)/(width*start.w)
+    val dy = (last.y-first.y)/(height*start.h)
+    val length = kotlin.math.sqrt(dx*dx+dy*dy)
+    if (length !in 2.4f..12f) return null
+    val end = hit(last) ?: return null
+    var prev = 0f
+    for (p in points) {
+        val x = (p.x-first.x)/(width*start.w)
+        val y = (p.y-first.y)/(height*start.h)
+        val along = (x*dx+y*dy)/length
+        if (along !in -0.22f..(length+0.22f) || along < prev-0.32f ||
+            kotlin.math.abs(x*dy-y*dx) > 0.55f*length) return null
+        prev = maxOf(prev,along)
+    }
+    val pair = start.label+end.label
+    for (i in 0 until minOf(512,dictionary.size)) if (dictionary.word(i) == pair) return pair
+    return null
 }

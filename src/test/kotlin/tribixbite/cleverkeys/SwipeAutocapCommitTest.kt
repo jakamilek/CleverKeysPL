@@ -142,6 +142,100 @@ class SwipeAutocapCommitTest {
     }
 
     /** A sentence-capitalizing text field (what a notes/message body declares). */
+    @Test fun earlyEmptyPolishFieldRecoversShiftOnlyUntilUserActs() {
+        val scheduled = slot<Runnable>()
+        val scheduler = mockk<Handler>(relaxed = true)
+        every { scheduler.postDelayed(capture(scheduled),any<Long>()) } returns true
+        every { ic.getSelectedText(0) } returns null
+        every { ic.getCursorCapsMode(any()) } returns 0
+        val updates = mutableListOf<Boolean>()
+        val auto = Autocapitalisation(scheduler) { enable, _ -> updates.add(enable) }
+        auto.polishProse = { true }
+        for (info in listOf(capSentencesField(),noCapsField())) {
+            auto.started(info,ic)
+            check(updates.last() && auto.emptyPolishStart())
+            val late = scheduled.captured
+            auto.chooseShift(false)
+            updates.clear()
+            late.run()
+            check(updates.isEmpty() && !auto.emptyPolishStart())
+            every { ic.getTextAfterCursor(any(),any()) } returns "tekst"
+            auto.started(info,ic)
+            check(!auto.emptyPolishStart())
+            every { ic.getTextAfterCursor(any(),any()) } returns ""
+            scheduled.captured.run()
+            check(updates.last())
+            updates.clear()
+        }
+        auto.started(noCapsField().apply { imeOptions = EditorInfo.IME_ACTION_SEARCH },ic)
+        check(!auto.emptyPolishStart())
+        config.autocapitalisation = false
+        auto.started(noCapsField(),ic)
+        check(!auto.emptyPolishStart())
+    }
+
+    @Test fun earlierCommaPreservesSwipeChoiceThroughDelayedSyncAndReplacement() {
+        var buffer = "Nie wiem z kim rozmawiasz "
+        val (h,info) = liveFixture(contextText = buffer)
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        every { ic.getSelectedText(any()) } returns null
+        every { ic.getExtractedText(any(),any()) } returns null
+        every { ic.getTextBeforeCursor(any(),any()) } answers { buffer.takeLast(firstArg<Int>()) }
+        every { ic.commitText(any(),any()) } answers { buffer += firstArg<CharSequence>().toString(); true }
+        every { ic.deleteSurroundingText(any(),0) } answers { buffer = buffer.dropLast(firstArg<Int>()); true }
+        every { contextTracker.getLastCommitSource() } returns PredictionSource.SWIPE
+        every { contextTracker.getLastAutoInsertedWord() } returns "rozmawiasz"
+        every { contextTracker.wasLastInputSwipe() } returns false
+        val old = ReviewText(buffer,buffer.length,buffer.length)
+        buffer = "Nie wiem, z kim rozmawiasz "
+        h.reviewApplied(ic,old,ReviewText(buffer,buffer.length,buffer.length))
+        syncAfterSwipe(h,info,buffer.length)
+        verify(exactly = 0) { bar.clearSuggestions() }
+        verify(exactly = 0) { contextTracker.clearAll() }
+        h.onSuggestionSelected("rozmawiam",ic,info,resources,isManualSelection = true)
+        check(buffer == "Nie wiem, z kim rozmawiam ") { buffer }
+    }
+
+    @Test fun straightEndpointsAndSkippedInteriorLettersUseActualPolishKeys() {
+        val keys = ArrayList<SwipeKey>()
+        listOf("qwertyuiop","asdfghjkl","zxcvbnm").forEachIndexed { row, labels ->
+            labels.forEachIndexed { col, ch ->
+                keys.add(SwipeKey(keys.size,ch.toString(),(col+0.5f+row*0.5f)/10f,
+                    (row+0.5f)/4f,0.1f,0.25f,row,col,true))
+            }
+        }
+        fun trace(path: String) = path.mapIndexed { i,ch ->
+            val key = keys.single { it.label.single() == ch }
+            TracePoint(key.cx*1000f,key.cy*400f,i*25L)
+        }
+        val dictionary = ArrayBackedDictionary("pl",1L,arrayOf("ma","na","panie","panien","pisanie","panienko"))
+        fun pair(path: String) = tribixbite.cleverkeys.swipe.directPolishPair(trace(path),1000f,400f,keys,dictionary)
+        check(pair("nva") == "na")
+        check(pair("mva") == "ma")
+        check(pair("npa") == null)
+        val index = checkNotNull(PolishSpelling.build(dictionary,keys))
+        val rivals = listOf("panie","panien","panienko")
+        check(index.suggest(trace("pisanie"),1000f,400f,rivals,emptySet()) == "pisanie")
+        check(index.suggest(trace("pisanie"),1000f,400f,rivals,setOf("pisanie")) == null)
+        check(index.suggest(trace("pisanie"),1000f,400f,listOf("pisanie","panie"),emptySet()) == null)
+    }
+
+    @Test fun geometricEndpointHintRemainsVisibleBesideAccentVariants() {
+        val (h,info) = liveFixture()
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.swipe_engine_mode = "geometric"
+        every { predictor.isInDictionary("na",false) } returns true
+        every { predictor.isWordDisabled("na") } returns false
+        every { ic.commitText(any(),any()) } returns true
+        h.handleSwipePredictionResults(listOf("ma","mą","psa","oba"),listOf(220,180,120,110),
+            ic,info,resources,false,false,inputCoordinator,shortPolishHint="na")
+        check("na" in barWords.take(3)) { barWords.toString() }
+        check(barScores.size == barWords.size && barWords.size == barMetas.size)
+        verify(exactly = 1) { ic.commitText("ma ",1) }
+    }
+
     @Test fun shiftEnterRechecksAfterLateCaretAndRespectsManualLowercase() {
         val scheduled = slot<Runnable>()
         val scheduler = mockk<Handler>(relaxed = true)

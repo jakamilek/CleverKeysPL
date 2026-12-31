@@ -943,6 +943,26 @@ class SuggestionHandler(
         return predictionCoordinator.getDictionaryManager()?.isUserWordIgnoringCase(t.word) != true
     }
 
+    internal fun reviewApplied(ic: InputConnection, before: ReviewText, after: ReviewText) {
+        val word = contextTracker.getLastAutoInsertedWord()
+        if (word.isNullOrEmpty() || contextTracker.getLastCommitSource() != PredictionSource.SWIPE ||
+            !ReviewOps.keepsSwipe(before,after,word)) {
+            spellingApplied(ic)
+            return
+        }
+        // Keep the rendered alternatives, their metadata and the SWIPE
+        // replacement target. Discard only state tied to old cursor offsets.
+        ++editorPredictionRevision
+        predictionTasks.cancelCurrent()
+        clearAutocorrectBookmarks()
+        dropObservations()
+        swipeCorrectionTracker?.clear()
+        contextTracker.invalidateAutoSpacePending()
+        contextTracker.clearTrailingSpaceWatch()
+        keyeventhandler.invalidateWordCaseEdit()
+        keyeventhandler.noteEditorTextMutation(ic)
+    }
+
     /** The replacement was an explicit edit, never a choice for the previous swipe. */
     internal fun spellingApplied(ic: InputConnection) {
         ++editorPredictionRevision
@@ -1508,13 +1528,14 @@ class SuggestionHandler(
         fun initialForSwipe(prefix: String?): Boolean = if (manualLower) false else if (prefix != null) {
             config.autocapitalisation && PolishAbbreviation.startsSentence(
                 prefix, editorInfo, allowAdjacent = config.auto_space_before_suggestion)
-        } else Autocapitalisation.shouldCapitalizeAtCursor(ic, editorInfo, config.autocapitalisation,
+        } else (!passwordField && config.autocapitalisation && keyeventhandler.emptyPolishStart()) ||
+            Autocapitalisation.shouldCapitalizeAtCursor(ic, editorInfo, config.autocapitalisation,
             allowAdjacentNumericPeriod = config.auto_space_before_suggestion,
             options = config.edit_behavior ?: EditBehaviorOptions())
 
         val shortHint = shortPolishHint?.takeIf { word ->
             !passwordField && !shiftLocked && !config.herbert_live_enabled &&
-                config.swipe_engine_mode == "polish_hybrid" && activeLanguageCode() == "pl" &&
+                config.swipe_engine_mode in setOf("polish_hybrid","geometric") && activeLanguageCode() == "pl" &&
                 ic != null && editorInfo != null && completionFieldAllowed(editorInfo) &&
                 EditorSpacingPolicy.allowsAutomaticSpacing(editorInfo, false) &&
                 !EditorSpacingPolicy.keepPeriodAttached(editorInfo) &&
@@ -1985,6 +2006,15 @@ class SuggestionHandler(
                     }
                     if (manualLower) PolishStripCase.lowerChoices(barWords,barScores,barMetas,committed = true)
                     else if (polishStrip) PolishStripCase.finish(barWords,caseMode,provider,committed = true)
+                    // Casing and ending variants can displace an earlier trace hint.
+                    // Keep the committed spelling at slot zero and the hint in view.
+                    if (shortHint != null && topLanguage == "pl" && barLanguages == null &&
+                        barWords.isNotEmpty() && barWords.size == barScores.size && barWords.size == barMetas.size &&
+                        barWords.take(3).none { it.equals(shortHint,true) }) {
+                        val form = barWords.firstOrNull { it.equals(shortHint,true) }
+                            ?: if (shiftActive || autocapAtCursor) shortHint.replaceFirstChar { it.uppercaseChar() } else shortHint
+                        PolishSuggestionOrder.move(form,minOf(2,barWords.size),barWords,barScores,barMetas)
+                    }
                     // Re-display the augmented+transformed correction list (D1: possessives persist in
                     // the final swipe bar).
                     bar.setSuggestionsWithScores(barWords, barScores, barMetas)

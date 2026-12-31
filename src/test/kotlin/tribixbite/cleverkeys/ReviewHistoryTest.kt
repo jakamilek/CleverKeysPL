@@ -264,6 +264,47 @@ class ReviewHistoryTest {
         assertTrue(history.slates(edited).isEmpty())
     }
 
+    @Test fun swipeSpaceBecomingPeriodStillAllowsAnEarlierComma() {
+        for (ending in listOf(". ", ".", "? ", "! ", "\n", ". \n")) {
+            val h = fresh()
+            val s = "Pierwsze zdanie. \nDobrze że jesteś"
+            val comma = ReviewEdit(s.indexOf(" że"),"",",",ReviewKind.COMMA)
+            h.observe(doc(s+" "))
+            val final = doc(s+ending)
+            h.observe(final)
+            assertEquals(ending,listOf(comma),h.plan(final,listOf(comma),false))
+            val saved = ReviewHistory()
+            saved.observe(doc(s+" "))
+            saved.observe(final)
+            assertTrue(saved.plan(final,listOf(comma),true).isEmpty())
+            h.stop()
+            h.observe(doc(s+" "))
+            h.observe(final)
+            assertTrue(h.plan(final,listOf(comma),false).isEmpty())
+        }
+    }
+
+    @Test fun commaTransactionKeepsOnlyTheSameCompleteSwipe() {
+        val h = fresh()
+        val before = doc("Nie wiem z kim rozmawiasz ")
+        val words = listOf("rozmawiasz","rozmawiam")
+        val at = before.text.indexOf(words.first())
+        h.observe(before)
+        h.recordSwipe(at,words)
+        val comma = ReviewEdit(8,"",",",ReviewKind.COMMA)
+        val after = before.edit(listOf(comma))
+        h.committed(after,listOf(comma),true)
+        assertEquals(words,h.slates(after)[at+1])
+        assertTrue(ReviewOps.keepsSwipe(before,after,words.first()))
+        assertTrue(ReviewOps.keepsSwipe(after,before,words.first()))
+        assertFalse(ReviewOps.keepsSwipe(before,after.copy(start=0),words.first()))
+        assertFalse(ReviewOps.keepsSwipe(before,after,"mawiasz"))
+        assertFalse(ReviewOps.keepsSwipe(before,doc("Nie wiem, o kim rozmawiasz "),words.first()))
+        assertFalse(ReviewOps.keepsSwipe(before,doc("Nie wiem, z kim rozmawiam "),words.first()))
+        h.observe(doc("Tak. "+after.text))
+        assertTrue(h.slates(doc("Tak. "+after.text)).isEmpty())
+    }
+
     private fun doc(s: String) = ReviewText(s,s.length,s.length)
     private fun fresh() = ReviewHistory().apply { observe(doc("")) }
     private fun typo(at: Int) = ReviewEdit(at,"rzaba","żaba",ReviewKind.SPELLING)

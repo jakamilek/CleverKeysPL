@@ -3,6 +3,20 @@ package tribixbite.cleverkeys
 internal object ReviewOps {
     fun isWord(e: ReviewEdit) = e.kind == ReviewKind.SPELLING || e.kind == ReviewKind.ALTERNATIVE
 
+    // Preserve the live swipe strip only for a verified punctuation change
+    // strictly before the same complete token at the end of the editor.
+    fun keepsSwipe(before: ReviewText, after: ReviewText, word: String): Boolean {
+        if (word.isEmpty() || !word.all(Char::isLetter) || before.text == after.text) return false
+        val suffix = if (before.text.endsWith(' ')) "$word " else word
+        fun anchored(doc: ReviewText): Boolean {
+            val at = doc.text.length-suffix.length
+            return doc.start == doc.end && doc.end == doc.text.length && at > 0 &&
+                doc.text.endsWith(suffix) && doc.text[at-1].isWhitespace()
+        }
+        if (!anchored(before) || !anchored(after)) return false
+        return before.text.replace(",","") == after.text.replace(",","")
+    }
+
     // Visual ranges only. The editable span and gesture hit boxes stay exact.
     fun highlight(text: CharSequence, from: Int, end: Int, kind: ReviewKind): IntRange {
         require(from in 0..end && end <= text.length)

@@ -197,6 +197,48 @@ internal class PolishSpelling private constructor(
         return result
     }
 
+    // A long segment may pass over two real letters with almost no turn.
+    // Probe only paths on that segment, using the existing dictionary index.
+    // Ambiguous paths supplement the strip, never the committed candidate.
+    private fun crossed(raw: Line, ordinary: List<String>, blocked: Set<String>): String? {
+        val path = fold(ordinary.firstOrNull() ?: return null) ?: return null
+        if (path.length !in 4..10 || path != collapse(path) || path in blocked) return null
+        var best = 0.32f
+        var result: String? = null
+        var probes = 0
+        for (i in 1 until path.length) {
+            val a = path[i-1]-'a'
+            val b = path[i]-'a'
+            val dx = x[b]-x[a]
+            val dy = y[b]-y[a]
+            val length = sqrt(dx*dx+dy*dy)
+            if (length < 4.5f) continue
+            val along = FloatArray(26) { -1f }
+            for (j in x.indices) {
+                val u = x[j]-x[a]
+                val v = y[j]-y[a]
+                if (abs(u*dy-v*dx) > 0.60f*length) continue
+                val at = (u*dx+v*dy)/length
+                if (at in 0.65f..(length-0.65f)) along[j] = at
+            }
+            for (j in along.indices) if (along[j] >= 0f) {
+                for (k in along.indices) {
+                    if (along[k]-along[j] < 0.75f) continue
+                    if (++probes > 96 || Thread.currentThread().isInterrupted) return result
+                    val alt = path.substring(0,i) + ('a'+j) + ('a'+k) + path.substring(i)
+                    if (alt in blocked) continue
+                    val word = reading(alt) ?: continue
+                    val score = ordinaryCost(raw,line(alt))
+                    if (score < best) {
+                        best = score
+                        result = word
+                    }
+                }
+            }
+        }
+        return result?.takeUnless { found -> ordinary.take(3).any { it.equals(found,true) } }
+    }
+
     private class Entry(val path: String, val word: String, val length: Float, val points: ByteArray)
     private val groups = Array(26*26) { ArrayList<Entry>() }
     private class Line(val length: Float, val samples: FloatArray)
@@ -274,7 +316,8 @@ internal class PolishSpelling private constructor(
             val path = fold(ordinary[i])?.let(::collapse) ?: continue
             if (path.length < 2) continue
             best = minOf(best,ordinaryCost(raw,line(path))-0.20f)
-            if (best <= 0f) return if (i < 3) null else turn(raw,ordinary,blocked)
+            if (best <= 0f) return if (i < 3) crossed(raw,ordinary,blocked)
+                else turn(raw,ordinary,blocked) ?: crossed(raw,ordinary,blocked)
         }
         val starts = nearest(coords[0],coords[1])
         val ends = nearest(coords[coords.size-2],coords.last())
@@ -316,7 +359,7 @@ internal class PolishSpelling private constructor(
                 } else if (winner?.word != entry.word) next = minOf(next,cost)
             }
         }
-        val result = winner ?: return turn(raw,ordinary,blocked)
+        val result = winner ?: return turn(raw,ordinary,blocked) ?: crossed(raw,ordinary,blocked)
         if (result.word.isEmpty() || result.path in blocked || next-best < GAP) return null
         return result.word
     }

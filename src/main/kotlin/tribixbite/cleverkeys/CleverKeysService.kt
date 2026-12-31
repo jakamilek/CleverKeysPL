@@ -790,7 +790,7 @@ class CleverKeysService : InputMethodService(),
                     { ic,old,new ->
                         _clipboardSuggestions?.dismiss()
                         _suggestionHandler.dismissStartupWords()
-                        _suggestionHandler.spellingApplied(ic)
+                        _suggestionHandler.reviewApplied(ic,old,new)
                         _keyeventhandler.reviewCommitted(old,new)
                     }, Color.red(backdrop)*299 + Color.green(backdrop)*587 + Color.blue(backdrop)*114 < 145000,
                     backdrop,cfg.polish_review_line,
