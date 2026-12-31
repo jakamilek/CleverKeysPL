@@ -5,10 +5,51 @@ set -euo pipefail
 pkg=tribixbite.cleverkeys.debug
 if adb shell pm path "$pkg" | grep -q '^package:'; then exit 2; fi
 adb install -t build/outputs/apk/debug/*x86_64*.apk
+# Send each polyline in one touch stream. Running as adb shell on this
+# disposable emulator avoids gaps between individually launched commands.
+cat > Stroke611.java <<'JAVA'
+import android.app.Instrumentation;
+import android.os.SystemClock;
+import android.view.InputDevice;
+import android.view.MotionEvent;
+public final class Stroke611 {
+    public static void main(String[] args) {
+        if (android.os.Looper.myLooper() == null) android.os.Looper.prepare();
+        Instrumentation input = new Instrumentation();
+        long down = SystemClock.uptimeMillis();
+        int x = Integer.parseInt(args[0]), y = Integer.parseInt(args[1]);
+        point(input, down, MotionEvent.ACTION_DOWN, x, y);
+        for (int i = 2; i < args.length; i += 2) {
+            int u = Integer.parseInt(args[i]), v = Integer.parseInt(args[i+1]);
+            int steps = Math.max(3, (int)Math.ceil(Math.hypot(u-x,v-y)/39));
+            for (int j = 1; j <= steps; j++) {
+                SystemClock.sleep(8);
+                point(input, down, MotionEvent.ACTION_MOVE, x+(u-x)*j/steps, y+(v-y)*j/steps);
+            }
+            x = u;
+            y = v;
+        }
+        SystemClock.sleep(10);
+        point(input, down, MotionEvent.ACTION_UP, x, y);
+    }
+    private static void point(Instrumentation input, long down, int action, int x, int y) {
+        MotionEvent e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
+        e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        try { input.sendPointerSync(e); } finally { e.recycle(); }
+    }
+}
+JAVA
+sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+platform=$(find "$sdk/platforms" -name android.jar | sort -V | tail -1)
+compiler=$(find "$sdk/build-tools" -name d8 -type f | sort -V | tail -1)
+javac --release 8 -cp "$platform" Stroke611.java
+"$compiler" --lib "$platform" --min-api 30 --output stroke611.jar Stroke611.class
+adb push stroke611.jar /data/local/tmp/stroke611.jar
+adb shell chmod 444 /data/local/tmp/stroke611.jar
 python3 - <<'PY'
 import struct
 from pathlib import Path
-forms = ['który','żaba','dalej','pomóc','pomoc','za','kilka','minut','kot','koty','która','którą','pot','na','ma','ja','panie','psa','panią','pisanie','pisania','ba','NBA','NSA','mą','panien','panienko']
+forms = ['który','żaba','dalej','pomóc','pomoc','za','kilka','minut','kot','koty','która','którą','pot','na','ma','ja','panie','psa','panią','pisanie','pisania','ba','NBA','NSA','mą','panien','panienko','podał','padał','podać','padać','przyjdę','przyjadę']
 data = struct.pack('<4sI4sII28x', b'CKDT',2,b'pl',len(forms),48)
 for i, word in enumerate(forms):
     raw = word.encode()
@@ -667,6 +708,21 @@ result=field().get('text','').rstrip()
 print('CK692 replacement',repr(result))
 assert result == 'nie wiem, kto '+alternative.get('text','').strip()
 nodes=inspect('replacement retained comma')
+# These are measurements of the whole keyboard, distinct from the unit
+# tests that deliberately place the wrong form first before re-ranking.
+forms = ('podał','padał','podać','padać','przyjdę','przyjadę')
+for target in forms:
+    clear_draft()
+    shell('input','text','teraz%s')
+    nodes=inspect('before '+target)
+    coords=[v for letter in target.translate(str.maketrans('łćę','lce')) for v in key(letter)]
+    shell('CLASSPATH=/data/local/tmp/stroke611.jar','app_process','/system/bin','Stroke611',*coords)
+    nodes=inspect('polyline '+target)
+    actual=field().get('text','').strip()
+    visible=sorted(set(forms) & displayed(nodes))
+    print('CK611 stroke',target,'committed',repr(actual),'visible',visible,flush=True)
+    assert actual.startswith('teraz ') and len(actual)>6,actual
+    assert target in visible or actual=='teraz '+target,(target,actual,visible)
 # Check how the default Ctrl south-west action maps on this emulator.
 a,b,c,d=bounds(next(n for n in nodes if n.get('content-desc')=='Control'))
 shell('input','swipe',(a+2*c)//3,(2*b+d)//3,a+12,d-12,145)

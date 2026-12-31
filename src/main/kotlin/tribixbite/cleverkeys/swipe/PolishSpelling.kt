@@ -386,7 +386,37 @@ internal class PolishSpelling private constructor(
         return abs(da-db) >= 1.45f
     }
 
-    private fun prefer(raw: Line, slate: PredictionResult, blocked: Set<String>): PredictionResult {
+    // Count horizontal changes of direction before resampling. The short
+    // middle leg of a rounded loop can disappear in a 32-point template.
+    private inline fun horizontalTurns(size: Int, at: (Int) -> Float): Int {
+        var low = at(0)
+        var high = low
+        var direction = 0
+        var count = 0
+        for (i in 1 until size) {
+            val pos = at(i)
+            when {
+                direction >= 0 && high-pos >= 0.62f -> {
+                    if (direction != 0) count++
+                    direction = -1
+                    low = pos
+                }
+                direction <= 0 && pos-low >= 0.62f -> {
+                    if (direction != 0) count++
+                    direction = 1
+                    high = pos
+                }
+                else -> {
+                    low = minOf(low,pos)
+                    high = maxOf(high,pos)
+                }
+            }
+        }
+        return count
+    }
+
+    private fun prefer(raw: Line, coords: FloatArray, slate: PredictionResult,
+                       blocked: Set<String>): PredictionResult {
         val words = slate.words
         if (words.size !in 2..128 || slate.scores.size != words.size || slate.languages != null) return slate
         val leader = fold(words.first()) ?: return slate
@@ -415,6 +445,10 @@ internal class PolishSpelling private constructor(
             candidate in blocked || candidate != fold(words[winner]) ||
             !detour(leader,candidate) || reading(candidate) != words[winner]) return slate
 
+        val observed = horizontalTurns(coords.size/2) { coords[2*it] }
+        val expected = horizontalTurns(candidate.length) { x[candidate[it]-'a'] }
+        if (observed != expected) return slate
+
         // Add only enough support to put the winner just ahead of the
         // previous leader. Preserve the relative votes of all other words.
         val support = slate.scores.first()+20
@@ -439,7 +473,7 @@ internal class PolishSpelling private constructor(
         }
         val raw = sample(coords)
         if (raw.length !in 2.5f..140f) return slate
-        val ranked = if (hybrid) prefer(raw,slate,blocked) else slate
+        val ranked = if (hybrid) prefer(raw,coords,slate,blocked) else slate
         val hint = suggestion(raw,coords,ranked.words,blocked) ?: return ranked
         return ranked.copy(shortPolishHint=hint)
     }

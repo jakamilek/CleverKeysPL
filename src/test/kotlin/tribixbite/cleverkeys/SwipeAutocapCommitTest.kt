@@ -296,6 +296,14 @@ class SwipeAutocapCommitTest {
         check(decode("pisanie",listOf("panie","pisanie")).words.first() == "panie")
         check(decode("przyjadw",travel).words == travel)
 
+        // Whole-path distance favours the shorter template here. The finger
+        // still makes two extra turns, so keep the original longer reading.
+        val rounded = listOf(937f to 43f,198f to 138f,161f to 144f,196f to 142f,
+            224f to 140f,260f to 139f,223f to 145f,195f to 149f,158f to 156f,
+            196f to 158f,915f to 148f).mapIndexed { i,p -> TracePoint(p.first,p.second,i*15L) }
+        val longer = PredictionResult(listOf("padał","podał","polał"),listOf(500,333,167))
+        check(index.resolve(rounded,1000f,400f,longer,emptySet(),true).words == longer.words)
+
         val (h,info) = liveFixture(contextText = "")
         config.herbert_live_enabled = false
         config.word_prediction_enabled = true
