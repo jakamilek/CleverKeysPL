@@ -217,6 +217,9 @@ internal class PolishSpelling private constructor(
             if (seed.length !in 4..10 || seed in blocked) continue
             val path = if (seed.last() == lastKey) seed else seed.dropLast(1)+lastKey
             if (path in blocked || path != collapse(path) || !seen.add(path)) continue
+            // Two keys along one segment cannot account for an extra loop.
+            // Avoid exhausting the shared probe budget on a different shape.
+            if (ordinaryCost(raw,line(path)) > 1.1f) continue
             for (i in 1 until path.length) {
                 val a = path[i-1]-'a'
                 val b = path[i]-'a'

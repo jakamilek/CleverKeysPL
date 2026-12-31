@@ -235,17 +235,40 @@ class SwipeAutocapCommitTest {
         val deep = listOf("panien","panie","panienko","pytanie","podanie","pisania","pisanie")
         check(index.suggest(trace("pisanie"),1000f,400f,deep,emptySet()) == "pisanie")
         check(index.suggest(trace("pisania"),1000f,400f,deep,emptySet()) == "pisania")
+        val third = listOf("panien","panienko","panie") + deep.drop(3)
+        check(index.suggest(trace("pisanie"),1000f,400f,third,emptySet()) == "pisanie")
+        check(index.suggest(trace("pisania"),1000f,400f,third,emptySet()) == "pisania")
         check(index.suggest(trace("pisania"),1000f,400f,listOf("panią","panie","pisania"),emptySet()) == null)
         check(index.suggest(trace("pisanie"),1000f,400f,rivals,setOf("pisanie")) == null)
         check(index.suggest(trace("pisanie"),1000f,400f,listOf("pisanie","panie"),emptySet()) == null)
     }
 
-    @Test fun verifiedPairSurvivesAcronymsAndColdTapVocabularyButHonoursDisabledWords() {
+    @Test fun hybridKeepsTheLiftEndingVisibleAfterVotingAndPairing() {
+        val (h,info) = liveFixture(contextText = "To jest ")
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.swipe_engine_mode = "polish_hybrid"
+        val words = listOf("panie","panien","panienko","pytanie","podanie","pisania","pisanie")
+        val slate = tribixbite.cleverkeys.swipe.PolishHybridRank.combine(
+            PredictionResult(words,words.indices.map { 220-it*10 }),listOf("panie","panienko","panien"))
+        every { predictor.isInDictionary(any(),false) } answers { firstArg<String>() in words }
+        every { predictor.isWordDisabled(any()) } returns false
+        every { ic.commitText(any(),any()) } returns true
+        for (hint in listOf("pisanie","pisania")) {
+            h.handleSwipePredictionResults(slate.words,slate.scores,ic,info,resources,
+                false,false,inputCoordinator,combinedPolish=true,shortPolishHint=hint)
+            check(barWords.first() == "panie" && hint in barWords.take(3)) { barWords.toString() }
+            check(barWords.count { it == hint } == 1)
+            check(barWords.size == barScores.size && barWords.size == barMetas.size)
+        }
+    }
+
+    @Test fun hybridPairSurvivesAcronymsButHonoursDisabledWords() {
         val (h,info) = liveFixture()
         config.herbert_live_enabled = false
         config.word_prediction_enabled = true
-        config.swipe_engine_mode = "geometric"
-        every { predictor.isInDictionary("na",false) } returns false
+        config.swipe_engine_mode = "polish_hybrid"
+        every { predictor.isInDictionary("na",false) } returns true
         every { predictor.isWordDisabled("na") } returns false
         every { ic.commitText(any(),any()) } returns true
         val words = listOf("PSA","NSA","ma","NBA","ba","ja","mą")

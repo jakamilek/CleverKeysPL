@@ -23,7 +23,7 @@ cat > pl-prefs.xml <<'XML'
 <?xml version="1.0" encoding="utf-8" standalone="yes" ?>
 <map>
     <string name="pref_primary_language">pl</string>
-    <string name="swipe_engine_mode">geometric</string>
+    <string name="swipe_engine_mode">polish_hybrid</string>
     <boolean name="swipe_typing_enabled" value="true" />
     <boolean name="word_prediction_enabled" value="true" />
     <boolean name="polish_selected_spelling" value="true" />
@@ -590,7 +590,7 @@ nodes=inspect('N to A on a small Polish dictionary')
 def displayed(nodes):
     return {n.get('text','').strip().lower() for n in nodes
             if n.get('package')=='tribixbite.cleverkeys.debug' and n.get('text','').strip()}
-print('CK691 N-A',repr(field().get('text')),displayed(nodes))
+print('CK692 N-A',repr(field().get('text')),displayed(nodes))
 assert 'na' in displayed(nodes) or field().get('text','').strip()=='teraz na'
 clear_draft()
 shell('input','text','nie%swiem%skto%s')
@@ -598,7 +598,7 @@ nodes=inspect('before M to A')
 m,a=map(key,'ma')
 shell('input','touchscreen','swipe',*m,*a,410)
 nodes=inspect('after M to A with earlier review')
-print('CK691 M-A',repr(field().get('text')),displayed(nodes))
+print('CK692 M-A',repr(field().get('text')),displayed(nodes))
 assert field().get('text','').rstrip()=='nie wiem, kto ma'
 assert 'ma' in displayed(nodes)
 # Check replacement, even though the alternative is intentionally ungrammatical.
@@ -607,7 +607,7 @@ alternative=next(n for n in nodes if n.get('text','').strip() in ('mą','na') an
 touch(alternative)
 time.sleep(1)
 result=field().get('text','').rstrip()
-print('CK691 replacement',repr(result))
+print('CK692 replacement',repr(result))
 assert result == 'nie wiem, kto '+alternative.get('text','').strip()
 nodes=inspect('replacement retained comma')
 # Check how the default Ctrl south-west action maps on this emulator.
