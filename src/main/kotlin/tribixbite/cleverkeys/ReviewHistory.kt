@@ -64,10 +64,10 @@ internal class ReviewHistory {
             // A swiped token normally owns a trailing space. Finishing the
             // sentence may replace it with ". ", "." or a newline. A shared
             // blank suffix is not evidence of an edit inside the document.
-            val closing = armed && old.endsWith(' ') && left == old.lastIndex &&
+            val closing = old.endsWith(' ') && left == old.lastIndex &&
                 text.length-left in 1..4 && text[left] in ".!?…\n" &&
                 (left+1 until text.length).all { text[it] in " \r\n" }
-            armed = (delta > 0 && tail == 0 || closing) &&
+            armed = (if (closing) armed else delta > 0 && tail == 0) &&
                 doc.start == text.length && doc.end == doc.start
         }
         if (doc.start != text.length || doc.start != doc.end) armed = false

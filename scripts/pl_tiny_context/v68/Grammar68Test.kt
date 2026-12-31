@@ -86,7 +86,7 @@ class Grammar68Test {
                     history.observe(doc(value))
                 }
                 value = value.dropLast(1)+". "
-                history.observe(doc(value))
+                if (!enter) history.observe(doc(value))
                 if (enter) value = value.dropLast(1)+"\n"
                 val before = doc(value)
                 history.observe(before)
