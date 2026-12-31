@@ -8,7 +8,7 @@ adb install -t build/outputs/apk/debug/*x86_64*.apk
 python3 - <<'PY'
 import struct
 from pathlib import Path
-forms = ['który','żaba','dalej','pomóc','pomoc','za','kilka','minut','kot','koty','która','którą','pot']
+forms = ['który','żaba','dalej','pomóc','pomoc','za','kilka','minut','kot','koty','która','którą','pot','ma','na','mą','panie','pisanie']
 data = struct.pack('<4sI4sII28x', b'CKDT',2,b'pl',len(forms),48)
 for i, word in enumerate(forms):
     raw = word.encode()
@@ -580,6 +580,27 @@ assert any(n.get('text')=='Apply 0 of 2' for n in nodes)
 touch(next(n for n in nodes if n.get('text')=='Dismiss'))
 nodes=inspect('after the count panel')
 verify(pair)
+# Two physical paths to the same final key on this emulator's layout.
+clear_draft()
+shell('input','text','teraz%s')
+nodes=inspect('before N to A')
+n,a=map(key,'na')
+shell('input','touchscreen','swipe',*n,*a,400)
+nodes=inspect('N to A on a small Polish dictionary')
+def displayed(nodes):
+    return {n.get('text','').strip().lower() for n in nodes
+            if n.get('package')=='tribixbite.cleverkeys.debug' and n.get('text','').strip()}
+print('CK691 N-A',repr(field().get('text')),displayed(nodes))
+assert 'na' in displayed(nodes) or field().get('text','').strip()=='teraz na'
+clear_draft()
+shell('input','text','nie%swiem%skto%s')
+nodes=inspect('before M to A')
+m,a=map(key,'ma')
+shell('input','touchscreen','swipe',*m,*a,410)
+nodes=inspect('after M to A with earlier review')
+print('CK691 M-A',repr(field().get('text')),displayed(nodes))
+assert field().get('text','').rstrip()=='nie wiem, kto ma'
+assert 'ma' in displayed(nodes)
 # Check how the default Ctrl south-west action maps on this emulator.
 a,b,c,d=bounds(next(n for n in nodes if n.get('content-desc')=='Control'))
 shell('input','swipe',(a+2*c)//3,(2*b+d)//3,a+12,d-12,145)
