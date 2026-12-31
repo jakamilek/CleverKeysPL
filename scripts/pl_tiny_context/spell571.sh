@@ -601,6 +601,15 @@ nodes=inspect('after M to A with earlier review')
 print('CK691 M-A',repr(field().get('text')),displayed(nodes))
 assert field().get('text','').rstrip()=='nie wiem, kto ma'
 assert 'ma' in displayed(nodes)
+# Check replacement, even though the alternative is intentionally ungrammatical.
+alternative=next(n for n in nodes if n.get('text','').strip() in ('mą','na') and
+                 n.get('package')=='tribixbite.cleverkeys.debug')
+touch(alternative)
+time.sleep(1)
+result=field().get('text','').rstrip()
+print('CK691 replacement',repr(result))
+assert result == 'nie wiem, kto '+alternative.get('text','').strip()
+nodes=inspect('replacement retained comma')
 # Check how the default Ctrl south-west action maps on this emulator.
 a,b,c,d=bounds(next(n for n in nodes if n.get('content-desc')=='Control'))
 shell('input','swipe',(a+2*c)//3,(2*b+d)//3,a+12,d-12,145)
