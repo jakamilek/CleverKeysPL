@@ -33,6 +33,312 @@ internal object PolishPunctuation {
     private val compares = setOf("silny","silna","szybki","szybka","biały","biała","czarny","czarna",
         "zimny","zimna","prosty","prosta","jasne","blady","lekki","wolny","twardy")
 
+    // RJP §12. Closed classes of function words. Content words are checked
+    // against the same SGJP flags as the other clause rules.
+    private val equal = setOf("i","oraz","tudzież","albo","lub","ani","ni","bądź","czy")
+    private val opposed = setOf("a","ale","lecz","natomiast","jednak","jednakże","zaś","tymczasem","wszakże","aliści")
+    private val result = setOf("zatem","przeto","tedy","dlatego","stąd")
+    private val conditional = Regex("(?:gdy|jeśli|choć|jak)by(?:m|ś|śmy|ście)?")
+    private val dependent = time + setOf("że","iż","aby","żeby","bo","ponieważ","gdyż","choćby",
+        "odkąd","nim","jakby","jak","niż","gdyby")
+    private val boundaries = opposed + equal + result + link + dependent + rel.keys
+    private val greetings = setOf("dzień dobry","dobry wieczór","do widzenia","do zobaczenia","dobranoc")
+    private val titles = setOf("panie","pani","państwo","panowie")
+    private val calls = setOf("och","ach","hej","halo","oj","ojej","ej","ech","hurra","hura")
+    private val comparisons = setOf("jak","jakby","jako","niby","niczym","niż")
+    private val fillers = setOf("owszem","niestety","oczywiście","zapewne","rzeczywiście","naturalnie",
+        "niewątpliwie","przeciwnie","przypuszczam","sądzę")
+    private val insertions = asides + setOf("jak widać","jak się okazuje","jak się zdaje","jak zapewne wiesz",
+        "jak widzisz","jak wiesz","jak pamiętam","jak myślę","że tak powiem","bez wątpienia",
+        "innymi słowy","ściśle mówiąc","krótko mówiąc","nawiasem mówiąc")
+    private val asideHeads = insertions.map { it.substringBefore(' ') }.toSet()
+    private val groups = compound + setOf("o ile","pod warunkiem że","z chwilą gdy","w miarę jak",
+        "tym bardziej iż","tyle że","zamiast żeby","mimo iż","pomimo iż","zwłaszcza jeśli",
+        "nawet jeśli","nawet jeżeli","nawet gdyby","w razie gdyby","z uwagi na to że")
+    private val tails = groups.map { it.substringAfterLast(' ') }.toSet()
+    private val consequences = setOf("wobec tego","skutkiem tego","wskutek tego","a więc","a zatem",
+        "a jednak","a mianowicie")
+    private val pronouns = setOf("mnie","ciebie","sobie","tobie","jego","jej","nimi","ich","nam","was","wam","nią")
+    private val calendar = setOf("dziś","dzisiaj","wczoraj","jutro","pojutrze","przedwczoraj")
+    private val weekdays = setOf("poniedziałek","wtorek","środę","czwartek","piątek","sobotę","niedzielę")
+    private val person = Regex(".{2,}(?:esz|isz|ysz|asz|eś|aś|cie|ę|my|am)")
+    private val past = Regex(".{2,}(?:ł|ła|ło|li|ły|łem|łam|łeś|łaś|liśmy|łyśmy|liście|łyście)")
+
+    // A gap is named by the token to its right. Never change a word or the
+    // punctuation the writer has already supplied. Reuse the tokenization.
+    private class Sentence(
+        val w: List<String>, val f: IntArray, val ms: List<MatchResult>,
+        val text: String, val comma: BooleanArray,
+        val offer: (Int,Boolean) -> Unit, val veto: (Int) -> Unit
+    ) {
+        private val n = w.size
+        private val complete = text.trimEnd().last() in ".!?"
+        private fun word(i: Int) = w.getOrNull(i).orEmpty()
+        private fun has(i: Int, mask: Int) = i in f.indices && f[i] and mask != 0
+        private fun capital(i: Int) = i in ms.indices && ms[i].value.first().isUpperCase()
+        private fun closed(i: Int) = i in ms.indices && ms[i].range.last < text.lastIndex
+        private fun prep(i: Int) = word(i) in preps || has(i,PolishForms.PREP)
+        private fun noun(i: Int) = has(i,PolishForms.NOUN)
+        private fun sub(i: Int) = word(i) in dependent || conditional.matches(word(i))
+        private fun pred(i: Int): Boolean {
+            val x = word(i)
+            if (x.isEmpty() || x in boundaries || x in pronouns || prep(i)) return false
+            return x in verbs || personal.matches(x) || !noun(i) && !has(i,PolishForms.ADJ) &&
+                has(i,PolishForms.SG_VERB or PolishForms.PL_VERB or PolishForms.IMPERATIVE)
+        }
+        private fun first(a: Int,b: Int) = (maxOf(a,0) until minOf(n,b)).firstOrNull { pred(it) && closed(it) }
+        private fun last(a: Int,b: Int) = (maxOf(a,0) until minOf(n,b)).lastOrNull { pred(it) }
+        private fun simple(a: Int,b: Int) = (a until b).none { comma[it] || w[it] in boundaries || sub(it) }
+        private fun span(a: Int,b: Int,preview: Boolean) {
+            if (a !in w.indices || b !in a+1..n || !closed(b-1) || b < n && !closed(b)) return
+            if ((a+1 until b).any { comma[it] }) return
+            for (j in a+1 until b) veto(j)
+            if (a > 0) offer(a,preview)
+            if (b < n) offer(b,preview)
+        }
+
+        // Proper names may share a vocative with the locative. A title
+        // alone can also be a plural subject or an indirect object.
+        private fun address(i: Int) {
+            val x = w[i]
+            if (x in boundaries || x in calls || prep(i) || prep(i-1) || word(i-1) in titles) return
+            val title = x in titles
+            val group = has(i,PolishForms.ADJ) && word(i+1) in titles && capital(i+1) &&
+                !has(i+2,PolishForms.NAME_VOC or PolishForms.VOC) && x.last() in "iye"
+            val at = if (title || group) i+1 else i
+            if (!closed(at) || i == 0 && at == n-1) return
+            val oblique = !has(at,PolishForms.NOM or PolishForms.ACC)
+            val greeting = i in 1..2 && w.subList(0,i).joinToString(" ") in greetings
+            val name = has(at,PolishForms.NAME_VOC) && word(at).last() in "ueo" &&
+                (capital(at) || title && greeting) && oblique
+            val role = has(at,PolishForms.VOC) && oblique
+            if (!group && !name && !role) return
+            val end = at+1
+            val next = word(end)
+            val response = next == "czy" || pred(end) || (next == "nie" && pred(end+1))
+            val p = last(i-6,i)
+            val direct = p != null && (person.matches(w[p]) || has(p,PolishForms.IMPERATIVE))
+            val anchored = greeting || (i == 1 && word(0) in calls) || direct
+            if (i == 0 && !response && !(complete && (title || group) && first(end,end+5) != null)) return
+            if (i > 0 && !anchored && !(title && (p != null || response || first(end,end+4) != null))) return
+            if (end < n && i > 0 && !response && next !in setOf("mi","mnie","nam","się","go","to","jeszcze","już") &&
+                !has(end,PolishForms.INFINITIVE) && !(title && first(end,end+5) != null)) return
+            span(i,end,!(group || title || name && (response || anchored)))
+        }
+
+        private fun conjunction(i: Int) {
+            val x = w[i]
+            val l = word(i-1)
+            val r = word(i+1)
+            if (i == 0) return
+            // Preserve a conjunction cluster, but close its internal condition.
+            if ((l in equal || l in rel || l in opposed || l == "że" || l == "iż") &&
+                (sub(i) || x in rel || x == "więc" || x == "zatem")) {
+                veto(i)
+                if (l in equal && (0 until i-1).any { w[it] == x }) veto(i-1)
+                if (x in time || conditional.matches(x)) {
+                    val p = first(i+1,i+7) ?: return
+                    val q = first(p+1,p+4) ?: return
+                    if (w[p] !in auxiliary && simple(p+1,q) &&
+                        (q == p+1 || q == p+2 && word(p+1) == "nie")) {
+                        if (l == "że" || l == "iż" || l == "a") offer(i-1,false)
+                        offer(p+1,false)
+                    }
+                }
+                return
+            }
+            if (x == "a" && (l == r || (maxOf(0,i-6) until i).any {
+                    w[it] in setOf("między","pomiędzy") && simple(it+1,i)
+                })) {
+                veto(i)
+                return
+            }
+            if (!closed(i+1) || l in boundaries || l in preps) return
+            if (x !in boundaries && !conditional.matches(x) && x != "zamiast" && "$x $r" !in consequences) return
+            val left = last(i-9,i)
+            val right = first(i+1,i+9)
+            val linked = left != null && right != null && simple(left+1,i) &&
+                simple(i+1,right) && (i+1..right).none { comma[it] }
+            if (x == "dlatego" && r in setOf("że","iż") && !comma[i+1] && left != null && right != null) {
+                veto(i+1)
+                if (l !in focus && l != "nie") offer(i,true)
+                return
+            }
+            if ("$x $r" in consequences && left != null && right != null && !comma[i+1]) {
+                veto(i+1)
+                offer(i,false)
+                return
+            }
+            if (x in result && linked) offer(i,x == "stąd")
+            if (x in opposed && (linked || x == "a" && left != null && sub(i+1))) {
+                val internal = x !in setOf("a","ale","lecz","natomiast") && left != null &&
+                    (left < i-1 && noun(i-1) || w[left] in auxiliary || has(i+1,PolishForms.INFINITIVE))
+                if (!internal) offer(i,x !in setOf("a","ale","lecz","natomiast"))
+            }
+            if ((x == "ale" || x == "lecz") && (r in setOf("także","też","również","i") &&
+                    (1 until i).any { w[it] == "tylko" && w[it-1] == "nie" } ||
+                    has(i-1,PolishForms.ADJ) && has(i+1,PolishForms.ADJ))) offer(i,false)
+            if (linked && (x == "niż" || conditional.matches(x) || x == "odkąd" || x == "nim"))
+                offer(i,x == "nim" || x == "jakby" && l in copulas)
+            if (x in time && l == "wtedy" && left != null && right != null) offer(i,false)
+            if (x == "zamiast" && has(i+1,PolishForms.INFINITIVE) && left != null) offer(i,true)
+            if (x in equal && (r == "raczej" || r == "lepiej" || x == "ani" && r in setOf("też","nawet") ||
+                    x == "i" && r == "to" && prep(i+2)) && left != null && closed(i+2)) offer(i,true)
+        }
+
+        private fun parallel(i: Int) {
+            val x = w[i]
+            if (i > 0 && x == w[i-1] && closed(i) && x.length >= 3 &&
+                (has(i,PolishForms.ADVERB or PolishForms.ADJ) || pred(i)) &&
+                !prep(i) && x !in boundaries) offer(i,true)
+            if (x !in equal || i < 2 || !closed(i+1)) return
+            val a = (maxOf(0,i-8)..i-2).lastOrNull { w[it] == x } ?: return
+            if (!simple(a+1,i)) return
+            val paired = prep(a+1) && prep(i+1) && closed(i+2) && i >= a+3 &&
+                first(a+2,i) == null && !pred(i+2)
+            val symmetric = i == a+2 && !pred(a+1) && !pred(i+1) && !prep(a+1) &&
+                (noun(a+1) && noun(i+1) || has(a+1,PolishForms.ADJ) && has(i+1,PolishForms.ADJ))
+            if (paired || symmetric) offer(i,x !in setOf("ani","ni","albo","bądź"))
+        }
+
+        private fun participle(i: Int) {
+            if (!has(i,PolishForms.PARTICIPLE) || !closed(i) || w[i] == "wyjąwszy") return
+            val a = if (word(i-1) == "nie") i-1 else i
+            if (a < i) veto(i)
+            val prev = word(a-1)
+            val joined = prev in boundaries || prev == "co" || prev == "jaki"
+            if (joined) veto(a)
+            if (prep(a-1)) return
+            val p = first(i+1,i+9)
+            val head = last(a-8,a)
+            if (p != null && (i+1 until p).none { comma[it] || w[it] in boundaries ||
+                    has(it,PolishForms.PARTICIPLE) }) {
+                var end = p
+                if (word(end-1) == "nie" && end-1 > i) {
+                    veto(end)
+                    end--
+                }
+                if (word(end-1) in preps) return
+                if (a == 0 || joined || head == null && (noun(a-1) || capital(a-1))) {
+                    val firm = personal.matches(w[p]) || has(p,PolishForms.IMPERATIVE) ||
+                        i+1 == end || (a == 0 && i+1 < end && prep(i+1) && !noun(p))
+                    if (a > 0 && !joined) offer(a,!firm)
+                    offer(end,!firm)
+                    return
+                }
+            }
+            if (a > 0 && !joined && head != null && simple(head+1,a) && complete &&
+                (i+1 until n).none { comma[it] || w[it] in boundaries || pred(it) }) {
+                if (a == head+1 || prev == "się" || a == head+2 && noun(a-1))
+                    offer(a,a != head+1 && prev != "się")
+            }
+        }
+
+        private fun aside(i: Int) {
+            val x = w[i]
+            val r = word(i+1)
+            if (i == 0) {
+                if (x in calls && r !in calls && r !in setOf("to","ty","wy") && closed(1))
+                    offer(1,true)
+                if (closed(1) && ((x == "tak" || x == "owszem") && pred(1) ||
+                        x == "nie" && r == "dziękuję" && n == 2 && complete)) offer(1,true)
+                if (x in calendar && r in setOf("w","we") && word(2) in weekdays &&
+                    pred(3) && complete) span(1,3,true)
+                return
+            }
+            if (i == n-1 || !closed(i)) return
+            val l = w[i-1]
+            val head = noun(i-1) || l in setOf("to","ten","ona","on")
+            if (head && x in fillers && pred(i+1) && closed(i+1) && !pred(i-1))
+                span(i,i+1,true)
+            if (x == "czyli" || x == "to" && (r == "znaczy" || r == "jest")) {
+                val b = if (x == "czyli") i+1 else i+2
+                if (!closed(b) || l in boundaries || prep(i-1) || x == "to" &&
+                    (last(0,i) == null || l == "co" || l in copulas || r == "jest" && !noun(i-1))) return
+                if (b == i+2) veto(i+1)
+                offer(i,x == "to" && r == "jest")
+                if (prep(b) && noun(b+1) && (pred(b+2) || prep(b+2) && closed(b+3)) && closed(b+2))
+                    offer(b+2,true)
+                else if (noun(b) && pred(b+1) && !pred(b) && last(0,i) == null && closed(b+1))
+                    offer(b+1,true)
+            }
+            if (x !in asideHeads) return
+            for (end in i+2..minOf(i+3,n-1)) {
+                if (!closed(end) || w.subList(i,end).joinToString(" ") !in insertions) continue
+                if (head && (pred(end) || word(end) == "nie" && pred(end+1))) span(i,end,x != "jak")
+                else if (last(0,i) != null && pred(end)) span(i,end,true)
+            }
+        }
+
+        // Without full dependency parsing, lists and juxtaposed finite
+        // predicates are offers only. Require compatible case or clear
+        // predicate boundaries and stop at the first other structure.
+        private fun series(i: Int) {
+            if (!pred(i) || w[i] in auxiliary || w[i] in copulas) return
+            if (i+1 < n && pred(i+1) && closed(i+1) &&
+                !has(i+1,PolishForms.INFINITIVE) && !has(i,PolishForms.INFINITIVE) &&
+                (past.matches(w[i]) && past.matches(w[i+1]) ||
+                 has(i,PolishForms.IMPERATIVE) && has(i+1,PolishForms.IMPERATIVE))) offer(i+1,true)
+            if (word(i+1) == "się" && pred(i+2) && closed(i+2) &&
+                past.matches(w[i]) && past.matches(w[i+2])) offer(i+2,true)
+            if (word(i-1) == "nie" && word(i+1) == "nie" && pred(i+2) && closed(i+2)) offer(i+1,true)
+            if (past.matches(w[i]) || has(i,PolishForms.IMPERATIVE)) {
+                val p = first(i+2,i+6)
+                if (p != null && simple(i+1,p) && !pred(i+1) && !prep(p-1) &&
+                    (past.matches(w[i]) && past.matches(w[p]) ||
+                     has(i,PolishForms.IMPERATIVE) && has(p,PolishForms.IMPERATIVE)) &&
+                    (noun(p-1) && has(p-1,PolishForms.ACC or PolishForms.GEN or PolishForms.INST or PolishForms.LOC) ||
+                        w[p-1] in pronouns) && (0 until i).none { sub(it) || w[it] in rel || comma[it] })
+                    offer(p,true)
+            }
+            if (i+3 >= n || !has(i+1,PolishForms.ACC) || !noun(i+1)) return
+            var end = i+1
+            while (end < minOf(i+9,n) && noun(end) && has(end,PolishForms.ACC) &&
+                !has(end,PolishForms.ADJ or PolishForms.GEN) && !pred(end) && !prep(end) &&
+                w[end] !in boundaries) end++
+            if (end < i+3 || !closed(end-1)) return
+            if (end == n && end >= i+4 && complete ||
+                word(end) in equal && noun(end+1) && has(end+1,PolishForms.ACC) && closed(end+1))
+                for (gap in i+2 until end) offer(gap,true)
+        }
+
+        private fun protect(i: Int) {
+            if (i == 0) return
+            val x = w[i]
+            val l = w[i-1]
+            val r = word(i+1)
+            if ((x == "jak" && r == "się" && word(i+2) == "patrzy" ||
+                    x == "co" && r == "się" && word(i+2) == "zowie") && i+3 == n && noun(i-1)) veto(i)
+            if (x in comparisons && r.isNotEmpty() && r != "i" && !pred(i+1) &&
+                !has(i+1,PolishForms.INFINITIVE) && (has(i-1,PolishForms.ADJ or PolishForms.ADVERB) ||
+                    x == "jako" || l == "się") &&
+                (i+1 until n).none { pred(it) || has(it,PolishForms.INFINITIVE) || comma[it] } &&
+                !(w.first() == "zarówno" || x == "jak" && r in setOf("widać","wiadomo"))) veto(i)
+            if (x in equal && x != "czy" && pred(i+1) &&
+                (pred(i-1) || l == "się" && pred(i-2) || noun(i-1) && last(i-6,i-1) != null) &&
+                (0 until i).none { w[it] == x || w[it] in rel || sub(it) || comma[it] }) veto(i)
+            if (x in equal && i+1 < n && l !in boundaries && r !in boundaries &&
+                (noun(i-1) && noun(i+1) || has(i-1,PolishForms.ADJ) && has(i+1,PolishForms.ADJ)) &&
+                !pred(i-1) && !pred(i+1) && (0 until i).none { w[it] == x || sub(it) || w[it] in rel } &&
+                (x != "czy" || first(i+1,n) == null && last(0,i) == null)) veto(i)
+            if (x in setOf("kto","co","jak","gdzie","kiedy","dokąd","skąd","kim") &&
+                (l == "wie" && word(i-2) in setOf("kto","bóg") || l == "wiadomo" && word(i-2) == "nie") &&
+                first(i+1,n) == null && (i+1 until n).none { has(it,PolishForms.INFINITIVE) }) veto(i)
+        }
+
+        fun apply() {
+            for (i in w.indices) {
+                address(i)
+                conjunction(i)
+                parallel(i)
+                participle(i)
+                aside(i)
+                series(i)
+                protect(i)
+            }
+        }
+    }
+
     // IME fast path. No SGJP load and no look-ahead on the gesture thread.
     fun quick(left: String, right: String) = left !in joins && left !in preps &&
         right in setOf("ponieważ","gdyż","toteż") && left.length >= 3
@@ -198,7 +504,7 @@ internal object PolishPunctuation {
                 if (!relative || has(q,PolishForms.SG_VERB or PolishForms.PL_VERB) || ws[q] in verbs) add(q)
             } else if (q == p+2 && ws[p+1] == "nie") add(q-1,true)
         }
-        var opener = if (ws.first() in time) 1 else -1
+        var opener = if (ws.first() in time || conditional.matches(ws.first())) 1 else -1
         for (i in ws.indices) {
             val w = ws[i]
             val l = ws.getOrNull(i-1)
@@ -222,9 +528,9 @@ internal object PolishPunctuation {
                 }
                 continue
             }
-            if (w == "że" || w == "gdy" || w == "kiedy" || w == "jeżeli") {
-                val a = (maxOf(0,i-2) until i).firstOrNull { ws.subList(it,i+1).joinToString(" ") in compound }
-                if (a != null) {
+            if (w in tails) {
+                val a = (maxOf(0,i-4) until i).firstOrNull { ws.subList(it,i+1).joinToString(" ") in groups }
+                if (a != null && (right != null || ws.subList(a,i+1).joinToString(" ") in compound)) {
                     phrase(a,i)
                     if (a == 0) opener = i+1
                     continue
@@ -334,6 +640,7 @@ internal object PolishPunctuation {
                 add(i+2,true)
             }
         }
+        Sentence(ws,flags,ms,text,comma,::add) { block(it) }.apply()
         return plan
     }
 }

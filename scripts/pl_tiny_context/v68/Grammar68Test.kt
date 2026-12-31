@@ -12,13 +12,30 @@ class Grammar68Test {
     private val model = PolishReview.punctuation(tiny.resolve("review.bin").inputStream(),
         tiny.resolve("v5.bin").inputStream())
 
-    @Test fun boundaryMorphology() {
-        val tags = listOf("noun","inf","lower","sg","pl","v","vp","m","f","n","nom","gen",
-            "dat","acc","inst","loc","voc","part","adj","nameVoc","imp","adv","prep")
-        for (word in File("scripts/pl_tiny_context/v68/boundaries.txt").readLines()
-            .flatMap { it.lowercase().replace(",","").dropLast(1).split(" ") }.distinct().sorted()) {
-            val bits = forms.flags(word)
-            println("CK70 flags $word "+tags.filterIndexed { i,_ -> bits and (2 shl i) != 0 }.joinToString(" "))
+    @Test fun addressAndParticipleAtOffsets() {
+        val references = listOf("Dzień dobry, panie Kamilu.", "Dziękuję, panie profesorze.",
+            "Jak się czujesz, Aniu?", "Czy możesz, Kamilu, mi pomóc?", "Panie Kamilu, proszę usiąść.",
+            "Wracając do domu, spotkałem kolegę.", "Te panie przyszły wcześniej.",
+            "Dziękuję pani za pomoc.", "Rozmawiałem o Kamilu.", "Szanowni Państwo!",
+            "Witam państwa serdecznie.", "Nie lubię szpinaku.", "Nie wiem z kim.")
+        val prefix = "Wiadomość.\n"
+        for (reference in references) {
+            for (raw in listOf(reference,reference.replace(",",""),reference.replaceFirst(",",""),
+                    reference.reversed().replaceFirst(",","").reversed()).distinct()) {
+                val changes = mutableListOf<ReviewEdit>()
+                PolishPunctuation.analyze(raw,prefix.length,forms::flags).apply(changes)
+                val before = prefix+raw
+                val result = ReviewText(before,before.length,before.length).edit(changes.filterNot { it.previewOnly })
+                check(result.text == prefix+reference && changes.none { it.previewOnly }) {
+                    "CK70 CHECK offset $raw -> ${result.text} $changes"
+                }
+            }
+        }
+        for (raw in listOf("Dzień dobry panie Kam","Te panie","Jutro w","Kamilu","Panie Kamilu",
+                "Nie mam", "Dzień dobry", "Pani Anno", "Tak naprawdę nie wiem.")) {
+            val changes = mutableListOf<ReviewEdit>()
+            PolishPunctuation.analyze(raw,0,forms::flags).apply(changes)
+            check(changes.isEmpty()) { "CK70 CHECK partial $raw $changes" }
         }
     }
 
@@ -205,6 +222,7 @@ class Grammar68Test {
             plan.apply(deep)
             val clean = mutableListOf<ReviewEdit>()
             PolishPunctuation.analyze(text,0,forms::flags).apply(clean)
+            if (group == "boundaries" && clean.isNotEmpty()) println("CK70 clean $text $clean")
             if (group == "syntax" && clean.isNotEmpty())
                 println("CK69 clean changed $text $clean")
             cleanDeletes += clean.count { it.old.isNotEmpty() }
@@ -257,6 +275,8 @@ class Grammar68Test {
         check(totals.getValue("syntax v68 all").let { it[3] == it[4] })
         check(totals.getValue("UD v68 auto").let { it[0] >= 339 && it[1] <= 16 })
         check(totals.getValue("UD v68 all").let { it[0] >= 431 && it[1] <= 33 })
+        check(totals.getValue("boundaries v68 auto").let { it[0] >= 36 && it[1] == 0 })
+        check(totals.getValue("boundaries v68 all").let { it[0] >= 60 && it[1] == 0 })
         check(cleanDeletes == 0) { "Unexpected repair of a reference comma" }
     }
 }

@@ -507,6 +507,9 @@ for raw,expected in [
     ('ciekawe czy nudne filmy?', 'ciekawe czy nudne filmy?'),
     ('nie wiem kiedy.', 'nie wiem kiedy.'),
     ('zrobi to tak jak wczoraj.', 'zrobi to tak jak wczoraj.'),
+    ('witam panie Kamilu.', 'witam, panie Kamilu.'),
+    ('widzi dwie panie.', 'widzi dwie panie.'),
+    ('pojedziemy o ile jest czas.', 'pojedziemy, o ile jest czas.'),
 ]:
     clear_draft()
     shell('input','text',raw.replace(' ','%s'))
