@@ -113,7 +113,8 @@ internal object PolishPunctuation {
             val name = has(at,PolishForms.NAME_VOC) && !has(at,PolishForms.ADJ) && word(at).last() in "ueo" &&
                 (capital(at) || title && greeting) && oblique
             val role = has(at,PolishForms.VOC) && oblique &&
-                (title || capital(at) && !has(at,PolishForms.LOC or PolishForms.GEN or PolishForms.ADJ))
+                (title || !has(at,PolishForms.LOC or PolishForms.GEN or PolishForms.ADJ or PolishForms.DAT) &&
+                    (capital(at) || word(at).endsWith('o') && has(at,PolishForms.FEM)))
             if (!group && !name && !role) return
             if (!title && !group && i > 0 && has(i-1,PolishForms.ADJ) && !greeting) return
             val end = at+1
@@ -275,6 +276,28 @@ internal object PolishPunctuation {
             }
         }
 
+        // A series after a copula differs from a sequence of attributes
+        // before a noun. Require a final coordinated member of the same kind.
+        private fun enumeration(i: Int) {
+            if (!complete || i+4 >= n) return
+            val example = w[i] == "jak" && noun(i-1) && !has(i-1,PolishForms.ADJ)
+            val predicative = w[i] in copulas || w[i] in setOf("był","była","byli","były","są")
+            if (!example && !predicative) return
+            fun item(j: Int) = if (example) noun(j) && !has(j,PolishForms.ADJ) && !pred(j)
+                else has(j,PolishForms.ADJ) && !pred(j)
+            if (!item(i+1) || !item(i+2)) return
+            var end = i+3
+            while (end < n-2 && end-i <= 8 && item(end)) end++
+            if (end != n-2 || w[end] !in setOf("i","oraz","lub") || !item(end+1)) return
+            if (example) {
+                val common = f[i+1] and f[i+2] and f[end+1] and (PolishForms.NOM or PolishForms.ACC)
+                if (common == 0) return
+                offer(i,true)
+            }
+            for (gap in i+2 until end) offer(gap,true)
+            veto(end)
+        }
+
         // Without full dependency parsing, lists and juxtaposed finite
         // predicates are offers only. Require compatible case or clear
         // predicate boundaries and stop at the first other structure.
@@ -342,6 +365,7 @@ internal object PolishPunctuation {
                 parallel(i)
                 participle(i)
                 aside(i)
+                enumeration(i)
                 series(i)
                 protect(i)
             }
@@ -383,12 +407,14 @@ internal object PolishPunctuation {
         val ws = ms.map { it.value.lowercase() }
         val comma = BooleanArray(n)
         val offsets = IntArray(n)
+        var exampleList = -1
         for (i in 1 until n) {
             val pos = ms[i-1].range.last+1
             offsets[i] = base+pos
             when (text.substring(pos,ms[i].range.first)) {
                 " " -> Unit
                 ", " -> comma[i] = true
+                ": " -> if (i >= 2 && ws[i-1] == "jak" && exampleList < 0) exampleList = i-1 else return plan
                 else -> return plan
             }
         }
@@ -407,6 +433,15 @@ internal object PolishPunctuation {
             if (i !in 1 until n) return
             plan.protect(offsets[i])
             if (redundant && comma[i]) plan.offer(ReviewEdit(offsets[i],",","",ReviewKind.DELETE,previewOnly=true))
+        }
+        // Allow exactly one list marker, never general colon-delimited
+        // text. Do not mix the introductory clause with the example items.
+        if (exampleList > 0) {
+            val a = exampleList
+            if (noun(a-1) && noun(a+1) && closed(n-1) &&
+                (a+2 until n).any { (comma[it] && noun(it)) ||
+                    (ws[it] in equal && noun(it+1)) }) add(a)
+            return plan
         }
         // Move as one reversible suggestion. Never auto-insert a second comma.
         fun phrase(a: Int,b: Int) {
@@ -512,6 +547,8 @@ internal object PolishPunctuation {
             if (q == p+1 || q == p+2 && ws[p+1] == "się") {
                 if (!relative || has(q,PolishForms.SG_VERB or PolishForms.PL_VERB) || ws[q] in verbs) add(q)
             } else if (q == p+2 && ws[p+1] == "nie") add(q-1,true)
+            else if (relative && q == p+2 && ws[p+1] in calendar &&
+                ws[q] in copulas && closed(q+1) && has(q+1,PolishForms.ADJ)) add(q,true)
         }
         var opener = if (ws.first() in time || conditional.matches(ws.first())) 1 else -1
         for (i in ws.indices) {

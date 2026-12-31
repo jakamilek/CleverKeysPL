@@ -41,6 +41,25 @@ class Grammar68Test {
         }
     }
 
+    @Test fun exampleListsAndLongerRelatives() {
+        val references = listOf("Kup owoce, jak: jabłka, gruszki i śliwki.",
+            "Kup owoce, jak jabłka, gruszki i śliwki.",
+            "Dom był duży, jasny i wygodny.", "Dom, który kupiłem wczoraj, jest gotowy.",
+            "Przyjedziesz jutro, mamo?", "Widziałem duży biały samochód.",
+            "Był szybki jak wiatr.", "To jest nowy budynek mieszkalny.",
+            "Telefon: numer prywatny.", "Jasne jak słońce.")
+        for (reference in references) {
+            val bare = if (':' in reference) reference.replace(", jak:", " jak:") else reference.replace(",","")
+            for (raw in listOf(bare,reference,reference.replace("wczoraj,","wczoraj"))) {
+                val marks = mutableListOf<ReviewEdit>()
+                PolishPunctuation.analyze(raw,0,forms::flags).apply(marks)
+                val result = ReviewText(raw,raw.length,raw.length).edit(marks)
+                println("CK70 list $raw -> ${result.text} $marks")
+                check(result.text == reference) { "CK70 CHECK expected $reference got ${result.text}" }
+            }
+        }
+    }
+
     @Test fun morphology() {
         for ((word,mask) in listOf("droga" to PolishForms.FEM,"samochód" to PolishForms.MASC,
                 "dziecko" to PolishForms.NEUT,"kamilu" to PolishForms.NAME_VOC,
