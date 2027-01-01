@@ -90,7 +90,7 @@ internal object PolishPunctuation {
     private class Sentence(
         val w: List<String>, val f: IntArray, val ms: List<MatchResult>,
         val text: String, val comma: BooleanArray,
-        val offer: (Int,Boolean) -> Unit, val veto: (Int) -> Unit
+        val offer: (Int,Boolean) -> Unit, val supplement: (Int) -> Unit, val veto: (Int) -> Unit
     ) {
         private val n = w.size
         private val complete = text.trimEnd().last() in ".!?"
@@ -260,9 +260,10 @@ internal object PolishPunctuation {
             }
             if (a > 0 && !joined && head != null && last(0,head) == null && simple(head+1,a) && complete &&
                 (i+1 until n).none { comma[it] || w[it] in boundaries || pred(it) }) {
-                if (a == head+1 || prev == "się" || a == head+2 && (noun(a-1) || has(a-1,PolishForms.ADVERB)) ||
-                    a == head+3 && prep(a-2) && noun(a-1) && has(a-1,PolishForms.LOC or PolishForms.INST))
+                if (a == head+1 || prev == "się" || a == head+2 && (noun(a-1) || has(a-1,PolishForms.ADVERB)))
                     offer(a,a != head+1 && prev != "się")
+                else if (a == head+3 && prep(a-2) && noun(a-1) &&
+                    has(a-1,PolishForms.LOC or PolishForms.INST)) supplement(a)
             }
         }
 
@@ -406,31 +407,32 @@ internal object PolishPunctuation {
         private fun sequences(i: Int) {
             if (w[i] == "kiedy" && word(i-1) in setOf("od","do")) {
                 veto(i)
-                if (i > 1 && !comma[i] && pred(i-2) && first(i+1,i+7) != null) offer(i-1,true)
+                if (i > 1 && !comma[i] && pred(i-2) && first(i+1,i+7) != null) supplement(i-1)
             }
             if (!complete) return
             if (i == 0 && w[i] == "proszę" && word(1) == "nie" && has(2,PolishForms.IMPERATIVE)) {
                 veto(2)
-                offer(1,true)
+                supplement(1)
             }
             if (i == 0 && w[i] == "cóż" && noun(1) && has(1,PolishForms.NOM) &&
-                word(2) in copulas && !comma[2]) offer(1,true)
+                word(2) in copulas && !comma[2]) supplement(1)
             if (!pred(i) || w[i] in auxiliary || w[i] in copulas ||
                 (0 until i).any { sub(it) || w[it] in rel }) return
             val p = first(i+1,i+5) ?: return
             if (p < i+2 || !simple(i+1,p) || comma[p] || w[p] in auxiliary ||
                 w[p] in copulas || capital(p) || (i+1 until p).any { w[it] == "nie" }) return
             if (p == i+2 && w[i+1] in setOf("mi","mu","ci","go","im","nam","wam","ją") &&
-                past.matches(w[i]) && past.matches(w[p])) offer(p,true)
+                past.matches(w[i]) && past.matches(w[p])) supplement(p)
             if (p == i+3 && has(i,PolishForms.IMPERATIVE) && has(p,PolishForms.IMPERATIVE) &&
-                has(i+1,PolishForms.ADJ) && has(i+2,PolishForms.ACC) && word(p+1) == "się") offer(p,true)
+                has(i+1,PolishForms.ADJ) && has(i+2,PolishForms.ACC) && word(p+1) == "się") supplement(p)
             if (!has(i,PolishForms.SG_VERB) || !has(p,PolishForms.SG_VERB) ||
                 past.matches(w[i]) || past.matches(w[p]) || has(p,PolishForms.IMPERATIVE) ||
-                !noun(p-1) || prep(p-1) || has(p-1,PolishForms.ADJ)) return
+                !noun(p-1) || prep(p-1) || has(p-1,PolishForms.ADJ or PolishForms.ADVERB) ||
+                w[p-1] in tails || w[p-1] in pronouns || PolishClause.isQuestion(w[p-1])) return
             if (p == i+2 && has(p-1,PolishForms.ACC) && !has(p-1,PolishForms.NOM) ||
                 p == i+3 && prep(i+1) && has(p-1,PolishForms.ACC or PolishForms.LOC) ||
                 p == i+4 && has(i+1,PolishForms.ACC) && prep(i+2) && has(p-1,PolishForms.INST))
-                offer(p,true)
+                supplement(p)
         }
 
         private fun protect(i: Int) {
@@ -480,12 +482,14 @@ internal object PolishPunctuation {
     class Plan {
         private val vetoed = hashSetOf<Int>()
         private val edits = linkedMapOf<Int,ReviewEdit>()
+        private val supplements = linkedMapOf<Int,ReviewEdit>()
+        fun supplement(e: ReviewEdit) { supplements[e.start] = e }
         fun protect(at: Int) { vetoed.add(at) }
         fun offer(e: ReviewEdit) {
             if (edits[e.start]?.previewOnly != false) edits[e.start] = e
         }
         fun apply(marks: MutableList<ReviewEdit>) {
-            if (vetoed.isEmpty() && edits.isEmpty()) return
+            if (vetoed.isEmpty() && edits.isEmpty() && supplements.isEmpty()) return
             marks.removeAll { it.kind == ReviewKind.COMMA && it.start in vetoed }
             for (e in edits.values) {
                 if (e.start in vetoed && e.old.isEmpty()) continue
@@ -494,6 +498,12 @@ internal object PolishPunctuation {
                         (it.kind != ReviewKind.COMMA || it.old.isNotEmpty()) }) continue
                 marks.removeAll { it.kind == ReviewKind.COMMA && it.start in e.start until end }
                 marks.add(e)
+            }
+            // These fallback suggestions must not downgrade an existing
+            // automatic decision or overlap a phrase repair.
+            for (e in supplements.values) {
+                if (e.start !in vetoed && marks.none { e.start in it.start until it.start+maxOf(1,it.old.length) })
+                    marks.add(e)
             }
         }
     }
@@ -797,7 +807,11 @@ internal object PolishPunctuation {
                 add(i+2,true)
             }
         }
-        Sentence(ws,flags,ms,text,comma,::add) { block(it) }.apply()
+        fun additional(i: Int) {
+            if (i in 1 until n && !comma[i] && closed(i) && !ReviewV5.letterName(ws,i))
+                plan.supplement(ReviewEdit(offsets[i],"",",",ReviewKind.COMMA,previewOnly=true))
+        }
+        Sentence(ws,flags,ms,text,comma,::add,::additional) { block(it) }.apply()
         return plan
     }
 }

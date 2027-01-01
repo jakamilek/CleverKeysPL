@@ -368,9 +368,15 @@ class Grammar68Test {
     }
 
     @Test fun punctuation617() {
+        val rawExample = "Mówi o przeszłości używając czasu teraźniejszego."
+        val at = rawExample.indexOf(" używając")
+        val supplied = ReviewEdit(at,"",",",ReviewKind.COMMA)
+        val existing = mutableListOf(supplied)
+        PolishPunctuation.analyze(rawExample,0,forms::flags).apply(existing)
+        check(existing == listOf(supplied)) { existing }
         for (reference in listOf("Pomogli mu, podnieśli torbę.", "Czyta książkę, ogląda film.",
                 "Proszę, nie podpisuj dokumentu.", "Wiem, od kiedy pracuje.",
-                "Od kiedy pracuje?", "Jest silny jak niedźwiedź.", "Sprawdzam wszystko co godzinkę.",
+                "Od kiedy pracuje?", "Pojadę, o ile zdążę.", "Jest silny jak niedźwiedź.", "Sprawdzam wszystko co godzinkę.",
                 "Czyta książkę i ogląda film.", "Nie wiem, jak wrócić.")) {
             for (raw in listOf(reference,reference.replace(",","")).distinct()) {
                 val marks = mutableListOf<ReviewEdit>()
@@ -643,8 +649,8 @@ class Grammar68Test {
         check(totals.getValue("examples v68 all").let { it[3] == it[4] })
         check(totals.getValue("syntax rules auto").let { it[0] == 34 && it[1] == 0 && it[3] == it[4] })
         check(totals.getValue("syntax v68 all").let { it[3] == it[4] })
-        check(totals.getValue("UD v68 auto").let { it[0] >= 339 && it[1] <= 16 })
-        check(totals.getValue("UD v68 all").let { it[0] >= 431 && it[1] <= 33 })
+        check(totals.getValue("UD v68 auto").let { it[0] >= 343 && it[1] <= 15 })
+        check(totals.getValue("UD v68 all").let { it[0] >= 447 && it[1] <= 30 })
         check(totals.getValue("boundaries v68 auto").let { it[0] >= 36 && it[1] == 0 })
         check(totals.getValue("boundaries v68 all").let { it[0] >= 60 && it[1] == 0 })
         check(cleanDeletes == 0) { "Unexpected repair of a reference comma" }
