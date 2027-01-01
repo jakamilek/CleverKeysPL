@@ -54,7 +54,13 @@ object LayoutProjection {
      * @param word canonical (accent-preserving) dictionary form; folded per-codepoint.
      * @return key-id sequence (never empty for a non-empty typeable word), or `null`.
      */
-    fun project(word: String, layout: LayoutGeometry): IntArray? {
+    fun project(word: String, layout: LayoutGeometry): IntArray? = project(word,layout,false)
+
+    /** Use the same language-specific fallback in the index and template cache. */
+    internal fun projectEntry(dictionary: GeometricDictionary, ordinal: Int, layout: LayoutGeometry): IntArray? =
+        project(dictionary.word(ordinal),layout,dictionary.language == "pl")
+
+    private fun project(word: String, layout: LayoutGeometry, polish: Boolean): IntArray? {
         if (word.isEmpty()) return null
         val out = ArrayList<Int>(word.length)
         var i = 0
@@ -69,7 +75,11 @@ object LayoutProjection {
             // Whitespace is NOT skipped — a space means this is not a single swipe word.
             if (isNonSpacingMark(cp) || isIgnorableFormat(cp)) continue
             val folded = foldCodepoint(cp)
-            val keyId = projectCodepoint(folded, layout) ?: return null
+            // Polish ł does not decompose under NFD. Keep explicit centres
+            // and corner aliases ahead of the L fallback on plain QWERTY.
+            val keyId = projectCodepoint(folded, layout)
+                ?: (if (polish && folded == 'ł'.code) firstKeyId(layout.chars['l'.code]) else null)
+                ?: return null
             out.add(keyId)
         }
         // A word that was entirely ignorable-format has no anchors → untypeable.

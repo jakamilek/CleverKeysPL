@@ -231,7 +231,7 @@ class TemplateIndex private constructor(
                     typeable++
                     continue
                 }
-                val pre = LayoutProjection.project(dictionary.word(i), layout)
+                val pre = LayoutProjection.projectEntry(dictionary,i,layout)
                 if (pre == null) {
                     collapsedLen[i] = 0 // untypeable sentinel
                     continue

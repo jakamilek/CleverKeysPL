@@ -3,6 +3,10 @@ package tribixbite.cleverkeys
 import tribixbite.cleverkeys.swipe.geometric.ArrayBackedDictionary
 import tribixbite.cleverkeys.swipe.geometric.SwipeKey
 import tribixbite.cleverkeys.swipe.geometric.TracePoint
+import tribixbite.cleverkeys.swipe.geometric.TemplateCache
+import tribixbite.cleverkeys.swipe.geometric.GeometricEngineConfig
+import tribixbite.cleverkeys.swipe.geometric.LayoutGeometry
+import tribixbite.cleverkeys.swipe.geometric.LayoutProjection
 import tribixbite.cleverkeys.swipe.shortPolishHint
 import tribixbite.cleverkeys.swipe.PolishSpelling
 import android.os.Handler
@@ -241,6 +245,39 @@ class SwipeAutocapCommitTest {
         check(index.suggest(trace("pisania"),1000f,400f,listOf("panią","panie","pisania"),emptySet()) == null)
         check(index.suggest(trace("pisanie"),1000f,400f,rivals,setOf("pisanie")) == null)
         check(index.suggest(trace("pisanie"),1000f,400f,listOf("pisanie","panie"),emptySet()) == null)
+    }
+
+    @Test fun polishStrokeLProjectsAtAllPositionsUnlessLayoutSpecifiesAnotherKey() {
+        val keys = ArrayList<SwipeKey>()
+        listOf("qwertyuiop","asdfghjkl","zxcvbnm").forEachIndexed { row, labels ->
+            labels.forEachIndexed { col, ch ->
+                keys.add(SwipeKey(keys.size,ch.toString(),(col+0.5f+row*0.5f)/10f,
+                    (row+0.5f)/4f,0.1f,0.25f,row,col,true))
+            }
+        }
+        val chars = keys.indices.associateBy({keys[it].label.single().code},{intArrayOf(it)})
+        val id = chars.getValue('l'.code).single()
+        val alternate = chars.getValue('k'.code).single()
+        val layout = LayoutGeometry(keys,chars,emptyMap(),2.5f,0.1f)
+        val words = arrayOf("podał","pisał","padał","Łódź","mały","podać")
+        val cache = TemplateCache(GeometricEngineConfig())
+        val pl = ArrayBackedDictionary("pl",1L,words)
+        val base = cache.getOrBuild(layout,pl)
+        check(base.index.typeableCount == words.size)
+        check((0..2).all { base.index.lastKeyOf(it) == id })
+        check(base.index.firstKeyOf(3) == id)
+        check(words.indices.all { base.template(it) != null })
+        check(LayoutProjection.projectEntry(pl,4,layout)!!.contentEquals(
+            LayoutProjection.project("maly",layout)!!))
+        check(LayoutProjection.project("podał",layout) == null)
+        val en = cache.getOrBuild(layout,ArrayBackedDictionary("en",1L,words))
+        check(en.template(0) == null && en.template(5) != null)
+        val alias = LayoutGeometry(keys,chars,mapOf('ł'.code to alternate),2.5f,0.1f)
+        check(cache.getOrBuild(alias,pl).index.lastKeyOf(0) == alternate)
+        val own = LayoutGeometry(keys,chars+('ł'.code to intArrayOf(alternate)),emptyMap(),2.5f,0.1f)
+        check(LayoutProjection.projectEntry(pl,0,own)!!.last() == alternate)
+        val missing = LayoutGeometry(keys,chars-'l'.code,emptyMap(),2.5f,0.1f)
+        check(LayoutProjection.projectEntry(pl,0,missing) == null)
     }
 
     @Test fun neighbouringDiagonalNeedsTimingEvidenceAtBothInteriorKeys() {

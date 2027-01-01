@@ -669,6 +669,7 @@ assert result == 'nie wiem, kto '+alternative.get('text','').strip()
 nodes=inspect('replacement retained comma')
 # These are measurements of the whole keyboard, distinct from the unit
 # tests that deliberately place the wrong form first before re-ranking.
+# Exercise Polish L-stroke on the plain Latin layout as well as C-acute.
 forms = ('podał','padał','podać','padać','przyjdę','przyjadę','pisał','pisać')
 unavailable=[]
 for target in forms:

@@ -78,7 +78,8 @@ class TemplateCache(private val config: GeometricEngineConfig) {
             // genuinely must happen outside the coarse lock).
             synchronized(memo) {
                 memo[ordinal]?.let { return it }
-                val built = generator.generate(dictionary.word(ordinal), ordinal, layout) ?: return null
+                val path = LayoutProjection.projectEntry(dictionary,ordinal,layout) ?: return null
+                val built = generator.fromKeyIds(path,ordinal,layout)
                 memo[ordinal] = built
                 return built
             }
