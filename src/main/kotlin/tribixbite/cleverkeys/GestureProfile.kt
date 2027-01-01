@@ -7,7 +7,8 @@ import kotlin.math.abs
 /** Two transient positions in key units, never serialized. No path or timing samples. */
 class GestureEndpoints internal constructor(
     private val keys: List<SwipeKey>, private val x: Float, private val y: Float,
-    private val endX: Float, private val endY: Float, internal val epoch: Long
+    private val endX: Float, private val endY: Float, internal val epoch: Long,
+    internal val interior: Map<String, MotionReading> = emptyMap()
 ) {
     private fun key(c: Char): SwipeKey? {
         val i = "ąćęłńóśźż".indexOf(c)
@@ -50,9 +51,14 @@ internal enum class GestureLabel(val weight: Float) { TAP(1f), RETYPE(0.6f), KEP
  * No value from this class is read by the commit or suggestion ranking paths. */
 internal class GestureProfile {
     data class Stats(val total: Int, val picked: Int, val typed: Int, val kept: Int,
-                     val different: Int, val fixes: Int, val risks: Int, val unconfirmed: Int)
+                     val different: Int, val fixes: Int, val risks: Int, val unconfirmed: Int,
+                     val motions: Int, val channels: List<MotionScore>)
 
-    fun stats() = Stats(total,counters[0],counters[1],counters[2],counters[5],fixes,risks,counters[6])
+    var motion = MotionProfile()
+        internal set
+
+    fun stats() = Stats(total,counters[0],counters[1],counters[2],counters[5],fixes,risks,counters[6],
+        motion.gestures,motion.stats())
     private val mass = FloatArray(16)
     private val x = FloatArray(16)
     private val y = FloatArray(16)
@@ -132,7 +138,7 @@ internal class GestureProfile {
 /** All candidate text lives in one transient selection window only. */
 internal class GestureTrial private constructor(
     val epoch: Long, val words: List<String>, private val options: List<GestureMeasurement>,
-    private val prediction: Int
+    private val prediction: Int, private val motion: MotionTrial?
 ) {
     var selected = 0
     fun choose(word: String): Boolean {
@@ -141,8 +147,12 @@ internal class GestureTrial private constructor(
         selected = index
         return true
     }
-    fun settle(model: GestureProfile, label: GestureLabel) =
-        model.learn(options[selected],prediction,selected,label)
+    fun settle(model: GestureProfile, label: GestureLabel) {
+        // Preserve the old sample population. Previously, a correction to
+        // an unrelated interior was discarded by the endpoint-only trial.
+        if (selected < options.size) model.learn(options[selected],prediction,selected,label)
+        if (motion != null) model.motion.settle(motion,selected,label)
+    }
 
     companion object {
         fun create(points: GestureEndpoints, anchor: String, candidates: List<String>, model: GestureProfile): GestureTrial? {
@@ -159,7 +169,23 @@ internal class GestureTrial private constructor(
                 words.add(w)
                 options.add(m)
             }
-            return GestureTrial(points.epoch,words,options,model.predict(options))
+            val prediction = model.predict(options)
+            val anchorRow = points.interior[a]
+            val motion = if (anchorRow == null) null else {
+                val path = anchorRow.path
+                fun compatible(candidate: String): MotionReading? {
+                    val row = points.interior[candidate] ?: return null
+                    val p = row.path
+                    return row.takeIf { p.first() == path.first() && p.last() == path.last() &&
+                        abs(p.length-path.length) <= 2 }
+                }
+                for (candidate in candidates.take(10)) {
+                    val w = candidate.lowercase()
+                    if (w !in words && compatible(w) != null) words.add(w)
+                }
+                model.motion.begin(words.map(::compatible))
+            }
+            return GestureTrial(points.epoch,words,options,prediction,motion)
         }
     }
 }
@@ -169,7 +195,7 @@ internal object GestureProfiles {
     @Volatile var epoch = 0L
         private set
     private var current: GestureProfile? = null
-    private var dirty = false
+    private var pending = 0
     // The IME is direct-boot aware. Keep the profile in credential-encrypted storage.
     fun available(context: Context): Boolean = runCatching {
         val app = context.applicationContext ?: context
@@ -180,8 +206,14 @@ internal object GestureProfiles {
         val app = context.applicationContext ?: context
         return app.getSharedPreferences("pl_gesture_profile", Context.MODE_PRIVATE)
     }
-    private fun model(context: Context) = current ?: GestureProfile.read(prefs(context).getString("offsets",null))
-        .also { current = it }
+    private fun model(context: Context): GestureProfile {
+        current?.let { return it }
+        val store = prefs(context)
+        return GestureProfile.read(store.getString("offsets",null)).also {
+            it.motion = MotionProfile.read(runCatching { store.getString("interior_v1",null) }.getOrNull())
+            current = it
+        }
+    }
 
     @Synchronized fun canStart(context: Context) = current != null || available(context)
     @Synchronized fun begin(context: Context, endpoints: GestureEndpoints, word: String, words: List<String>) =
@@ -192,13 +224,14 @@ internal object GestureProfiles {
         if (trial.epoch != epoch) return
         val model = model(context)
         trial.settle(model,label)
-        dirty = true
-        if (model.total % 16 == 0) flush(context)
+        if (++pending >= 16) flush(context)
     }
     @Synchronized fun flush(context: Context) {
-        if (!dirty) return
-        prefs(context).edit().putString("offsets",current?.encode()).apply()
-        dirty = false
+        if (pending == 0) return
+        val profile = current ?: return
+        prefs(context).edit().putString("offsets",profile.encode())
+            .putString("interior_v1",profile.motion.encode()).apply()
+        pending = 0
     }
     // Read the same in-memory profile as the IME, including unflushed observations.
     @Synchronized fun stats(context: Context): GestureProfile.Stats? =
@@ -210,7 +243,7 @@ internal object GestureProfiles {
         epoch++
         if (!available(context)) return
         current = GestureProfile()
-        dirty = false
+        pending = 0
         prefs(context).edit().clear().apply()
     }
 }

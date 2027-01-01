@@ -430,6 +430,10 @@ class GeometricEngineAdapter(
                     // Only the two-engine path can promote a decoded word.
                     // Geometric-only and timeout results retain their original order.
                     val combined = voted !== base
+                    // Capture only after both engine votes and their timeout.
+                    val observation = if (observationEpoch != null && language == "pl" &&
+                        trace.size in 7..512 && observationEpoch == tribixbite.cleverkeys.GestureProfiles.epoch)
+                        tribixbite.cleverkeys.MotionCapture() else null
                     val ranked = if (memo.dictionary.language == "pl" &&
                         Config.globalConfig().swipe_engine_mode in setOf("polish_hybrid","geometric")) {
                         val pair = directPolishPair(points, frameWidthPx, frameHeightPx, mapped.geometry.keys,
@@ -438,7 +442,7 @@ class GeometricEngineAdapter(
                         if (pair != null) voted.copy(shortPolishHint = pair)
                         else spelling.current(memo.base, mapped.geometry.keys)?.resolve(
                             trace, frameWidthPx, frameHeightPx, voted, memo.protectedSpellings, combined,
-                            markPathPx, yShift
+                            markPathPx, yShift, observation
                         ) ?: voted
                     } else voted
                     val displayed = applyContractionDisplay(
@@ -459,7 +463,8 @@ class GeometricEngineAdapter(
                     val endpoints = observationEpoch?.takeIf { language == "pl" && trace.size >= 3 }?.let {
                         tribixbite.cleverkeys.GestureEndpoints(mapped.geometry.keys,
                             trace.first().x/frameWidthPx,trace.first().y/frameHeightPx,
-                            trace.last().x/frameWidthPx,trace.last().y/frameHeightPx,it)
+                            trace.last().x/frameWidthPx,trace.last().y/frameHeightPx,it,
+                            observation?.finish(displayed.words,hint,ranked.polishCrossings).orEmpty())
                     }
                     if (combined) displayed.copy(
                         gestureEndpoints = endpoints,

@@ -723,6 +723,12 @@ for target,style in ([(word,'plain') for word in forms] +
         automatic.append(style)
     if not actual.startswith(prefix) or len(actual)<=len(prefix) or not (target in visible or actual==prefix+target):
         unavailable.append((style,target,actual,visible))
+    # A subsequent word settles the previous gesture. Use the actual
+    # keyboard, without exporting any text or coordinates from a phone.
+    if style!='plain' or target in ('pisania','podanie','podał','przyjadę'):
+        start,end=key('m'),key('a')
+        shell('input','touchscreen','swipe',*start,*end,400)
+        time.sleep(1.4)
 print('CK613.1 automatic by style', {k:automatic.count(k) for k in ('plain','turn','loop')},flush=True)
 assert not unavailable,unavailable
 # Settle observations by continuing in the same regular Polish editor.
@@ -764,15 +770,21 @@ for trial in range(2):
     time.sleep(.8)
     dialog=screen()
     result=' '.join(i.get('text','') for i in dialog)
-    print('CK6132 refresh',trial,result[:850],flush=True)
+    print('CK6132 refresh',trial,result[:1800],flush=True)
     assert 'Refreshed at' in result and 'No new gestures' in result
     assert 'Copy statistics' in result and 'Observation is on' in result
     count=int(re.search(r'Gestures (\d+)',result).group(1))
     assert count>0
+    motion=int(re.search(r'Gestures with interior measurements\s*·\s*(\d+)',result).group(1))
+    print('CK614 profile',motion,flush=True)
+    for title in ('Interior key offsets','Bends','Loop size and shape','Speed and changes of pace'):
+        assert title in result,title
+    assert motion>0
     if trial==0:
+        firstMotion=motion
         first=count
     else:
-        assert count==first
+        assert count==first and motion==firstMotion
         touch(next(i for i in dialog if i.get('text')=='Copy statistics'))
         time.sleep(1)
         dialog=screen()

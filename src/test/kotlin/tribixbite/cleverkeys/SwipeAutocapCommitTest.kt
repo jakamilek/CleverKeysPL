@@ -459,6 +459,85 @@ class SwipeAutocapCommitTest {
         }
         samples.sort()
         println("CK613 resolve synthetic n=600 medianNs=${samples[300]} p95Ns=${samples[570]}")
+        // The worker may extract additional information on the same input.
+        // Compare the entire result, including scores, strip hints and crossings.
+        val measuredSlate = PredictionResult(choices,listOf(450,330,220))
+        fun observe(points: List<TracePoint>, hybrid: Boolean): Map<String,MotionReading> {
+            val off = index.resolve(points,1000f,400f,measuredSlate,emptySet(),hybrid)
+            val capture = MotionCapture()
+            val on = index.resolve(points,1000f,400f,measuredSlate,emptySet(),hybrid,observe=capture)
+            check(on == off) { "$on vs $off" }
+            return capture.finish(on.words,on.shortPolishHint,on.polishCrossings)
+        }
+        for (engine in listOf(true,false)) {
+            val loops = observe(inputs[0],engine).getValue("pisanie")
+            check(loops.channels[2].size == 2 && loops.channels[2].all { it.train && it.u in 0.4f..0.7f })
+            check(loops.channels[3].isEmpty())
+            val timed = inputs[1].mapIndexed { i,p -> TracePoint(p.x,p.y,100L+i*25L) }
+            val turns = observe(timed,engine).getValue("podanie")
+            check(turns.channels[0].size == 5 && turns.channels[1].isNotEmpty())
+            check(turns.channels[2].isEmpty() && turns.channels[3].isNotEmpty())
+            check(observe(inputs[1],engine).getValue("podanie").channels[3].isEmpty())
+            check(observe(inputs[2],engine).isEmpty())
+        }
+        val payload = observe(inputs[0],true)
+        val start = keys.single { it.label == "p" }
+        val end = keys.single { it.label == "e" }
+        val endpoints = GestureEndpoints(keys,start.cx,start.cy,end.cx,end.cy,0,payload)
+        val profile = GestureProfile()
+        val legacy = profile.encode()
+        repeat(10) {
+            val trial = checkNotNull(GestureTrial.create(endpoints,"panie",choices,profile))
+            check(trial.choose("pisanie"))
+            trial.settle(profile,GestureLabel.TAP)
+        }
+        check(profile.encode() == legacy && profile.motion.gestures == 10)
+        check(profile.motion.stats()[2].matched > 0) { profile.motion.stats().toString() }
+        val bench = LongArray(400) { i ->
+            val points = inputs[i%2]
+            val begin = System.nanoTime()
+            val capture = MotionCapture()
+            val on = index.resolve(points,1000f,400f,measuredSlate,emptySet(),true,observe=capture)
+            check(capture.finish(on.words,on.shortPolishHint,on.polishCrossings).isNotEmpty())
+            System.nanoTime()-begin
+        }
+        bench.sort()
+        println("CK614 resolve and measure n=400 medianNs=${bench[200]} p95Ns=${bench[380]}")
+
+    }
+
+    @Test fun motionDecisionsPrecedeFeedbackAndPersistOnlyAggregates() {
+        val profile = MotionProfile()
+        fun sample(path: String,wrong: Boolean) = MotionReading(path).apply {
+            for (i in 0..3) channels[i].add(MotionSample(0,if (wrong && i != 2) 1f else 0f,0f,
+                if (wrong && i == 2) 1f else 0f))
+        }
+        val rows = listOf(sample("panie",true),sample("pisanie",false),sample("podanie",true))
+        repeat(3) {
+            val t = checkNotNull(profile.begin(rows))
+            check(t.predictions.all { it == -1 })
+            profile.settle(t,1,GestureLabel.TAP)
+        }
+        val snapshot = profile.encode()
+        val saved = MotionProfile.read(snapshot)
+        check(snapshot.split(',').size == 74 && snapshot.split(',').all { it.toFloat().isFinite() })
+        check(saved.encode() == snapshot && saved.stats() == profile.stats())
+        check(MotionProfile.read("0,0").gestures == 0)
+        check(MotionProfile.read(snapshot.replaceFirst("1,3,", "1,-1,")).gestures == 0)
+        val frozen = checkNotNull(saved.begin(rows))
+        check(frozen.predictions.all { it == 1 })
+        check(saved.encode() == snapshot)
+        val trials = List(4) { checkNotNull(saved.begin(rows)) }
+        saved.settle(trials[0],1,GestureLabel.TAP)
+        saved.settle(trials[1],0,GestureLabel.KEPT)
+        saved.settle(trials[2],0,GestureLabel.TAP)
+        saved.settle(trials[3],2,GestureLabel.RETYPE)
+        check(saved.stats().all { it == MotionScore(7,4,1,1,1,1) }) { saved.stats().toString() }
+        check(frozen.predictions.all { it == 1 })
+        val tied = checkNotNull(profile.begin(listOf(rows[0],rows[1],sample("podanie",false))))
+        check(tied.predictions.all { it == 0 })
+        check(profile.begin(listOf(null)) == null)
+        check(MotionProfile.read(saved.encode()).stats() == saved.stats())
     }
 
     @Test fun hybridPromotesOnlyUnambiguousInteriorTurnsAlreadyDecoded() {

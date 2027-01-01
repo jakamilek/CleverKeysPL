@@ -554,7 +554,8 @@ internal class PolishSpelling private constructor(
     private class Mark(val key: Int, val distance: Float, val weight: Int)
     private class MarkedStroke(val line: Line, val marks: List<Mark>)
 
-    private fun markedStroke(coords: FloatArray, points: List<TracePoint>, raw: Line): MarkedStroke? {
+    private fun markedStroke(coords: FloatArray, points: List<TracePoint>, raw: Line,
+                             observe: tribixbite.cleverkeys.MotionCapture?): MarkedStroke? {
         val n = points.size
         if (n !in 7..512) return null
         val path = FloatArray(coords.size)
@@ -605,6 +606,7 @@ internal class PolishSpelling private constructor(
                     if (area < maxOf(0.072f,0.82f*width*height) ||
                         area < 0.076f*length*length || area <= bestArea) continue
                     bestArea = area
+                    observe?.loop(size,width,height,n)
                     end = j
                     path[2*size] = (minX+maxX)/2
                     path[2*size+1] = (minY+maxY)/2
@@ -625,6 +627,7 @@ internal class PolishSpelling private constructor(
         val arc = FloatArray(size)
         for (j in 1 until size) arc[j] = arc[j-1] +
             hypot(path[2*j]-path[2*j-2],path[2*j+1]-path[2*j-1])
+        observe?.accept(x,y,path,arc,times,timed)
         val rate = (times[size-1]-times[0]).toFloat()/shape.length
         val marks = ArrayList<Mark>(6)
         var left = 0
@@ -793,7 +796,8 @@ internal class PolishSpelling private constructor(
 
     fun resolve(points: List<TracePoint>, width: Float, height: Float, slate: PredictionResult,
                 blocked: Set<String>, hybrid: Boolean,
-                markPathPx: FloatArray? = null, yShiftPx: Float = 0f): PredictionResult {
+                markPathPx: FloatArray? = null, yShiftPx: Float = 0f,
+                observe: tribixbite.cleverkeys.MotionCapture? = null): PredictionResult {
         if (points.size !in 3..2048 || width <= 0f || height <= 0f) return slate
         val coords = FloatArray(points.size*2)
         for (i in points.indices) {
@@ -802,19 +806,22 @@ internal class PolishSpelling private constructor(
         }
         val raw = sample(coords)
         if (raw.length !in 2.5f..140f) return slate
-        val stroke = if (hybrid && slate.languages == null && slate.words.size in 2..128 &&
-            slate.words.first().length in 4..12 && slate.scores.size == slate.words.size)
+        val useMarks = hybrid && slate.languages == null && slate.words.size in 2..128 &&
+            slate.words.first().length in 4..12 && slate.scores.size == slate.words.size
+        // Observing a geometric-only result must never turn on hybrid ranking.
+        val measured = if (useMarks || observe != null && slate.languages == null && slate.words.isNotEmpty())
             if (markPathPx == null || markPathPx.size != coords.size || points.size !in 7..512)
-                markedStroke(coords,points,raw)
+                markedStroke(coords,points,raw,observe)
             else {
                 val detail = FloatArray(coords.size)
                 for (i in points.indices) {
                     detail[2*i] = markPathPx[2*i]/(w*width)
                     detail[2*i+1] = (markPathPx[2*i+1]+yShiftPx)/(h*height)
                 }
-                markedStroke(detail,points,sample(detail))
+                markedStroke(detail,points,sample(detail),observe)
             }
         else null
+        val stroke = if (useMarks) measured else null
         val ranked = if (hybrid) prefer(raw,coords,points,slate,blocked,stroke) else slate
         if (ranked.shortPolishHint != null) return ranked
         val alternatives = if (hybrid && slate.languages == null && ranked.words.isNotEmpty() &&

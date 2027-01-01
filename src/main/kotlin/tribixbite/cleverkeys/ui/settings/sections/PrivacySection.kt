@@ -198,6 +198,8 @@ internal fun SettingsActivity.PrivacySection() {
                 val summary = if (data == null) "" else stringResource(R.string.pl_profile_stats,
                     data.total, data.picked, data.typed, data.kept, data.different, data.fixes, data.risks, data.unconfirmed)
                 if (summary.isNotEmpty()) Text(summary,style = MaterialTheme.typography.bodySmall)
+                if (data != null) Text(stringResource(R.string.pl_motion_heading,data.motions),
+                    style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                 Text(status,style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
                 Row {
                     TextButton(onClick = { refresh++ }, enabled = !reading && refresh == reviewed) {
@@ -209,6 +211,18 @@ internal fun SettingsActivity.PrivacySection() {
                     val detail = if (data == null) "" else stringResource(R.string.pl_profile_breakdown,
                         data.fixes, data.risks - data.unconfirmed,
                         data.different - data.fixes - data.risks, data.unconfirmed)
+                    val motionReport = if (data == null) null else {
+                        val names = listOf(stringResource(R.string.pl_motion_position),
+                            stringResource(R.string.pl_motion_bends),stringResource(R.string.pl_motion_loops),
+                            stringResource(R.string.pl_motion_pace))
+                        val lines = mutableListOf(stringResource(R.string.pl_motion_heading,data.motions))
+                        for ((index,score) in data.channels.withIndex()) {
+                            lines.add(stringResource(R.string.pl_motion_row,names[index],score.measured,
+                                score.compared,score.different,score.matched,score.original,score.other,score.unknown))
+                        }
+                        lines.add(stringResource(R.string.pl_motion_explain))
+                        lines.joinToString("\n\n")
+                    }
                     val delta = changed
                     val report = listOfNotNull(
                         if (data != null) stringResource(R.string.pl_profile_checked,checked) else null,
@@ -216,7 +230,7 @@ internal fun SettingsActivity.PrivacySection() {
                             null -> null
                             0 -> stringResource(R.string.pl_profile_unchanged)
                             else -> stringResource(R.string.pl_profile_added,delta)
-                        }, status, summary, detail,
+                        }, status, summary, detail, motionReport,
                         if (data != null) stringResource(R.string.pl_profile_note) else null
                     ).filter { it.isNotBlank() }.joinToString("\n\n")
                     var copied by remember(report) { mutableStateOf(false) }
