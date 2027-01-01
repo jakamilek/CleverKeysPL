@@ -560,6 +560,8 @@ for raw,expected in [
     ('nie wiem z kim rozmawiasz.', 'nie wiem, z kim rozmawiasz.'),
     ('ciekawe czy nudne filmy?', 'ciekawe czy nudne filmy?'),
     ('nie wiem kiedy.', 'nie wiem kiedy.'),
+    ('wiem od kiedy pracuje.', 'wiem, od kiedy pracuje.'),
+    ('od kiedy pracuje?', 'od kiedy pracuje?'),
     ('zrobi to tak jak wczoraj.', 'zrobi to tak jak wczoraj.'),
     ('witam panie Kamilu.', 'witam, panie Kamilu.'),
     ('widzi dwie panie.', 'widzi dwie panie.'),
