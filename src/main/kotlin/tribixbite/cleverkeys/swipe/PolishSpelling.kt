@@ -792,7 +792,8 @@ internal class PolishSpelling private constructor(
         resolve(points,width,height,PredictionResult(ordinary,emptyList()),blocked,false).shortPolishHint
 
     fun resolve(points: List<TracePoint>, width: Float, height: Float, slate: PredictionResult,
-                blocked: Set<String>, hybrid: Boolean): PredictionResult {
+                blocked: Set<String>, hybrid: Boolean,
+                markPathPx: FloatArray? = null, yShiftPx: Float = 0f): PredictionResult {
         if (points.size !in 3..2048 || width <= 0f || height <= 0f) return slate
         val coords = FloatArray(points.size*2)
         for (i in points.indices) {
@@ -803,7 +804,17 @@ internal class PolishSpelling private constructor(
         if (raw.length !in 2.5f..140f) return slate
         val stroke = if (hybrid && slate.languages == null && slate.words.size in 2..128 &&
             slate.words.first().length in 4..12 && slate.scores.size == slate.words.size)
-            markedStroke(coords,points,raw) else null
+            if (markPathPx == null || markPathPx.size != coords.size || points.size !in 7..512)
+                markedStroke(coords,points,raw)
+            else {
+                val detail = FloatArray(coords.size)
+                for (i in points.indices) {
+                    detail[2*i] = markPathPx[2*i]/(w*width)
+                    detail[2*i+1] = (markPathPx[2*i+1]+yShiftPx)/(h*height)
+                }
+                markedStroke(detail,points,sample(detail))
+            }
+        else null
         val ranked = if (hybrid) prefer(raw,coords,points,slate,blocked,stroke) else slate
         if (ranked.shortPolishHint != null) return ranked
         val alternatives = if (hybrid && slate.languages == null && ranked.words.isNotEmpty() &&

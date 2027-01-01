@@ -450,6 +450,20 @@ open class ImprovedSwipeGestureRecognizer {
     fun getSwipePath(): List<PointF> {
         return _smoothedPath.toList()
     }
+
+    /** Ephemeral pre-average samples for local turns only. Keep the two
+     * decoders, trail, training capture and short-stroke path unchanged. */
+    internal fun snapshotForMarks(): FloatArray? {
+        val n = _rawPath.size
+        if (shortLetterStroke != null || n !in 7..512 || n != _smoothedPath.size ||
+            n != _timestamps.size || SMOOTHING_WINDOW == 1) return null
+        val xy = FloatArray(2*n)
+        for (i in 0 until n) {
+            xy[2*i] = _rawPath[i].x
+            xy[2*i+1] = _rawPath[i].y
+        }
+        return xy
+    }
     
     /**
      * Get the timestamps

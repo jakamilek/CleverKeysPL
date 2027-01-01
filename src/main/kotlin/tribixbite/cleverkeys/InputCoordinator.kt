@@ -567,7 +567,8 @@ class InputCoordinator(
         editorInfo: EditorInfo?,
         resources: Resources,
         wasShiftActive: Boolean = false,  // v1.32.926: Track if shift was latched when swipe started
-        wasShiftLocked: Boolean = false   // v1.33.8: Track if shift was LOCKED (caps lock) when swipe started
+        wasShiftLocked: Boolean = false,  // v1.33.8: Track if shift was LOCKED (caps lock) when swipe started
+        markPathPx: FloatArray? = null
     ) {
         if (closed) return
         // v1.32.926: Store shift state for capitalize first letter in onSuggestionSelected
@@ -590,7 +591,7 @@ class InputCoordinator(
         )) {
             SwipeEngineRouter.Engine.GEOMETRIC -> performGeometricSwipeTyping(
                 swipedKeys, swipePath, timestamps, ic, editorInfo, resources,
-                wasShiftActive, wasShiftLocked, replaceSelected
+                wasShiftActive, wasShiftLocked, replaceSelected, markPathPx
             )
             SwipeEngineRouter.Engine.CTC -> performCtcSwipeTyping(
                 swipedKeys, swipePath, timestamps, ic, editorInfo, resources,
@@ -702,7 +703,8 @@ class InputCoordinator(
         resources: Resources,
         wasShiftActive: Boolean,
         wasShiftLocked: Boolean,
-        replaceSelected: ((List<String>) -> Unit)?
+        replaceSelected: ((List<String>) -> Unit)?,
+        markPathPx: FloatArray?
     ) {
         if (swipePath.isNullOrEmpty() || timestamps == null) return
         val keyboard = keyboardView.getKeyboard() ?: return
@@ -720,6 +722,7 @@ class InputCoordinator(
             ?: config.primary_language
         geometricAdapterOrCreate().decodeAsync(
             keyboard, params, frameW, frameH, swipePath, timestamps, language,
+            markPathPx = if (language == "pl") markPathPx else null,
             observationEpoch = if (language == "pl" && swipeResultDelegate?.observePolishGestures(editorInfo) == true &&
                 GestureProfiles.canStart(context))
                 GestureProfiles.epoch else null,

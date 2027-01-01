@@ -1270,12 +1270,13 @@ class CleverKeysService : InputMethodService(),
         swipePath: List<android.graphics.PointF>,
         timestamps: List<Long>,
         wasShiftActive: Boolean = false,
-        wasShiftLocked: Boolean = false
+        wasShiftLocked: Boolean = false,
+        markPathPx: FloatArray? = null
     ) {
         // v1.32.350: Delegated to InputCoordinator
         val ic = currentInputConnection
         val editorInfo = currentInputEditorInfo
-        _inputCoordinator.handleSwipeTyping(swipedKeys, swipePath, timestamps, ic, editorInfo, resources, wasShiftActive, wasShiftLocked)
+        _inputCoordinator.handleSwipeTyping(swipedKeys, swipePath, timestamps, ic, editorInfo, resources, wasShiftActive, wasShiftLocked, markPathPx)
     }
 
     /**

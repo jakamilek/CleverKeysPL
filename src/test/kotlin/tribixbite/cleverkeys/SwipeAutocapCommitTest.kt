@@ -425,6 +425,28 @@ class SwipeAutocapCommitTest {
         check(pick(single,listOf("kora","kota")).words.first() == "kota")
         check(pick(single,listOf("kora","kota","kotta")).words.first() == "kora")
         check(pick(trace("listy",setOf(3),"reverse"),listOf("lisy","listy")).words.first() == "listy")
+        // Simulate the recognizer's trailing three-point average with
+        // normal MOVE spacing and check the independent pre-average path.
+        for (style in listOf("turn","loop")) for (desired in listOf("pisanie","podanie")) {
+            val leader = if (desired == "pisanie") "podanie" else "pisanie"
+            val route = trace(desired,both,style)
+            val samples = arrayListOf(route.first())
+            for ((p,q) in route.zipWithNext()) {
+                val n = kotlin.math.ceil(kotlin.math.hypot(q.x-p.x,q.y-p.y)/35f).toInt().coerceAtLeast(1)
+                for (i in 1..n) samples.add(TracePoint(p.x+(q.x-p.x)*i/n,p.y+(q.y-p.y)*i/n,0L))
+            }
+            val smooth = samples.mapIndexed { i,p ->
+                if (i < 2) p else TracePoint((p.x+samples[i-1].x+samples[i-2].x)/3f,
+                    (p.y+samples[i-1].y+samples[i-2].y)/3f,0L)
+            }
+            val raw = FloatArray(2*samples.size) { i ->
+                if (i%2 == 0) samples[i/2].x else samples[i/2].y-8f
+            }
+            val slate = PredictionResult(listOf(leader,desired,"panie"),listOf(500,350,150))
+            val marked = index.resolve(smooth,1000f,400f,slate,emptySet(),true,raw,8f)
+            check(marked.words.first() == desired) { "$style $desired $marked" }
+            check(index.resolve(smooth,1000f,400f,slate,emptySet(),false,raw,8f).words == slate.words)
+        }
         val inputs = listOf(trace("pisanie",both,"loop"),trace("podanie",both,"turn"),trace("panie",emptySet(),""))
         val choices = listOf("panie","pisanie","podanie")
         repeat(120) { pick(inputs[it%3],choices) }

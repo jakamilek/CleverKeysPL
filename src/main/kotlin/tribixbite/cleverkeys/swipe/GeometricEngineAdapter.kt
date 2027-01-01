@@ -364,6 +364,7 @@ class GeometricEngineAdapter(
         language: String,
         observationEpoch: Long? = null,
         downLetter: Char? = null,
+        markPathPx: FloatArray? = null,
         onResult: (PredictionResult) -> Unit,
     ) {
         if (frameWidthPx <= 0f || frameHeightPx <= 0f || swipePath.isEmpty()) {
@@ -436,7 +437,8 @@ class GeometricEngineAdapter(
                             ?: shortPolishHint(trace, frameWidthPx, frameHeightPx, mapped.geometry.keys, memo.base)
                         if (pair != null) voted.copy(shortPolishHint = pair)
                         else spelling.current(memo.base, mapped.geometry.keys)?.resolve(
-                            trace, frameWidthPx, frameHeightPx, voted, memo.protectedSpellings, combined
+                            trace, frameWidthPx, frameHeightPx, voted, memo.protectedSpellings, combined,
+                            markPathPx, yShift
                         ) ?: voted
                     } else voted
                     val displayed = applyContractionDisplay(
