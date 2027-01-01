@@ -462,7 +462,7 @@ class GeometricEngineAdapter(
                     if (combined) displayed.copy(
                         gestureEndpoints = endpoints,
                         shortPolishHint = hint, polishStartKeys = startKeys,
-                        combinedPolish = true,
+                        combinedPolish = true, polishCrossings = ranked.polishCrossings,
                         polishCasePicker = if (cases == null) null else cases::pickAtCursor
                     ) else if (hint == null && startKeys.isEmpty() && endpoints == null) displayed
                     else displayed.copy(shortPolishHint = hint, polishStartKeys = startKeys, gestureEndpoints = endpoints)

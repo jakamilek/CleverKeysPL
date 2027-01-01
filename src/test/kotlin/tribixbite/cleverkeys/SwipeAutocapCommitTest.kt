@@ -245,6 +245,26 @@ class SwipeAutocapCommitTest {
         check(index.suggest(trace("pisania"),1000f,400f,listOf("panią","panie","pisania"),emptySet()) == null)
         check(index.suggest(trace("pisanie"),1000f,400f,rivals,setOf("pisanie")) == null)
         check(index.suggest(trace("pisanie"),1000f,400f,listOf("pisanie","panie"),emptySet()) == null)
+        for ((short,path) in listOf("panie" to "pisanie", "panią" to "pisania",
+                "panie" to "podanie", "panią" to "podania")) {
+            val words = listOf(short,"panien","panienko")
+            val slate = PredictionResult(words,listOf(400,200,100))
+            val pair = setOf("pisani"+path.last(),"podani"+path.last())
+            fun resolve(blocked: Set<String>, hybrid: Boolean = true) =
+                index.resolve(trace(path),1000f,400f,slate,blocked,hybrid)
+            val both = resolve(emptySet())
+            check(both.words == words && both.scores == slate.scores)
+            check(both.polishCrossings.toSet() == pair) { "$path $both" }
+            check(resolve(emptySet(),false).polishCrossings.isEmpty())
+            check(resolve(setOf(path)).polishCrossings.isEmpty())
+        }
+        val starts = checkNotNull(PolishSpelling.build(
+            ArrayBackedDictionary("pl",1L,arrayOf("rękę","tekę","teką")),keys))
+        val rare = PredictionResult(listOf("tekę","teką"),listOf(500,100))
+        val other = starts.resolve(trace("reke"),1000f,400f,rare,emptySet(),true)
+        check(other.words == rare.words && other.shortPolishHint == "rękę") { other.toString() }
+        check(starts.resolve(trace("reke"),1000f,400f,rare,setOf("reke"),true).shortPolishHint != "rękę")
+        check(starts.resolve(trace("teke"),1000f,400f,rare,emptySet(),true).shortPolishHint != "rękę")
     }
 
     @Test fun polishStrokeLProjectsAtAllPositionsUnlessLayoutSpecifiesAnotherKey() {
@@ -433,6 +453,27 @@ class SwipeAutocapCommitTest {
             check(barWords.count { it == hint } == 1)
             check(barWords.size == barScores.size && barWords.size == barMetas.size)
         }
+    }
+
+    @Test fun ambiguousLongDiagonalsKeepBothAlternativesAfterFinalStripOrdering() {
+        val (h,info) = liveFixture(contextText = "Wracam do ")
+        config.herbert_live_enabled = false
+        config.word_prediction_enabled = true
+        config.swipe_engine_mode = "polish_hybrid"
+        val words = listOf("panią","panie","panienko","pisania")
+        val pair = listOf("pisania","podania")
+        every { predictor.isInDictionary(any(),false) } answers { firstArg<String>() in words + pair }
+        every { predictor.isWordDisabled(any()) } returns false
+        every { ic.commitText(any(),any()) } returns true
+        fun swipe() = h.handleSwipePredictionResults(words,listOf(500,200,120,40),ic,info,resources,
+            false,false,inputCoordinator,combinedPolish=true,shortPolishHint=pair.first(),polishCrossings=pair)
+        swipe()
+        check(barWords.take(3) == listOf("panią")+pair) { barWords.toString() }
+        check(barWords.count { it == "pisania" } == 1 && barWords.size == barScores.size && barWords.size == barMetas.size)
+        every { predictor.isWordDisabled("podania") } returns true
+        swipe()
+        check("podania" !in barWords && "pisania" in barWords.take(3))
+        verify(exactly = 2) { ic.commitText("panią ",1) }
     }
 
     @Test fun hybridPairSurvivesAcronymsButHonoursDisabledWords() {

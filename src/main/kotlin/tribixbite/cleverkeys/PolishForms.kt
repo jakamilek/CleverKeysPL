@@ -71,7 +71,45 @@ internal class PolishForms(input: ByteBuffer, private val exact: Set<String>) {
         return out
     }
 
+    // Review only a recorded swipe. The masks are unions of readings, so a
+    // compatible noun can veto a warning but can never force a substitution.
+    fun expandedNouns(text: String, start: Int, slate: List<String>): List<String> {
+        val original = slate.firstOrNull() ?: return emptyList()
+        if (start !in 1..text.length || original.length !in 4..10 ||
+            !text[start-1].isWhitespace() || !original.all(Char::isLowerCase)) return emptyList()
+        val mask = flags(original)
+        if (mask and NOUN == 0 || mask and (SG_VERB or PL_VERB or ADJ) != 0) return emptyList()
+        val words = text.substring(maxOf(0,start-48),start).trimEnd(' ','\t')
+        val last = words.takeLastWhile(Char::isLetter)
+        if (last.isEmpty() || (words.length > last.length && !words[words.length-last.length-1].isWhitespace()))
+            return emptyList()
+        val needed = when (last.lowercase()) {
+            in genitivePrepositions -> GEN
+            in possessives -> {
+                val before = words.dropLast(last.length).trimEnd(' ','\t')
+                val verb = before.takeLastWhile(Char::isLetter)
+                if (verb.lowercase() !in singularCopulas ||
+                    (before.length > verb.length && !before[before.length-verb.length-1].isWhitespace())) return emptyList()
+                NEUT or NOM or SG_NOUN
+            }
+            else -> return emptyList()
+        }
+        if (mask and needed == needed) return emptyList()
+        fun path(word: String) = buildString(word.length) { for (c in word) append(BASE[ABC.indexOf(c)]) }
+        val seed = path(original)
+        return slate.drop(1).take(4).filter { word ->
+            if (word.length != seed.length+2 || !word.all(Char::isLowerCase)) return@filter false
+            val f = flags(word)
+            if (f and NOUN == 0 || f and needed != needed) return@filter false
+            val expanded = path(word)
+            (1 until seed.length).any { i -> expanded.removeRange(i,i+2) == seed }
+        }.distinct()
+    }
+
     companion object {
+        private val genitivePrepositions = setOf("do","od","bez","dla","według","wśród","obok","zamiast","oprócz","wobec")
+        private val possessives = setOf("moje","twoje","swoje","nasze","wasze")
+        private val singularCopulas = setOf("jest","było","będzie")
         const val NOUN = 2
         const val INFINITIVE = 4
         const val LOWER = 8

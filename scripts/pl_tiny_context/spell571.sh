@@ -8,7 +8,7 @@ adb install -t build/outputs/apk/debug/*x86_64*.apk
 python3 - <<'PY'
 import struct
 from pathlib import Path
-forms = ['który','żaba','dalej','pomóc','pomoc','za','kilka','minut','kot','koty','która','którą','pot','na','ma','ja','panie','psa','panią','pisanie','pisania','ba','NBA','NSA','mą','panien','panienko','podał','padał','podać','padać','przyjdę','przyjadę','pisał','pisać']
+forms = ['który','żaba','dalej','pomóc','pomoc','za','kilka','minut','kot','koty','która','którą','pot','na','ma','ja','panie','psa','panią','pisanie','pisania','ba','NBA','NSA','mą','panien','panienko','podał','padał','podać','padać','przyjdę','przyjadę','pisał','pisać','podanie','podania','rękę','tekę']
 data = struct.pack('<4sI4sII28x', b'CKDT',2,b'pl',len(forms),48)
 for i, word in enumerate(forms):
     raw = word.encode()
@@ -670,11 +670,12 @@ nodes=inspect('replacement retained comma')
 # These are measurements of the whole keyboard, distinct from the unit
 # tests that deliberately place the wrong form first before re-ranking.
 # Exercise Polish L-stroke on the plain Latin layout as well as C-acute.
-forms = ('podał','padał','podać','padać','przyjdę','przyjadę','pisał','pisać')
+forms = ('podał','padał','podać','padać','przyjdę','przyjadę','pisał','pisać','pisania','podanie','rękę','tekę')
 unavailable=[]
 for target in forms:
     clear_draft()
-    shell('input','text','teraz%s')
+    prefix={'pisania':'wracam do ', 'podanie':'to jest moje '}.get(target,'teraz ')
+    shell('input','text',prefix.replace(' ','%s'))
     nodes=inspect('before '+target)
     coords=[key(letter) for letter in target.translate(str.maketrans('łćę','lce'))]
     # The standard Android shell tool targets the displayed keyboard.
@@ -691,9 +692,9 @@ for target in forms:
     shell(' && '.join(commands))
     nodes=inspect('polyline '+target)
     actual=field().get('text','').strip()
-    visible=sorted(set(forms) & displayed(nodes))
+    visible=sorted((set(forms) | {'panie','panią','podania','pisanie'}) & displayed(nodes))
     print('CK611 stroke',target,'committed',repr(actual),'visible',visible,flush=True)
-    if not actual.startswith('teraz ') or len(actual)<=6 or not (target in visible or actual=='teraz '+target):
+    if not actual.startswith(prefix) or len(actual)<=len(prefix) or not (target in visible or actual==prefix+target):
         unavailable.append((target,actual,visible))
 assert not unavailable,unavailable
 # Check how the default Ctrl south-west action maps on this emulator.

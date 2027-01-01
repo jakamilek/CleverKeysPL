@@ -1504,7 +1504,8 @@ class SuggestionHandler(
         combinedPolish: Boolean = false,
         shortPolishHint: String? = null,
         polishStartKeys: String = "",
-        gestureEndpoints: GestureEndpoints? = null
+        gestureEndpoints: GestureEndpoints? = null,
+        polishCrossings: List<String> = emptyList()
     ) {
         // Swipe results replace whatever the bar shows — any next-word display state ends here,
         structuredCompletionOffer = null
@@ -1533,7 +1534,7 @@ class SuggestionHandler(
             allowAdjacentNumericPeriod = config.auto_space_before_suggestion,
             options = config.edit_behavior ?: EditBehaviorOptions())
 
-        val shortHint = shortPolishHint?.takeIf { word ->
+        fun allowedHint(word: String): Boolean =
             !passwordField && !shiftLocked && !config.herbert_live_enabled &&
                 config.swipe_engine_mode in setOf("polish_hybrid","geometric") && activeLanguageCode() == "pl" &&
                 ic != null && editorInfo != null && completionFieldAllowed(editorInfo) &&
@@ -1542,7 +1543,10 @@ class SuggestionHandler(
                 predictionCoordinator.getWordPredictor()?.let {
                     !it.isWordDisabled(word) && it.isInDictionary(word, false)
                 } == true
-        }
+        val shortHint = shortPolishHint?.takeIf(::allowedHint)
+        val crossings = if (combinedPolish && config.swipe_engine_mode == "polish_hybrid" && languages == null)
+            polishCrossings.take(2).filter { it.equals(shortHint,true) || allowedHint(it) }
+        else emptyList()
         if (predictions.isNullOrEmpty()) {
             // A shifted one-key stroke can miss both endpoint buckets. Offer an
             // append-only chip, never a correction of the preceding swipe.
@@ -1844,7 +1848,7 @@ class SuggestionHandler(
                         committedWord != null && !passwordField && !shiftLocked && !shiftActive &&
                         topLanguage == "pl" && barLanguages?.all { it == "pl" } != false &&
                         editorInfo != null && ReviewController.allowed(editorInfo) && hasReviewLine?.invoke() == true) {
-                        val slate = (listOf(committedWord) + rescoredPredictions.take(10))
+                        val slate = (listOf(committedWord) + crossings + rescoredPredictions.take(10))
                             .filter { it.length in 3..32 && it.all(Char::isLetter) }
                             .distinctBy { it.lowercase() }.take(5)
                         if (slate.firstOrNull() == committedWord) reviewSlate?.invoke(swipeReviewAt,slate)
@@ -2014,6 +2018,17 @@ class SuggestionHandler(
                         val form = barWords.firstOrNull { it.equals(shortHint,true) }
                             ?: if (shiftActive || autocapAtCursor) shortHint.replaceFirstChar { it.uppercaseChar() } else shortHint
                         PolishSuggestionOrder.move(form,minOf(2,barWords.size),barWords,barScores,barMetas)
+                    }
+                    if (crossings.isNotEmpty() && topLanguage == "pl" && barLanguages == null &&
+                        barWords.isNotEmpty() && barWords.size == barScores.size && barWords.size == barMetas.size &&
+                        barWords.first().equals(predictions.firstOrNull(),true)) {
+                        var slot = 1
+                        for (word in crossings) {
+                            if (barWords.first().equals(word,true)) continue
+                            val form = barWords.firstOrNull { it.equals(word,true) }
+                                ?: if (shiftActive || autocapAtCursor) word.replaceFirstChar { it.uppercaseChar() } else word
+                            PolishSuggestionOrder.move(form,slot++,barWords,barScores,barMetas)
+                        }
                     }
                     // Re-display the augmented+transformed correction list (D1: possessives persist in
                     // the final swipe bar).

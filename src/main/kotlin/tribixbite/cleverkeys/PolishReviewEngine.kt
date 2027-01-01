@@ -126,12 +126,18 @@ internal class PolishReviewEngine private constructor(private val context: Conte
                             val form = forms[span.start]
                             val at = scope.offset+range.first+from+span.start
                             val slate = swipes[at]?.takeIf { it.firstOrNull() == word }
-                            val vote = if (slate != null && matches.isNotEmpty() && result.known &&
+                            val expanded = if (slate != null && matches.isNotEmpty() && result.known)
+                                dictionary?.expandedNouns(part,span.start,slate).orEmpty().filter { engine.check(it,0).known }
+                            else emptyList()
+                            val vote = if (expanded.isEmpty() && slate != null && matches.isNotEmpty() && result.known &&
                                 word.all(Char::isLowerCase)) {
                                 val i = matches.indexOfFirst { it.range.first == span.start }
                                 contextVotes.preview(surfaces,i,slate.map { it.lowercase() })
                             } else null
-                            if (form != null && form != word && result.known && engine.check(form,0).known) {
+                            if (expanded.isNotEmpty()) {
+                                marks.add(ReviewEdit(at,word,expanded.first(),ReviewKind.ALTERNATIVE,
+                                    expanded,previewOnly=true))
+                            } else if (form != null && form != word && result.known && engine.check(form,0).known) {
                                 marks.add(ReviewEdit(at,word,form,ReviewKind.ALTERNATIVE,
                                     listOf(form) + result.replacements.filter { it != form },span.start in endingSites))
                             } else if (vote != null && engine.check(vote,0).known) {

@@ -108,13 +108,22 @@ class Grammar68Test {
     }
 
     @Test fun nounEvidenceForConfusableSwipes() {
-        for (word in listOf("panią","panie","panien","pani","pisanie","pisania","podanie","podania",
-                "rękę","tekę","pytanie","pytania","moje","twoje","jest","są")) {
-            val mask = forms.flags(word)
-            println("CK612 reading $word flags=$mask noun=" + (mask and PolishForms.NOUN != 0) +
-                " gen=" + (mask and PolishForms.GEN != 0) + " neut=" + (mask and PolishForms.NEUT != 0))
-            check(mask != 0) { word }
-        }
+        val genitives = listOf("panią","pisania","podania","pisanie","panie")
+        val neuters = listOf("panie","podanie","pisanie","pytanie","panią")
+        fun choices(before: String, slate: List<String>) =
+            forms.expandedNouns(before+slate.first(),before.length,slate)
+        check(choices("Wracam do ",genitives) == listOf("pisania","podania"))
+        check(choices("To jest moje ",neuters) == listOf("podanie","pisanie","pytanie"))
+        check(choices("To było nasze ",neuters) == listOf("podanie","pisanie","pytanie"))
+        for (prefix in listOf("Rozmawiam z ","Widzę ","Wracam do, ","do\n","samochodo "))
+            check(choices(prefix,genitives).isEmpty()) { prefix }
+        for (prefix in listOf("Te ","To są moje ","Dzień dobry, ","To jest, moje ","To jest\nmoje "))
+            check(choices(prefix,neuters).isEmpty()) { prefix }
+        check(choices("Wracam do ",listOf("pisania","podania")).isEmpty())
+        check(choices("Wracam do ",listOf("panią","pani","panien","pytanie")).isEmpty())
+        check(choices("To jest moje ",listOf("panie","zadanie","zdanie")).isEmpty())
+        check(choices("To jest moje ",listOf("panie")).isEmpty())
+        println("CK612 SGJP verified alternatives and abstentions")
         check(forms.flags("panią") and PolishForms.GEN == 0)
         check(forms.flags("panie") and PolishForms.NEUT == 0)
         check(forms.flags("podania") and PolishForms.GEN != 0)

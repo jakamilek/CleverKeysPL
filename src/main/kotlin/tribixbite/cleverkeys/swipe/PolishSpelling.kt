@@ -126,7 +126,7 @@ internal class PolishSpelling private constructor(
                 if (word.length >= 4) fold(word)?.let { path ->
                     val compact = collapse(path)
                     variants.remove(compact)
-                    if (path.length in 5..12 && compact == path && word.all { c -> c.isLowerCase() }) {
+                    if (path.length in 4..12 && compact == path && word.all { c -> c.isLowerCase() }) {
                         index.turns[index.used++] = (path.hashCode().toLong() shl 32) or i.toLong()
                     }
                 }
@@ -148,7 +148,9 @@ internal class PolishSpelling private constructor(
     private val turns = LongArray(base.size)
     private var used = 0
 
-    private fun reading(path: String): String? {
+    private fun reading(path: String): String? = ordinal(path).takeIf { it >= 0 }?.let { base.word(it) }
+
+    private fun ordinal(path: String): Int {
         val key = path.hashCode().toLong() shl 32
         var lo = 0
         var hi = used
@@ -160,9 +162,35 @@ internal class PolishSpelling private constructor(
         for (i in lo until minOf(lo+8,used)) {
             if ((turns[i] shr 32) != (key shr 32)) break
             val word = base.word(turns[i].toInt())
-            if (fold(word) == path) return word
+            if (fold(word) == path) return turns[i].toInt()
         }
-        return null
+        return -1
+    }
+
+    // Only change the first key. Compare the entire remaining stroke in
+    // folded key space, then take the accented surface from the same index.
+    private fun adjacentStart(raw: Line, words: List<String>, blocked: Set<String>): String? {
+        val path = fold(words.firstOrNull() ?: return null) ?: return null
+        if (path.length !in 4..12 || path in blocked || path != collapse(path)) return null
+        val current = ordinal(path)
+        if (current < 0 || !base.word(current).equals(words.first(),true)) return null
+        val start = path.first()-'a'
+        fun distance(i: Int) = hypot(x[i]-raw.samples[0],y[i]-raw.samples[1])
+        val down = distance(start)
+        if (down > 1.05f) return null
+        val tail = path.drop(1)
+        var best = Int.MAX_VALUE
+        for (i in x.indices) {
+            if (i == start || hypot(x[i]-x[start],y[i]-y[start]) !in 0.75f..1.26f || distance(i) > 1.1f) continue
+            val alt = ('a'+i)+tail
+            if (alt in blocked) continue
+            val id = ordinal(alt)
+            if (id < 0 || id >= best) continue
+            // A closer touch or a large gap in frequency rank is required.
+            if (distance(i)+0.15f >= down && (id+1)*10 > current+1) continue
+            if (ordinaryCost(raw,line(alt)) <= 0.70f) best = id
+        }
+        return if (best == Int.MAX_VALUE) null else base.word(best)
     }
 
     /** A single interior key may explain a deeper turn. Require the whole
@@ -246,7 +274,8 @@ internal class PolishSpelling private constructor(
     // A long segment may pass over two real letters with almost no turn.
     // Probe only paths on that segment, using the existing dictionary index.
     // Ambiguous paths supplement the strip, never the committed candidate.
-    private fun crossed(raw: Line, ordinary: List<String>, blocked: Set<String>): String? {
+    private fun crossed(raw: Line, ordinary: List<String>, blocked: Set<String>,
+                        alternatives: MutableList<String>?): String? {
         val endX = raw.samples[raw.samples.size-2]
         val endY = raw.samples.last()
         val end = nearest(endX,endY)[0]
@@ -290,7 +319,10 @@ internal class PolishSpelling private constructor(
                         val word = reading(alt) ?: continue
                         // Prefer a path that the decoder independently found further down.
                         val observed = ordinary.take(16).any { it.equals(word,true) }
-                        val score = ordinaryCost(raw,line(alt)) - if (observed) 0.12f else 0f
+                        val cost = ordinaryCost(raw,line(alt))
+                        if (alternatives != null && cost < 0.32f && alt !in blocked &&
+                            alternatives.size < 10 && word !in alternatives) alternatives.add(word)
+                        val score = cost - if (observed) 0.12f else 0f
                         if (score < best) {
                             best = score
                             result = word.takeUnless { alt in blocked }
@@ -583,7 +615,30 @@ internal class PolishSpelling private constructor(
         if (raw.length !in 2.5f..140f) return slate
         val ranked = if (hybrid) prefer(raw,coords,points,slate,blocked) else slate
         if (ranked.shortPolishHint != null) return ranked
-        val hint = suggestion(raw,coords,ranked.words,blocked) ?: return ranked
+        val alternatives = if (hybrid && slate.languages == null && ranked.words.isNotEmpty() &&
+            fold(ranked.words.first())?.let { it !in blocked } == true) ArrayList<String>(4) else null
+        val hint = suggestion(raw,coords,ranked.words,blocked,alternatives)
+        // A shorter reading can hide both long diagonals. Compare just the
+        // dictionary hits from the existing scan. Never promote over the seed.
+        if (alternatives != null && alternatives.size >= 2 && !Thread.currentThread().isInterrupted) {
+            for (i in alternatives.indices) for (j in i+1 until alternatives.size) {
+                val a = fold(alternatives[i]) ?: continue
+                val b = fold(alternatives[j]) ?: continue
+                val pos = parallelPair(a,b)
+                if (pos < 0 || ordinaryCost(line(a),line(b)) > 0.05f) continue
+                val first = alternatives[i]
+                val second = alternatives[j]
+                val swap = slowerAtBoth(points,coords,raw,a,b,pos) ||
+                    (hint == second && !slowerAtBoth(points,coords,raw,b,a,pos))
+                val pair = if (swap) listOf(second,first) else listOf(first,second)
+                return ranked.copy(shortPolishHint=pair.first(),polishCrossings=pair)
+            }
+        }
+        if (hint == null) {
+            if (alternatives == null || Thread.currentThread().isInterrupted) return ranked
+            val neighbor = adjacentStart(raw,ranked.words,blocked) ?: return ranked
+            return ranked.copy(shortPolishHint=neighbor)
+        }
         // A spelling variant may use a different key sequence from its
         // displayed word. Protect the literal form on every hint path.
         if (blocked.isNotEmpty() && fold(hint)?.let { collapse(it) in blocked } == true) return ranked
@@ -591,14 +646,14 @@ internal class PolishSpelling private constructor(
     }
 
     private fun suggestion(raw: Line, coords: FloatArray, ordinary: List<String>,
-                           blocked: Set<String>): String? {
+                           blocked: Set<String>, alternatives: MutableList<String>?): String? {
         var best = 0.45f
         for (i in 0 until minOf(ordinary.size,12)) {
             val path = fold(ordinary[i])?.let(::collapse) ?: continue
             if (path.length < 2) continue
             best = minOf(best,ordinaryCost(raw,line(path))-0.20f)
-            if (best <= 0f) return if (i < 3) crossed(raw,ordinary,blocked)
-                else turn(raw,ordinary,blocked) ?: crossed(raw,ordinary,blocked)
+            if (best <= 0f) return if (i < 3) crossed(raw,ordinary,blocked,alternatives)
+                else turn(raw,ordinary,blocked) ?: crossed(raw,ordinary,blocked,alternatives)
         }
         val starts = nearest(coords[0],coords[1])
         val ends = nearest(coords[coords.size-2],coords.last())
@@ -643,7 +698,7 @@ internal class PolishSpelling private constructor(
         // Compare with the best variant even when two spelling variants
         // tie. Their mutual ambiguity need not veto a better literal path.
         turn(raw,ordinary,blocked,if (winner == null) null else best)?.let { return it }
-        val result = winner ?: return crossed(raw,ordinary,blocked)
+        val result = winner ?: return crossed(raw,ordinary,blocked,alternatives)
         if (result.word.isEmpty() || result.path in blocked || next-best < GAP) return null
         return result.word
     }

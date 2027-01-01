@@ -484,7 +484,8 @@ class InputCoordinator(
         combinedPolish: Boolean = false,
         shortPolishHint: String? = null,
         polishStartKeys: String = "",
-        gestureEndpoints: GestureEndpoints? = null
+        gestureEndpoints: GestureEndpoints? = null,
+        polishCrossings: List<String> = emptyList()
     ) {
         if (closed) return
         // Keep the fields in sync with the request-carried state (single source of truth for the
@@ -500,7 +501,7 @@ class InputCoordinator(
         }
         delegate.handleSwipePredictionResults(
             predictions, scores, ic, editorInfo, resources, shiftActive, shiftLocked, this, origin,
-            languages, polishForms, polishCasePicker, combinedPolish, shortPolishHint, polishStartKeys, gestureEndpoints
+            languages, polishForms, polishCasePicker, combinedPolish, shortPolishHint, polishStartKeys, gestureEndpoints, polishCrossings
         )
     }
 
@@ -747,7 +748,8 @@ class InputCoordinator(
                     combinedPolish = result.combinedPolish,
                     shortPolishHint = result.shortPolishHint,
                     polishStartKeys = result.polishStartKeys,
-                    gestureEndpoints = result.gestureEndpoints
+                    gestureEndpoints = result.gestureEndpoints,
+                    polishCrossings = result.polishCrossings
                 )
             } else if (BuildConfig.ENABLE_VERBOSE_LOGGING) {
                 android.util.Log.d(TAG, "Dropping geometric decode: input field changed since swipe")
