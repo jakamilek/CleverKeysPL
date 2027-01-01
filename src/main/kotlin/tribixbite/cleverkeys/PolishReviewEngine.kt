@@ -59,6 +59,12 @@ internal class PolishReviewEngine private constructor(private val context: Conte
         return forms + selected
     }
 
+    private val syntax by lazy {
+        runCatching { context.assets.open("pl_spell/syntax615.tsv").bufferedReader().use {
+            PolishSyntax615(it.readText())
+        } }.getOrNull()
+    }
+
     private val contextVotes by lazy { ReviewV5(context.assets.open("pl_tiny/v5.bin")) }
     private val tokens = Regex("[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]+")
 
@@ -78,7 +84,7 @@ internal class PolishReviewEngine private constructor(private val context: Conte
                 val useClauses = Build.VERSION.SDK_INT >= 31 && context.getSharedPreferences(
                     PolishWordContext.PREFS,Context.MODE_PRIVATE).getBoolean(PolishWordContext.ENABLED,false)
                 val ranges = ReviewScope.parts(scope.text)
-                if (dictionary == null || endings == null || (useClauses && classifier == null)) partial = true
+                if (dictionary == null || endings == null || (useClauses && (classifier == null || syntax == null))) partial = true
                 // Newest first for responsiveness on a large initial paste.
                 for (range in ranges.asReversed()) {
                     if (Thread.currentThread().isInterrupted) return ReviewReport(emptyList(),true)
@@ -106,7 +112,11 @@ internal class PolishReviewEngine private constructor(private val context: Conte
                         }
                         val part = sentence.substring(from,until)
                         if (dictionary != null && useClauses) {
-                            val clauses = ReviewPolishClause.edits(part,scope.offset+range.first+from) { word ->
+                            val clauses = ReviewPolishClause.withSubject(part,scope.offset+range.first+from,
+                                subject = { word ->
+                                    val f = dictionary.flags(word)
+                                    f and PolishForms.NOM != 0 && f and (PolishForms.INST or PolishForms.GEN) == 0
+                                }) { word ->
                                 val flags = dictionary.flags(word)
                                 flags and (PolishForms.SG_VERB or PolishForms.PL_VERB) != 0 &&
                                     flags and PolishForms.NOUN == 0
@@ -129,7 +139,12 @@ internal class PolishReviewEngine private constructor(private val context: Conte
                             val expanded = if (slate != null && matches.isNotEmpty() && result.known)
                                 dictionary?.expandedNouns(part,span.start,slate).orEmpty().filter { engine.check(it,0).known }
                             else emptyList()
-                            val vote = if (expanded.isEmpty() && slate != null && matches.isNotEmpty() && result.known &&
+                            val contextual = if (slate != null && dictionary != null && matches.isNotEmpty() &&
+                                result.known && expanded.isEmpty()) {
+                                val i = matches.indexOfFirst { it.range.first == span.start }
+                                syntax?.gesture(part,matches,i,slate,dictionary)
+                            } else null
+                            val vote = contextual ?: if (expanded.isEmpty() && slate != null && matches.isNotEmpty() && result.known &&
                                 word.all(Char::isLowerCase)) {
                                 val i = matches.indexOfFirst { it.range.first == span.start }
                                 contextVotes.preview(surfaces,i,slate.map { it.lowercase() })
@@ -146,6 +161,10 @@ internal class PolishReviewEngine private constructor(private val context: Conte
                             } else if (slate == null && result.typo && result.replacements.isNotEmpty()) {
                                 marks.add(ReviewEdit(at,word,result.replacements.first(),ReviewKind.SPELLING,result.replacements))
                             }
+                        }
+                        if (dictionary != null && useClauses) syntax?.let { index ->
+                            val proposals = PolishLanguage615.edits(part,base,dictionary,index)
+                            PolishLanguage615.merge(marks,proposals)
                         }
                         from = until
                         if (marks.size >= 256) break
@@ -171,7 +190,8 @@ internal class PolishReviewEngine private constructor(private val context: Conte
                         } ?: continue
                         for (hint in hints) {
                             val at = scope.offset+range.first+hint.start
-                            if (marks.none { it.start == at }) marks.add(hint.copy(start=at))
+                            if (marks.none { at in it.start until it.start+maxOf(1,it.old.length) })
+                                marks.add(hint.copy(start=at))
                         }
                     }
                 }

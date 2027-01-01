@@ -130,26 +130,101 @@ class Grammar68Test {
         check(forms.flags("podanie") and PolishForms.NEUT != 0)
     }
 
-    @Test fun readingsForAgreementAndContext() {
-        val samples = listOf("dzieci bawi bawią pies biegnie biegną ludzie idzie idą chłopcy dziewczynki",
-            "dobrym kolega kolegą dobry kolegę piękna piękną kobietę zły drogą droga drogę",
-            "warszawa warszawy warszawą bydgoszcz bydgoszczy kraków krakowa polska polski",
-            "kamil kamila sąsiad deszcz padał podał pisał ulice były mokre chleb mleko masło ser",
-            "pisanie podanie pracę rękę trzymając powoli wróciwszy że ze wiem mi mnie dziś napewno")
-        for (row in samples) println("CK615 readings "+row.split(" ").joinToString { it+"="+forms.flags(it) })
-        val context = ReviewV5(tiny.resolve("v5.bin").inputStream())
-        val score = ReviewV5::class.java.getDeclaredMethod("score",List::class.java,Int::class.javaPrimitiveType,String::class.java)
-        score.isAccessible = true
-        for ((sentence,choices) in listOf(
-                "x mi rękę" to "pisał padał podał", "x deszcz" to "pisał padał podał",
-                "x do mnie wczoraj" to "pisał padał podał", "złożyłem x o pracę" to "pisanie podanie",
-                "lubię x wiadomości" to "pisanie podanie")) {
-            val words = sentence.split(" ")
-            println("CK615 context "+sentence+" "+choices.split(" ").map { w ->
-                val row = words.map { if (it == "x") w else it }
-                row.indices.map { score.invoke(context,row,it,row[it]) }
-            })
+    @Test fun sentenceRulesAndRestoration() {
+        val index = PolishSyntax615(dir.resolve("syntax615.tsv").readText())
+        val prefix = "Start.\n"
+        val pairs = listOf(
+            "Jadę do Warszawa." to "Jadę do Warszawy.",
+            "Jadę do Kraków." to "Jadę do Krakowa.",
+            "Mieszkam w warszawie." to "Mieszkam w Warszawie.",
+            "Rozmawiam z dobrym kolega." to "Rozmawiam z dobrym kolegą.",
+            "Widzę piękna kobietę." to "Widzę piękną kobietę.",
+            "Dzieci bawi się na dworze." to "Dzieci bawią się na dworze.",
+            "Dzieci idzie do domu." to "Dzieci idą do domu.",
+            "To nieprawidłowe." to "To nieprawidłowe.",
+            "Niewiem jak wrócić." to "Nie wiem jak wrócić.",
+            "To nie dobry pomysł." to "To niedobry pomysł.",
+            "Dla mi to ważne." to "Dla mnie to ważne.",
+            "Wracam do do domu." to "Wracam do domu.",
+            "Podaj mi mi wodę." to "Podaj mi wodę.",
+            "Rozmawia że mną." to "Rozmawia ze mną.",
+            "To prof Kowalski." to "To prof. Kowalski.",
+            "To art 15." to "To art. 15.",
+            "Było 29 lutego 2024r i 5km." to "Było 29 lutego 2024 r. i 5 km.",
+            "Masa 2,5kg." to "Masa 2,5 kg.",
+            "Waga 5kg i 3kg." to "Waga 5 kg i 3 kg.")
+        val controls = listOf("Pomóż mi proszę.", "Rozmawiam ze znajomym.", "Jadę do Warszawy.",
+            "Dzieci bawią się na dworze.", "Dziecko bawi się.", "Do miłego zobaczenia.",
+            "Dzieci nauczyciel uczy.", "Ten dom jest bardzo bardzo duży.", "Wiem że wracasz.",
+            "To nie dobry lecz zły wybór.", "Nie wolno.", "Nie wiem.", "Niedziela.",
+            "To jest 29 lutego 2023r.", "https://test.pl/5km", "a@5km.pl", "Kod X5kg.",
+            "Mam 5 m.", "Piszemy w domu.", "Na pewno.", "Moje miasto.", "To jest to.")
+        val failures = mutableListOf<String>()
+        for ((raw,expected) in pairs + controls.map { it to it }) {
+            val marks = PolishLanguage615.edits(raw,prefix.length,forms,index)
+            val s = prefix+raw
+            val doc = ReviewText(s,s.length,s.length)
+            val result = doc.edit(marks)
+            if (result.text != prefix+expected) failures.add("$raw -> ${result.text.drop(prefix.length)}")
+            check(marks.all { it.previewOnly && ReviewOps.valid(doc,it) })
+            check(result.end == result.text.length)
+            for (e in marks) {
+                val changed = checkNotNull(ReviewOps.replace(doc,e,e.replacement,false))
+                val undo = e.copy(old=e.replacement,replacement=e.old)
+                check(ReviewOps.replace(changed,undo,e.old,false) == doc)
+                if (ReviewOps.phrase(e)) check(ReviewOps.replace(doc,e,"x",false) == null)
+            }
         }
+        println("CK615 language "+(pairs.size+controls.size)+" errors "+failures)
+        check(failures.isEmpty()) { failures }
+    }
+
+    @Test fun syntaxAndCommasTogether() {
+        val index = PolishSyntax615(dir.resolve("syntax615.tsv").readText())
+        val examples = listOf("Padał deszcz, ulice były mokre.", "Kupiłem chleb, mleko, masło i ser.",
+            "Kamil, mój sąsiad, kupił samochód.", "Ten samochód, moim zdaniem, jest za drogi.",
+            "Szedłem powoli, trzymając ręce w kieszeniach.", "Kupię albo samochód, albo motocykl.",
+            "Wiem, że jeśli przyjedziesz, wszystko się uda.", "Droga, którą jechałem, była pusta.",
+            "To mój sąsiad kupił samochód.", "Kupiłem chleb i mleko.", "Czekam na autobus.",
+            "Stoję przed domem i patrzę w niebo.", "Jest silny jak niedźwiedź.")
+        val failures = mutableListOf<String>()
+        for (reference in examples) for (raw in listOf(reference,reference.replace(",","")).distinct()) {
+            val marks = mutableListOf<ReviewEdit>()
+            PolishPunctuation.analyze(raw,0,forms::flags).apply(marks)
+            val result = ReviewText(raw,raw.length,raw.length).edit(marks)
+            if (result.text != reference) failures.add("$raw -> ${result.text}")
+        }
+        val raw = "Wiem że dzieci bawi się na dworze."
+        val merged = mutableListOf<ReviewEdit>()
+        PolishLanguage615.merge(merged,PolishLanguage615.edits(raw,0,forms,index))
+        PolishPunctuation.analyze(raw,0,forms::flags).apply(merged)
+        val result = ReviewText(raw,raw.length,raw.length).edit(merged)
+        if (result.text != "Wiem, że dzieci bawią się na dworze.") failures.add(result.text)
+        println("CK615 punctuation errors "+failures)
+        check(failures.isEmpty()) { failures }
+    }
+
+    @Test fun contextualSlates() {
+        val index = PolishSyntax615(dir.resolve("syntax615.tsv").readText())
+        val verbs = listOf("Pisał","Podał","Padał")
+        val results = mutableListOf<String>()
+        for ((raw,slate,target) in listOf(
+            Triple("Pisał mi rękę.",verbs,"Podał"),
+            Triple("Padał mi rękę.",verbs.reversed(),"Podał"),
+            Triple("Podał deszcz.",listOf("Podał","Padał"),"Padał"),
+            Triple("Podał śnieg.",listOf("Podał","Padał"),"Padał"),
+            Triple("Podał mi list.",listOf("Podał","Pisał"),null),
+            Triple("Pisał do mnie wczoraj.",verbs,null),
+            Triple("Pisał mi rękę.",listOf("Pisał","Padał"),null),
+            Triple("Pisał, mi rękę.",verbs,null),
+            Triple("Złożyłem pisanie o pracę.",listOf("pisanie","podanie"),"podanie"),
+            Triple("Lubię pisanie wiadomości.",listOf("pisanie","podanie"),null))) {
+            val ms = Regex("""\p{L}+""").findAll(raw).toList()
+            val out = index.gesture(raw,ms,ms.indexOfFirst { it.value == slate.first() },slate,forms)
+            if (out != target) results.add("$raw -> $out")
+        }
+        println("CK615 gesture errors "+results)
+        check(results.isEmpty()) { results }
     }
 
     @Test fun morphology() {

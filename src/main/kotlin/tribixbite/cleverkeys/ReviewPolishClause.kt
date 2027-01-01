@@ -12,7 +12,10 @@ internal object ReviewPolishClause {
         "jeszcze","też","teraz","jutro","wczoraj","dzisiaj","dziś","chyba","jednak")
     private val personal = Regex(""".{2,}(?:łem|łam|łeś|łaś|liśmy|łyśmy|liście|łyście)""")
 
-    fun edits(text: String, base: Int, verb: (String) -> Boolean): List<ReviewEdit> {
+    fun edits(text: String, base: Int, verb: (String) -> Boolean) = withSubject(text,base,{ false },verb)
+
+    fun withSubject(text: String, base: Int, subject: (String) -> Boolean,
+                    verb: (String) -> Boolean): List<ReviewEdit> {
         val out = ArrayList<ReviewEdit>()
         for (m in marker.findAll(text)) {
             val at = m.range.first
@@ -29,7 +32,7 @@ internal object ReviewPolishClause {
                 val end = word.range.last+1
                 if (right.getOrNull(end)?.let { !it.isWhitespace() && it !in ",.!?…;" } == true) break
                 val w = word.value
-                if (w !in lead) {
+                if (w !in lead && !(i == 0 && subject(w))) {
                     predicate = personal.matches(w) || (w.length >= 3 && verb(w))
                     break
                 }

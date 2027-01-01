@@ -572,6 +572,15 @@ for raw,expected in [
     nodes=inspect('predicate and question boundary')
     verify(expected)
     print('CK69 Android verified',expected)
+# Confirm both a displaced phrase and an inflected word survive the
+# Binder round trip. A preview must not modify the editor on its own.
+for raw,expected in [('do Warszawa.', 'Warszawy'), ('masa 5kg.', '5 kg')]:
+    clear_draft()
+    shell('input','text',raw.replace(' ','%s'))
+    nodes=inspect('contextual review v6.15')
+    verify(raw)
+    candidate=row(nodes,expected)
+    print('CK615 Android proposal',candidate.get('text'),flush=True)
 # Manual punctuation still enables Shift on the next key.
 clear_draft()
 # Inject the draft, then tap Space through the IME. ADB input text bypasses

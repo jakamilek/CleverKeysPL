@@ -47,6 +47,70 @@ def morphology(tag, common):
             'impt': 1 << 21, 'adv': 1 << 22, 'prep': 1 << 23}.get(t[0], 0)
 
 
+def syntax(path):
+    """Keep actual lemma links, which the union of form flags cannot recover."""
+    places = set()
+    names, verbs = defaultdict(dict), defaultdict(dict)
+    roles = {}
+    # Semantic classes apply to whole paradigms. No surface-to-surface
+    # replacement table. Only disambiguate candidates from the same stroke.
+    groups = {
+        'motion': 'padać spaść sypać prószyć lać siąpić kropić zacinać',
+        'transfer': 'dać podać przekazać oddać wręczyć przynieść dostarczyć wrzucić przesłać wysłać',
+        'message': 'pisać napisać odpisać zapisać wysłać odczytać przeczytać dyktować',
+        'submit': 'złożyć składać wnieść rozpatrzyć podpisać przesłać odrzucić przyjąć zatwierdzić',
+        'weather': 'deszcz śnieg grad mżawka ulewa krupa śnieżyca szron',
+        'physical': 'ręka dłoń ramię noga piłka klucz torba kubek woda butelka książka talerz kurtka',
+        'document': 'podanie wniosek prośba skarga dokument pozew zaświadczenie reklamacja pismo',
+        'text': 'wiadomość list tekst odpowiedź email wiersz artykuł notatka zdanie słowo',
+    }
+    by_lemma = defaultdict(set)
+    for group, words in groups.items():
+        for lemma in words.split():
+            by_lemma[lemma].add(group)
+    accepted = re.compile('['+ABC+']{3,40}').fullmatch
+    def add(row, key, value):
+        if key not in row:
+            row[key] = value
+        elif row[key] != value:
+            row[key] = None
+    with gzip.open(path, 'rt', encoding='utf-8-sig') as source:
+        for line in source:
+            fields = line.rstrip('\n').split('\t', 3)
+            if len(fields) < 3:
+                continue
+            word, ident, tag = fields[:3]
+            if not tag.startswith(('subst:', 'fin:', 'praet:', 'inf:')):
+                continue
+            lemma = ident.split(':')[0]
+            if not accepted(word.lower()):
+                continue
+            if lemma in by_lemma and word.islower():
+                roles.setdefault(word, set()).update(by_lemma[lemma])
+            if tag.startswith('subst:sg:') and word.istitle() and lemma.istitle():
+                if len(fields) == 4 and 'geograf' in fields[3]:
+                    places.add(ident)
+                for case in tag.split(':')[2].split('.'):
+                    if case in ('nom','gen','loc'):
+                        add(names[ident], case, word.lower())
+            if tag.startswith('fin:') and ':ter:' in tag and word.islower():
+                add(verbs[ident], tag.split(':')[1], word)
+    pairs = {}
+    for table, a, b, prefix in ((names,'nom','gen','G'),(names,'nom','loc','L'),(verbs,'sg','pl','V')):
+        for ident, row in table.items():
+            if row.get(a) and row.get(b):
+                add(pairs, prefix+row[a], row[b])
+                if prefix in ('G','L') and row[a] != row[b] and len(row[a]) >= 6 and ident in places:
+                    pairs['C'+prefix+row[b]] = '1'
+    pairs.update(('R'+key, ','.join(sorted(value))) for key,value in roles.items())
+    # Sorted lines let Android look up a key without allocating a large map.
+    data = ''.join(key+'\t'+value+'\n' for key,value in sorted(pairs.items())
+                   if value and key[1:] != value).encode('utf-8')
+    print('CK615 inflection',len(data),hashlib.sha256(data).hexdigest(),
+          {k:pairs.get(k) for k in ('Gwarszawa','Lwarszawa','CLwarszawie','Vbawi','Rpadał','Rpodał','Rdeszcz','Rpodanie')})
+    (ROOT/'syntax615.tsv').write_bytes(data)
+
+
 def dictionary(path):
     # Alphabet codes are 1..35. Terminal flags distinguish common nouns
     # and infinitives. All other readings still protect valid spellings.
@@ -292,4 +356,6 @@ if __name__ == '__main__':
         dev = download(folder,'dev',CORPUS+'dev.conllu','70cd9b0b6360caa806e4c9380cdb5201f7419038832bf9d080051d4a143b1443')
         continuations(corpus(train))
         fit(list(corpus(train)),list(corpus(dev)))
-        dictionary(download(folder,'sgjp.gz',SOURCE,'756a395fe4ad771ad76eb2de8066010af304da15e3c85aa67003090c80af15f9'))
+        source = download(folder,'sgjp.gz',SOURCE,'756a395fe4ad771ad76eb2de8066010af304da15e3c85aa67003090c80af15f9')
+        syntax(source)
+        dictionary(source)

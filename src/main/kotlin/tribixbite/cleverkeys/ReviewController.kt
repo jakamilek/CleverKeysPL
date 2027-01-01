@@ -136,7 +136,7 @@ internal class ReviewController(
         val key = ++token
         picked = e
         line?.select(e)
-        if (ReviewOps.isWord(e)) {
+        if (ReviewOps.isWord(e) && !ReviewOps.phrase(e)) {
             task?.cancel(true)
             task = executor.submit {
                 val options = runCatching { alternatives(e) }.getOrDefault(emptyList())
@@ -172,14 +172,14 @@ internal class ReviewController(
     /** Selection is local until submission. No long-lived selection in the host app. */
     fun typeWord(text: String): Boolean {
         val e = picked ?: return false
-        if (!ReviewOps.isWord(e) || !text.all(Char::isLetter)) { deselect(); return false }
+        if (ReviewOps.phrase(e) || !ReviewOps.isWord(e) || !text.all(Char::isLetter)) { deselect(); return false }
         choose(e,text,true)
         return true
     }
 
     fun captureSwipe(): ((List<String>) -> Unit)? {
         val e = picked ?: return null
-        if (!ReviewOps.isWord(e)) { deselect(); return null }
+        if (ReviewOps.phrase(e) || !ReviewOps.isWord(e)) { deselect(); return null }
         val id = ++token
         return swipe@{ words ->
             if (id != token || closed) return@swipe

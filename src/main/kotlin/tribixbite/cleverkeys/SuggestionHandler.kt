@@ -1845,7 +1845,8 @@ class SuggestionHandler(
                     )
 
                     if (swipeAccepted && wasSwipeAutoInsert && swipeReviewAt >= 0 &&
-                        committedWord != null && !passwordField && !shiftLocked && !shiftActive &&
+                        committedWord != null && !passwordField && !shiftLocked &&
+                        (!shiftActive || swipeReviewAt == 0 || abbreviationPrefix != null && initialForSwipe(abbreviationPrefix)) &&
                         topLanguage == "pl" && barLanguages?.all { it == "pl" } != false &&
                         editorInfo != null && ReviewController.allowed(editorInfo) && hasReviewLine?.invoke() == true) {
                         val slate = (listOf(committedWord) + crossings + rescoredPredictions.take(10))

@@ -78,7 +78,7 @@ internal class ReviewHistory {
 
     private fun valid(doc: ReviewText, e: ReviewEdit): Boolean {
         if (!ReviewOps.valid(doc,e)) return false
-        if (e.kind == ReviewKind.ABBREVIATION) return true
+        if (e.kind == ReviewKind.ABBREVIATION || ReviewOps.phrase(e)) return true
         if (ReviewOps.isWord(e)) return e.old.all(Char::isLetter)
         val before = doc.text.getOrNull(e.start-1)
         val after = doc.text.getOrNull(e.start+e.old.length)

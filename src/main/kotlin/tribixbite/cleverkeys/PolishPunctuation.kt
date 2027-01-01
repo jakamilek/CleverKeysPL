@@ -162,9 +162,14 @@ internal object PolishPunctuation {
                 if (l in equal && (0 until i-1).any { w[it] == x }) veto(i-1)
                 if (x in time || conditional.matches(x)) {
                     val p = first(i+1,i+7) ?: return
-                    val q = first(p+1,p+4) ?: return
+                    val q = first(p+1,p+4) ?: (p+3).takeIf { k ->
+                        word(p+1) in setOf("wszystko","nic","to") && word(p+2) in setOf("się","nie") &&
+                            closed(k) && has(k,PolishForms.SG_VERB or PolishForms.PL_VERB)
+                    } ?: return
                     if (w[p] !in auxiliary && simple(p+1,q) &&
-                        (q == p+1 || q == p+2 && word(p+1) == "nie")) {
+                        (q == p+1 || q == p+2 && word(p+1) == "nie" ||
+                         q == p+3 && w[p+1] in setOf("wszystko","nic","to") &&
+                            w[p+2] in setOf("się","nie") && !comma[q])) {
                         if (l == "że" || l == "iż" || l == "a") offer(i-1,false)
                         offer(p+1,false)
                     }
@@ -255,7 +260,7 @@ internal object PolishPunctuation {
             }
             if (a > 0 && !joined && head != null && last(0,head) == null && simple(head+1,a) && complete &&
                 (i+1 until n).none { comma[it] || w[it] in boundaries || pred(it) }) {
-                if (a == head+1 || prev == "się" || a == head+2 && noun(a-1))
+                if (a == head+1 || prev == "się" || a == head+2 && (noun(a-1) || has(a-1,PolishForms.ADVERB)))
                     offer(a,a != head+1 && prev != "się")
             }
         }
@@ -354,6 +359,43 @@ internal object PolishPunctuation {
                 for (gap in i+2 until end) offer(gap,true)
         }
 
+        // Two separate subjects, an apposition, or another independent
+        // predicate. These boundaries need confirmation even with SGJP.
+        private fun independent(i: Int) {
+            if (!complete || i == 0 || !closed(i)) return
+            val nominal = has(i,PolishForms.NOM) && noun(i) && !prep(i) && !pred(i) &&
+                !has(i,PolishForms.ADJ) && w[i] !in boundaries
+            if (i == 1 && capital(0) && w[0] !in setOf("to","ten","ta","te","tam","czy","tylko","tutaj") && !pred(0) && !prep(0) &&
+                w[i] in setOf("mój","moja","nasz","nasza","twój","twoja","wasz","wasza") &&
+                has(i+1,PolishForms.NOM) && !has(i+1,PolishForms.ADJ) &&
+                pred(i+2) && !has(i+2,PolishForms.IMPERATIVE) && !comma[i+1] &&
+                (has(0,PolishForms.NOM) || f[0] != 0 && !has(0,PolishForms.LOWER)))
+                span(i,i+2,true)
+            if (comma[i] || w[i-1] in boundaries || prep(i-1)) return
+            val left = last(i-9,i) ?: return
+            if (w[left] in auxiliary || !simple(left+1,i) || (0 until i).any { sub(it) || w[it] in rel }) return
+            val neg = w[i] == "nie"
+            val right = if (neg) i+1 else i
+            if (pred(right) && closed(right) && right > left+1 && !comma[right] &&
+                !has(right,PolishForms.INFINITIVE) && w[i-1] !in setOf("nie","by","aby") &&
+                (neg && (has(right,PolishForms.IMPERATIVE) && has(left,PolishForms.IMPERATIVE) ||
+                        past.matches(w[left]) && past.matches(w[right])) ||
+                    i > left+1 && personal.matches(w[left]) && personal.matches(w[right]) ||
+                    i > left+1 && past.matches(w[left]) && past.matches(w[right]) &&
+                        word(right+1) == "się" && !comma[right+1] && noun(i-1)))
+                offer(i,true)
+            if (i <= left+1 || !nominal || !noun(i-1) ||
+                !(pred(i+1) || word(i+1) in setOf("był","była","było","byli","były")) || comma[i+1] ||
+                !closed(i+1) || has(i,PolishForms.GEN) || has(i-1,PolishForms.ADJ) ||
+                has(i+1,PolishForms.IMPERATIVE) || !past.matches(w[i+1])) return
+            // A number switch is a useful discriminator for adjacent nouns.
+            val leftPlural = has(left,PolishForms.PL_VERB)
+            val rightPlural = has(i+1,PolishForms.PL_VERB)
+            if (leftPlural != rightPlural && has(i,if (rightPlural) PolishForms.PL_NOUN else PolishForms.SG_NOUN) &&
+                (has(left,PolishForms.SG_VERB or PolishForms.PL_VERB) || past.matches(w[left])))
+                offer(i,true)
+        }
+
         private fun protect(i: Int) {
             if (i == 0) return
             val x = w[i]
@@ -387,6 +429,7 @@ internal object PolishPunctuation {
                 aside(i)
                 enumeration(i)
                 series(i)
+                independent(i)
                 protect(i)
             }
         }

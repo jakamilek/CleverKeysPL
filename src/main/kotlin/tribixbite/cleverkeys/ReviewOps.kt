@@ -3,6 +3,12 @@ package tribixbite.cleverkeys
 internal object ReviewOps {
     fun isWord(e: ReviewEdit) = e.kind == ReviewKind.SPELLING || e.kind == ReviewKind.ALTERNATIVE
 
+    fun phrase(e: ReviewEdit) = e.kind == ReviewKind.ALTERNATIVE && e.previewOnly &&
+        (!e.old.all(Char::isLetter) || !e.replacement.all(Char::isLetter))
+
+    private fun phrasePart(s: String) = s.length in 1..48 && s.first().isLetterOrDigit() &&
+        s.last() != ' ' && "  " !in s && s.all { it.isLetterOrDigit() || it in " .,/°" }
+
     // Preserve the live swipe strip only for a verified punctuation change
     // strictly before the same complete token at the end of the editor.
     fun keepsSwipe(before: ReviewText, after: ReviewText, word: String): Boolean {
@@ -47,6 +53,12 @@ internal object ReviewOps {
                 doc.text.getOrNull(edit.start-1)?.isLetter() == true &&
                 (after == null || after.isWhitespace())
         }
+        if (phrase(edit)) {
+            val end = edit.start+edit.old.length
+            return phrasePart(edit.old) && phrasePart(edit.replacement) &&
+                doc.text.getOrNull(edit.start-1)?.isLetterOrDigit() != true &&
+                doc.text.getOrNull(end)?.isLetterOrDigit() != true
+        }
         if (!isWord(edit)) return true
         val end = edit.start+edit.old.length
         return edit.old.isNotEmpty() && doc.text.getOrNull(edit.start-1)?.isLetter() != true &&
@@ -54,7 +66,10 @@ internal object ReviewOps {
     }
 
     fun replace(doc: ReviewText, edit: ReviewEdit, value: String, typing: Boolean): ReviewText? {
-        if (!valid(doc,edit) || value.length > 48 || (isWord(edit) && !value.all(Char::isLetter))) return null
+        if (!valid(doc,edit) || value.length > 48) return null
+        if (phrase(edit)) {
+            if (typing || value != edit.replacement) return null
+        } else if (isWord(edit) && !value.all(Char::isLetter)) return null
         if (edit.kind == ReviewKind.TERMINAL && value != edit.replacement) return null
         val result = doc.edit(listOf(edit.copy(replacement=value)))
         if (result.text.length > ReviewScope.MAX) return null

@@ -803,8 +803,13 @@ class CleverKeysService : InputMethodService(),
                             edit.replacement,edit.choices,predictor)
                     },
                     { edit ->
-                        predCoordinator?.getDictionaryManager()?.isUserWordIgnoringCase(edit.old) != true &&
-                            predCoordinator?.getWordPredictor()?.isWordDisabled(edit.replacement) != true
+                        val custom = predCoordinator?.getDictionaryManager()
+                        val predictor = predCoordinator?.getWordPredictor()
+                        if (ReviewOps.phrase(edit)) {
+                            edit.old.split(' ').none { custom?.isUserWordIgnoringCase(it) == true } &&
+                                edit.replacement.split(' ').none { predictor?.isWordDisabled(it) == true }
+                        } else custom?.isUserWordIgnoringCase(edit.old) != true &&
+                            predictor?.isWordDisabled(edit.replacement) != true
                     })
                 _keyeventhandler.reviewTyping = { review?.typeWord(it) == true }
                 _inputCoordinator.reviewSwipe = { review?.captureSwipe() }

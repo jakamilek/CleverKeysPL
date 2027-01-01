@@ -141,3 +141,216 @@ internal class PolishForms(input: ByteBuffer, private val exact: Set<String>) {
         }
     }
 }
+
+/** Compact companion to the flags trie. Generated from the same SGJP release.
+ * Only loaded by the opt-in spelling process. No mutable document state. */
+internal class PolishSyntax615(private val data: String) {
+    private val offsets = IntArray(data.count { it == '\n' }+1).also { a ->
+        require(a.size in 2..1_000_000 && data.endsWith('\n'))
+        for (i in 1 until a.size) a[i] = data.indexOf('\n',a[i-1])+1
+    }
+    fun get(key: String): String? {
+        var a = 0
+        var b = offsets.lastIndex
+        while (a < b) {
+            val m = (a+b) ushr 1
+            val start = offsets[m]
+            val split = data.indexOf('\t',start)
+            val delta = data.substring(start,split).compareTo(key)
+            if (delta == 0) return data.substring(split+1,offsets[m+1]-1)
+            if (delta < 0) a = m+1 else b = m
+        }
+        return null
+    }
+
+    // Only reconsider the original slate after the writer supplies context.
+    // Abstain on ties, mismatched parts of speech and explicit punctuation.
+    fun gesture(text: String, ms: List<MatchResult>, i: Int, choices: List<String>,
+                forms: PolishForms): String? {
+        if (i !in ms.indices || choices.size < 2 || choices.first() != ms[i].value) return null
+        val old = choices.first()
+        if (old.drop(1).any(Char::isUpperCase) || old.first().isUpperCase() && i != 0) return null
+        fun word(j: Int): String {
+            if (j !in ms.indices) return ""
+            for (p in minOf(i,j) until maxOf(i,j))
+                if (text.substring(ms[p].range.last+1,ms[p+1].range.first) != " ") return ""
+            return ms[j].value.lowercase()
+        }
+        fun role(w: String) = get("R"+w)?.split(',').orEmpty()
+        val left = role(word(i-1))
+        val r = word(i+1)
+        val recipient = r in listOf("mi","ci","mu","jej","nam","wam","im","mnie","sobie")
+        val item = word(if (recipient) i+2 else i+1)
+        val obj = role(item)
+        val wanted = when {
+            "submit" in left && r == "o" && forms.flags(word(i+2)) and PolishForms.ACC != 0 -> "document"
+            "weather" in obj && !recipient && forms.flags(item) and PolishForms.NOM != 0 -> "motion"
+            recipient && "physical" in obj && forms.flags(item) and PolishForms.ACC != 0 -> "transfer"
+            "text" in obj && !recipient && forms.flags(item) and PolishForms.ACC != 0 -> "message"
+            else -> return null
+        }
+        val original = old.lowercase()
+        val kind = if (wanted == "document") PolishForms.ACC else
+            forms.flags(original) and (PolishForms.SG_VERB or PolishForms.PL_VERB or PolishForms.INFINITIVE)
+        if (kind == 0 || wanted in role(original) || wanted != "document" && role(original).isEmpty()) return null
+        if (wanted == "document" && !original.endsWith("nie") && !original.endsWith("cie")) return null
+        val candidate = choices.drop(1).take(4).map { it.lowercase() }.distinct().singleOrNull {
+            it.length >= 3 && it.first() == original.first() && it.last() == original.last() &&
+                forms.flags(it) and kind == kind && wanted in role(it) &&
+                (wanted == "document" || it.takeLast(2) == original.takeLast(2))
+        } ?: return null
+        return if (old.first().isUpperCase()) candidate.replaceFirstChar { it.uppercaseChar() } else candidate
+    }
+}
+
+/** Bounded, opt-in proposals for the review strip. Never edits the input
+ * connection or changes decoder scores. Keep spans absolute and reversible. */
+internal object PolishLanguage615 {
+    private val lexical = Regex("""[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]+""")
+    private val technical = Regex("""[@#_:/\\=]|[\p{L}]\.[\p{L}]|[\p{L}]['’\-][\p{L}]""")
+    private val measure = Regex("""(?<![\p{L}\d.,+-])(\d{1,6}(?:,\d{1,3})?)(kg|mg|g|km|cm|mm|ml|m|km/h|kW|kWh|Hz|MHz|°C|h|min)(?=[ ,.!?)]|$)""")
+    private val date = Regex("""(?<!\S)([0-3]?\d) (stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia) ((?:19|20)\d\d) ?r(?= |$|[,!?])""")
+    private val months = "stycznia lutego marca kwietnia maja czerwca lipca sierpnia września października listopada grudnia".split(' ')
+    private val title = Regex("""(?<!\S)([Pp]rof|[Ii]nż|[Hh]ab|[Kk]s|[Śś]w)(?= [A-ZĄĆĘŁŃÓŚŹŻ][a-ząćęłńóśźż]+(?:[ ,.!?]|$))""")
+    private val numbers = Regex("""(?<!\S)(art|ust|godz|str|poz|tel)(?= \d)""")
+    private val genitive = setOf("do","od","dla","bez","wśród","obok","zamiast","według","wobec","oprócz","koło")
+    private val longPronoun = genitive + setOf("na","o","przez","we","przy","ku","dzięki","przeciwko","po","za")
+    private val short = setOf("mi","ci","mu","go","się","jej","ich","nam","im","wam")
+    private val avoidDuplicate = setOf("to","że","co","jak","czy","tak","nie","i","albo","ani","jeszcze","bardzo","już","sam","sama")
+    private val splitPrefix = setOf("na","po","w","z","za","od","do","bez","przy")
+    private val beforeObject = Regex(""".+(?:łem|łam|łeś|łaś|liśmy|łyśmy|liście|łyście)""")
+
+    fun merge(marks: MutableList<ReviewEdit>, proposals: List<ReviewEdit>) {
+        for (e in proposals) {
+            fun overlaps(other: ReviewEdit) = other.start < e.start+e.old.length &&
+                other.start+maxOf(1,other.old.length) > e.start
+            // An exact token or phrase beats a typo guess. Never hide a
+            // contextual alternative, a punctuation decision or a user edit.
+            if (marks.any { overlaps(it) && it.kind != ReviewKind.SPELLING }) continue
+            marks.removeAll { overlaps(it) }
+            marks.add(e)
+        }
+    }
+
+    fun edits(text: String, base: Int, forms: PolishForms, index: PolishSyntax615): List<ReviewEdit> {
+        if (text.length !in 3..1024 || text.any { it in "@#_=\\\n\r" } ||
+            text.contains("://") || text.contains("www.",true)) return emptyList()
+        val out = ArrayList<ReviewEdit>()
+        fun propose(a: Int, old: String, value: String, ending: Boolean = false) {
+            if (old == value || old.length !in 1..48 || value.length !in 1..48 ||
+                out.any { it.start < base+a+old.length && it.start+it.old.length > base+a }) return
+            out.add(ReviewEdit(base+a,old,value,ReviewKind.ALTERNATIVE,ending=ending,previewOnly=true))
+        }
+        for (m in measure.findAll(text)) {
+            if (m.range.first > 0 && text[m.range.first-1] !in " (") continue
+            propose(m.range.first,m.value,m.groupValues[1]+" "+m.groupValues[2])
+        }
+        if (technical.containsMatchIn(text)) return out
+        for (m in date.findAll(text)) {
+            val (day,month,year) = m.destructured
+            val y = year.toInt()
+            val days = when (months.indexOf(month)+1) {
+                2 -> if (y%4 == 0 && (y%100 != 0 || y%400 == 0)) 29 else 28
+                4,6,9,11 -> 30
+                else -> 31
+            }
+            if (day.toInt() in 1..days) propose(m.range.first,m.value,"$day $month $year r.")
+        }
+        for (pattern in listOf(title,numbers)) for (m in pattern.findAll(text))
+            propose(m.range.first,m.value,m.value+".")
+        val ms = lexical.findAll(text).take(97).toList()
+        if (ms.size !in 1..96) return out
+        val w = ms.map { it.value.lowercase() }
+        val f = IntArray(w.size) { forms.flags(w[it]) }
+        fun has(i: Int, mask: Int) = i in f.indices && f[i] and mask != 0
+        fun next(i: Int) = i in 1..ms.lastIndex && text.substring(ms[i-1].range.last+1,ms[i].range.first) == " "
+        fun noun(i: Int) = has(i,PolishForms.NOUN)
+        fun finite(i: Int) = has(i,PolishForms.SG_VERB or PolishForms.PL_VERB) && !noun(i) ||
+            i in w.indices && beforeObject.matches(w[i])
+        fun plain(i: Int) = i in ms.indices && ms[i].value == w[i]
+        fun name(x: String): String = x.replaceFirstChar { it.uppercaseChar() }
+        fun onlyName(x: String): Boolean {
+            val reading = forms.flags(x)
+            return reading != 0 && reading and PolishForms.LOWER == 0
+        }
+        for ((i,m) in ms.withIndex()) {
+            val a = m.range.first
+            val x = w[i]
+            val raw = m.value
+            if (raw.drop(1).any(Char::isUpperCase) ||
+                a > 0 && text[a-1] !in " («„" ||
+                text.getOrNull(m.range.last+1)?.let { it !in " ,.?!»)”" } == true) continue
+            val l = if (next(i)) w[i-1] else ""
+            val r = if (next(i+1)) w[i+1] else ""
+            val prefix = text.take(a).isBlank()
+            fun suggest(value: String, ending: Boolean = false) =
+                propose(a,raw,if (raw != x) name(value) else value,ending)
+            if (x == r && plain(i+1) && x !in avoidDuplicate &&
+                (x in short || x in genitive || x in setOf("w","z","na","przez","przy") ||
+                    noun(i) && !has(i,PolishForms.ADJ or PolishForms.ADVERB or PolishForms.SG_VERB or PolishForms.PL_VERB)) &&
+                w.getOrNull(i+2) != x && l != x)
+                propose(a,raw+" "+r,raw)
+            if (x == "mi" && (l in longPronoun || prefix && r.isNotEmpty() && finite(i+1))) suggest("mnie")
+            if (x == "że" && r in setOf("mną","sobą","wszystkimi","swym","swoim","swoją") &&
+                l.isNotEmpty() && finite(i-1) && (i+2 until w.size).none { finite(it) }) suggest("ze")
+            if (l in genitive || l in setOf("w","we","przy")) {
+                val key = if (l in genitive) "G" else "L"
+                if (raw == x && x.length >= 5 && index.get("C"+key+x) != null) suggest(name(x))
+                else if ((onlyName(x) || raw != x) && x.length >= 3) {
+                    val candidate = index.get(key+x)
+                    if (candidate != null && forms.flags(candidate) != 0) suggest(name(candidate),true)
+                    else if (raw == x && onlyName(x)) suggest(name(x))
+                }
+            } else if (plain(i) && !prefix && x.length >= 4 && onlyName(x) && l.isNotEmpty() &&
+                (finite(i-1) || r.isNotEmpty() && finite(i+1))) suggest(name(x))
+            if ((prefix || l in setOf("że","jeśli","kiedy","gdy","bo","ponieważ")) &&
+                has(i,PolishForms.PL_NOUN) && has(i,PolishForms.NOM) &&
+                !has(i,PolishForms.SG_NOUN or PolishForms.ADJ) && r.isNotEmpty()) {
+                val j = if (r == "nie" || r == "się") i+2 else i+1
+                if (next(j) && plain(j) && has(j,PolishForms.SG_VERB) && !has(j,PolishForms.PL_VERB) &&
+                    (j+1 until w.size).none { finite(it) }) {
+                    val plural = index.get("V"+w[j])
+                    if (plural != null && forms.flags(plural) and PolishForms.PL_VERB != 0)
+                        propose(ms[j].range.first,w[j],plural,true)
+                }
+            }
+            if (x.endsWith('a') && raw == x && x.length >= 3) {
+                val target = x.dropLast(1)+"ą"
+                val mask = forms.flags(target)
+                if (l.isNotEmpty() && (l.endsWith("ym") || l.endsWith("im") || l.endsWith("ą")) &&
+                    next(i-1) && w[i-2] in setOf("z","ze","nad","przed","pod") &&
+                    has(i-1,PolishForms.ADJ) && has(i,PolishForms.NOM) && noun(i) &&
+                    !has(i,PolishForms.INST) && mask and PolishForms.INST != 0) suggest(target,true)
+                if (has(i,PolishForms.ADJ) && mask and PolishForms.ADJ != 0 && r.endsWith("ę") &&
+                    has(i+1,PolishForms.FEM) && has(i+1,PolishForms.ACC) && !has(i+1,PolishForms.NOM) &&
+                    (l == "przez" || l.isNotEmpty() && finite(i-1))) suggest(target,true)
+            }
+            // Negated verbs are separate. A dictionary reading of the whole
+            // word vetoes a split, including lexicalised stems beginning nie-.
+            if (x.startsWith("nie") && x.length >= 6 && f[i] == 0 && !forms.recognizes(x)) {
+                val rest = x.drop(3)
+                val mask = forms.flags(rest)
+                if (mask and (PolishForms.INFINITIVE or PolishForms.SG_VERB or PolishForms.PL_VERB) != 0 &&
+                    mask and (PolishForms.NOUN or PolishForms.ADJ) == 0) suggest("nie "+rest)
+            }
+            if (x == "nie" && r.length >= 3 && plain(i+1) && has(i+1,PolishForms.ADJ) &&
+                !has(i+1,PolishForms.SG_VERB or PolishForms.PL_VERB) &&
+                forms.flags(x+r) and PolishForms.ADJ != 0 && l !in setOf("wcale","bynajmniej","zupełnie") &&
+                (i+2 until w.size).none { w[it] in setOf("ale","lecz","tylko","a","ani") })
+                propose(a,raw+" "+r,raw+r)
+            if (f[i] == 0 && x.length >= 6 && !forms.recognizes(x)) {
+                val split = splitPrefix.singleOrNull { pre ->
+                    if (!x.startsWith(pre)) false else {
+                        val tail = x.drop(pre.length)
+                        val mask = forms.flags(tail)
+                        tail.length >= 4 && mask and PolishForms.LOWER != 0 &&
+                            (mask and (PolishForms.ADVERB or PolishForms.ADJ) != 0 ||
+                             mask and PolishForms.NOUN != 0 && mask and PolishForms.GEN != 0 && pre in genitive)
+                    }
+                }
+                if (split != null) suggest(split+" "+x.drop(split.length))
+            }
+        }
+        return out
+    }
+}
