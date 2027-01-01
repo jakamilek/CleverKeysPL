@@ -710,13 +710,14 @@ for target,style in ([(word,'plain') for word in forms] +
     nodes=inspect('polyline '+style+' '+target)
     actual=field().get('text','').strip()
     visible=sorted((set(forms) | {'panie','panią','podania','pisanie'}) & displayed(nodes))
-    print('CK613 stroke',style,target,'committed',repr(actual),'visible',visible,flush=True)
-    # Extra curved traces measure the full pipeline, including rejection
-    # before ranking. Deterministic ranking assertions run in the JVM tests.
-    if style!='plain':
-        continue
+    # Read the physical order, independent of duplicated accessibility
+    # subtrees. Exercise the same availability assertion on curved strokes.
+    chips=sorted({(bounds(n)[0],n.get('text','').strip()) for n in nodes
+                  if n.get('package')=='tribixbite.cleverkeys.debug' and
+                  n.get('text','').strip() in visible})
+    print('CK613.1 stroke',style,target,'committed',repr(actual),'chips',chips,flush=True)
     if not actual.startswith(prefix) or len(actual)<=len(prefix) or not (target in visible or actual==prefix+target):
-        unavailable.append((target,actual,visible))
+        unavailable.append((style,target,actual,visible))
 assert not unavailable,unavailable
 # Check how the default Ctrl south-west action maps on this emulator.
 a,b,c,d=bounds(next(n for n in nodes if n.get('content-desc')=='Control'))
