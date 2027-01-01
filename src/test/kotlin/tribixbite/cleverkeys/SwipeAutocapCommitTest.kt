@@ -2589,6 +2589,24 @@ class SwipeAutocapCommitTest {
         check(slate == listOf("gestu","gesty","test","żaba"))
     }
 
+    @Test fun profileReadingSeparatesExplicitChoicesFromUnconfirmedWords() {
+        val model = GestureProfile()
+        val point = checkNotNull(observationAt('g','u').measure("gestu"))
+        val before = model.stats()
+        model.learn(point,1,1,GestureLabel.TAP)
+        model.learn(point,1,0,GestureLabel.TAP)
+        model.learn(point,1,2,GestureLabel.RETYPE)
+        model.learn(point,1,0,GestureLabel.KEPT)
+        model.learn(point,0,0,GestureLabel.KEPT)
+        val data = model.stats()
+        check(before.total == 0 && data.total == 5)
+        check(data.picked == 2 && data.typed == 1 && data.kept == 2)
+        check(data.different == 4 && data.fixes == 1 && data.unconfirmed == 1)
+        check(data.risks - data.unconfirmed == 1)
+        check(data.different - data.fixes - data.risks == 1)
+        check(data == model.stats() && data == GestureProfile.read(model.encode()).stats())
+    }
+
     @Test fun retainedWordsWeighLessAndStoredProfileContainsNumbersOnly() {
         val model = GestureProfile()
         val points = observationAt('o','i')

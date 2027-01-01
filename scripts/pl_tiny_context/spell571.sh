@@ -25,6 +25,8 @@ cat > pl-prefs.xml <<'XML'
     <string name="pref_primary_language">pl</string>
     <string name="swipe_engine_mode">polish_hybrid</string>
     <boolean name="swipe_typing_enabled" value="true" />
+    <boolean name="on_device_learning_enabled" value="true" />
+    <boolean name="polish_gesture_observation" value="true" />
     <boolean name="word_prediction_enabled" value="true" />
     <boolean name="polish_selected_spelling" value="true" />
     <boolean name="next_word_prediction_enabled" value="true" />
@@ -723,9 +725,55 @@ for target,style in ([(word,'plain') for word in forms] +
         unavailable.append((style,target,actual,visible))
 print('CK613.1 automatic by style', {k:automatic.count(k) for k in ('plain','turn','loop')},flush=True)
 assert not unavailable,unavailable
+# Settle observations by continuing in the same regular Polish editor.
+clear_draft()
+shell('input','text','teraz%s')
+nodes=inspect('before continuous swipes')
+for letter in 'nmnm':
+    start,end=key(letter),key('a')
+    shell('input','touchscreen','swipe',*start,*end,400)
+    time.sleep(1.3)
+nodes=inspect('after continuous swipes')
+print('CK6132 sample',field().get('text',''),flush=True)
 # Check how the default Ctrl south-west action maps on this emulator.
 a,b,c,d=bounds(next(n for n in nodes if n.get('content-desc')=='Control'))
 shell('input','swipe',(a+2*c)//3,(2*b+d)//3,a+12,d-12,145)
 nodes=inspect('clipboard probe')
 print('PL60 clipboard probe preview visible',any(n.get('content-desc')=='Expand text preview' for n in nodes))
+# The debug emulator has only the synthetic fixtures above.
+shell('am','start','-W','-n','tribixbite.cleverkeys.debug/tribixbite.cleverkeys.SettingsActivity')
+time.sleep(2)
+def screen():
+    shell('uiautomator','dump','/sdcard/gestureprofile.xml')
+    return list(ET.fromstring(adb('exec-out','cat','/sdcard/gestureprofile.xml')).iter('node'))
+def find_button(label):
+    for attempt in range(16):
+        items=screen()
+        for item in items:
+            if label.lower() in item.get('text','').lower():
+                x,y,X,Y=bounds(item)
+                if Y-y>10 and X>x:
+                    return item
+        shell('input','swipe',650,1560,650,790,540)
+        time.sleep(.65)
+    raise AssertionError((label,[i.get('text','')[:50] for i in items if i.get('text')]))
+touch(find_button('Privacy & Data'))
+time.sleep(1.1)
+for trial in range(2):
+    touch(find_button('Refresh results'))
+    time.sleep(.8)
+    dialog=screen()
+    result=' '.join(i.get('text','') for i in dialog)
+    print('CK6132 refresh',trial,result[:850],flush=True)
+    assert 'Refreshed at' in result and 'No new gestures' in result
+    assert 'Copy statistics' in result and 'Observation is on' in result
+    count=int(re.search(r'Gestures (\d+)',result).group(1))
+    assert count>0
+    if trial==0:
+        first=count
+    else:
+        assert count==first
+    touch(next(i for i in dialog if i.get('text')=='Close'))
+    time.sleep(.6)
+print('CK6132 checked stable nonzero count',first,flush=True)
 PY

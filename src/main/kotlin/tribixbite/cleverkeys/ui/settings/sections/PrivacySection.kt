@@ -1,6 +1,12 @@
 package tribixbite.cleverkeys.ui.settings.sections
 
 import tribixbite.cleverkeys.GestureProfiles
+import tribixbite.cleverkeys.GestureProfile
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -127,10 +133,42 @@ internal fun SettingsActivity.PrivacySection() {
                 val profileAvailable = remember(learnedRefreshKey) { GestureProfiles.available(applicationContext) }
                 var observing by remember { mutableStateOf(prefs.getBoolean("polish_gesture_observation",false)) }
                 var forgetProfile by remember { mutableStateOf(false) }
-                var profile by remember(learnedRefreshKey) { mutableStateOf("") }
-                LaunchedEffect(learnedRefreshKey, observing, onDeviceLearningEnabled) {
+                var refresh by remember { mutableIntStateOf(0) }
+                var reviewed by remember { mutableIntStateOf(0) }
+                var counts by remember { mutableStateOf<GestureProfile.Stats?>(null) }
+                var baseline by remember(learnedRefreshKey) { mutableStateOf<Int?>(null) }
+                var changed by remember { mutableStateOf<Int?>(null) }
+                var checked by remember { mutableStateOf("") }
+                var reportOpen by remember { mutableStateOf(false) }
+                var reading by remember { mutableStateOf(true) }
+                var failed by remember { mutableStateOf(false) }
+                var live by remember { mutableStateOf(false) }
+                var resumed by remember { mutableIntStateOf(0) }
+                DisposableEffect(this@PrivacySection) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) resumed++
+                    }
+                    lifecycle.addObserver(observer)
+                    onDispose { lifecycle.removeObserver(observer) }
+                }
+                LaunchedEffect(learnedRefreshKey, observing, onDeviceLearningEnabled, refresh, resumed) {
+                    reading = true
                     val app = applicationContext
-                    profile = withContext(Dispatchers.IO) { GestureProfiles.summary(app) }
+                    val result = withContext(Dispatchers.IO) { runCatching { GestureProfiles.stats(app) } }
+                    live = runCatching { prefs.getBoolean("herbert_live_enabled",false) }.getOrDefault(false)
+                    failed = result.isFailure
+                    val updated = result.getOrNull()
+                    val prior = baseline
+                    if (prior == null || refresh != reviewed) baseline = updated?.total
+                    if (refresh != reviewed) {
+                        changed = if (updated != null && prior != null && updated.total >= prior)
+                            updated.total - prior else null
+                        checked = android.text.format.DateFormat.getTimeFormat(app).format(java.util.Date())
+                        reviewed = refresh
+                        reportOpen = true
+                    }
+                    counts = updated
+                    reading = false
                 }
                 SettingsSwitch(
                     title = stringResource(R.string.pl_gesture_profile),
@@ -144,10 +182,59 @@ internal fun SettingsActivity.PrivacySection() {
                         GestureProfiles.invalidate()
                     }
                 )
-                Text(profile,style = MaterialTheme.typography.bodySmall)
+                val data = counts
+                val status = stringResource(when {
+                    reading -> R.string.pl_profile_wait
+                    failed -> R.string.pl_profile_error
+                    data == null -> R.string.pl_profile_unlocked
+                    !onDeviceLearningEnabled -> R.string.pl_profile_master_off
+                    !observing -> R.string.pl_profile_off
+                    !swipeTypingEnabled -> R.string.pl_profile_swipe_off
+                    swipeEngineMode != "geometric" && swipeEngineMode != "polish_hybrid" -> R.string.pl_profile_mode
+                    live -> R.string.pl_profile_live
+                    data.total == 0 -> R.string.pl_profile_idle
+                    else -> R.string.pl_profile_active
+                })
+                val summary = if (data == null) "" else stringResource(R.string.pl_profile_stats,
+                    data.total, data.picked, data.typed, data.kept, data.different, data.fixes, data.risks, data.unconfirmed)
+                if (summary.isNotEmpty()) Text(summary,style = MaterialTheme.typography.bodySmall)
+                Text(status,style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
                 Row {
-                    TextButton(onClick = { learnedRefreshKey++ }) { Text(stringResource(R.string.pl_profile_refresh)) }
+                    TextButton(onClick = { refresh++ }, enabled = !reading && refresh == reviewed) {
+                        Text(stringResource(R.string.pl_profile_refresh))
+                    }
                     TextButton(enabled = profileAvailable, onClick = { forgetProfile = true }) { Text(stringResource(R.string.pl_profile_reset)) }
+                }
+                if (reportOpen) {
+                    val detail = if (data == null) "" else stringResource(R.string.pl_profile_breakdown,
+                        data.fixes, data.risks - data.unconfirmed,
+                        data.different - data.fixes - data.risks, data.unconfirmed)
+                    val delta = changed
+                    val report = listOfNotNull(
+                        if (data != null) stringResource(R.string.pl_profile_checked,checked) else null,
+                        when (delta) {
+                            null -> null
+                            0 -> stringResource(R.string.pl_profile_unchanged)
+                            else -> stringResource(R.string.pl_profile_added,delta)
+                        }, status, summary, detail,
+                        if (data != null) stringResource(R.string.pl_profile_note) else null
+                    ).filter { it.isNotBlank() }.joinToString("\n\n")
+                    var copied by remember(report) { mutableStateOf(false) }
+                    AlertDialog(
+                        onDismissRequest = { reportOpen = false },
+                        title = { Text(stringResource(R.string.pl_gesture_profile)) },
+                        text = { Text(report, modifier = Modifier.verticalScroll(rememberScrollState())) },
+                        confirmButton = {
+                            TextButton(onClick = { reportOpen = false }) { Text(stringResource(R.string.common_close)) }
+                        },
+                        dismissButton = {
+                            if (data != null) TextButton(onClick = {
+                                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("CleverKeysPL",report))
+                                copied = true
+                            }) { Text(stringResource(if (copied) R.string.pl_profile_copied else R.string.pl_profile_copy)) }
+                        }
+                    )
                 }
                 if (forgetProfile) AlertDialog(
                     onDismissRequest = { forgetProfile = false },

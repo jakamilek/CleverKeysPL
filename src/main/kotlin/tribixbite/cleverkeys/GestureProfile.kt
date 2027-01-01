@@ -49,6 +49,10 @@ internal enum class GestureLabel(val weight: Float) { TAP(1f), RETYPE(0.6f), KEP
 /** The model compares the baseline against a shadow winner BEFORE seeing the label.
  * No value from this class is read by the commit or suggestion ranking paths. */
 internal class GestureProfile {
+    data class Stats(val total: Int, val picked: Int, val typed: Int, val kept: Int,
+                     val different: Int, val fixes: Int, val risks: Int, val unconfirmed: Int)
+
+    fun stats() = Stats(total,counters[0],counters[1],counters[2],counters[5],fixes,risks,counters[6])
     private val mass = FloatArray(16)
     private val x = FloatArray(16)
     private val y = FloatArray(16)
@@ -196,6 +200,9 @@ internal object GestureProfiles {
         prefs(context).edit().putString("offsets",current?.encode()).apply()
         dirty = false
     }
+    // Read the same in-memory profile as the IME, including unflushed observations.
+    @Synchronized fun stats(context: Context): GestureProfile.Stats? =
+        if (available(context)) model(context).stats() else null
     @Synchronized fun summary(context: Context) =
         if (available(context)) model(context).summary() else "Profil będzie dostępny po odblokowaniu urządzenia."
     @Synchronized fun invalidate() { epoch++ }
