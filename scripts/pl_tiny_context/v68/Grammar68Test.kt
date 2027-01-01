@@ -130,6 +130,28 @@ class Grammar68Test {
         check(forms.flags("podanie") and PolishForms.NEUT != 0)
     }
 
+    @Test fun readingsForAgreementAndContext() {
+        val samples = listOf("dzieci bawi bawią pies biegnie biegną ludzie idzie idą chłopcy dziewczynki",
+            "dobrym kolega kolegą dobry kolegę piękna piękną kobietę zły drogą droga drogę",
+            "warszawa warszawy warszawą bydgoszcz bydgoszczy kraków krakowa polska polski",
+            "kamil kamila sąsiad deszcz padał podał pisał ulice były mokre chleb mleko masło ser",
+            "pisanie podanie pracę rękę trzymając powoli wróciwszy że ze wiem mi mnie dziś napewno")
+        for (row in samples) println("CK615 readings "+row.split(" ").joinToString { it+"="+forms.flags(it) })
+        val context = ReviewV5(tiny.resolve("v5.bin").inputStream())
+        val score = ReviewV5::class.java.getDeclaredMethod("score",List::class.java,Int::class.javaPrimitiveType,String::class.java)
+        score.isAccessible = true
+        for ((sentence,choices) in listOf(
+                "x mi rękę" to "pisał padał podał", "x deszcz" to "pisał padał podał",
+                "x do mnie wczoraj" to "pisał padał podał", "złożyłem x o pracę" to "pisanie podanie",
+                "lubię x wiadomości" to "pisanie podanie")) {
+            val words = sentence.split(" ")
+            println("CK615 context "+sentence+" "+choices.split(" ").map { w ->
+                val row = words.map { if (it == "x") w else it }
+                row.indices.map { score.invoke(context,row,it,row[it]) }
+            })
+        }
+    }
+
     @Test fun morphology() {
         for ((word,mask) in listOf("droga" to PolishForms.FEM,"samochód" to PolishForms.MASC,
                 "dziecko" to PolishForms.NEUT,"kamilu" to PolishForms.NAME_VOC,
