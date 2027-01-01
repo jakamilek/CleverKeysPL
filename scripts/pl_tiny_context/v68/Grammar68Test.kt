@@ -319,6 +319,96 @@ class Grammar68Test {
         check(errors.isEmpty()) { errors }
     }
 
+    @Test fun phrases617() {
+        val index = PolishSyntax615(dir.resolve("syntax615.tsv").readText())
+        val prefix = "Start.\n"
+        val pairs = listOf(
+            "Moja samochód stoi przed domem." to "Mój samochód stoi przed domem.",
+            "Mam dwa książki." to "Mam dwie książki.",
+            "Widziałem piękny kobietę." to "Widziałem piękną kobietę.",
+            "Dzieci poszedł do szkoły." to "Dzieci poszły do szkoły.",
+            "Uczniowie poszedł do szkoły." to "Uczniowie poszli do szkoły.",
+            "Rozmawiałem z moja dobra znajomą." to "Rozmawiałem z moją dobrą znajomą.",
+            "Moja dobra dom stoi." to "Mój dobry dom stoi.")
+        val controls = listOf("Nie mam czasu na takie rzeczy.", "Dzieci bawił klaun.",
+            "Moja dobra znajoma wraca.", "Z mojej dobrej szkoły.", "Mam dwa psy.",
+            "Dzieci poszły do domu.", "Dzieci bawi mama.", "Moja, dobra znajoma.",
+            "Moja\nsamochód stoi.", "Mam dwa przykłady.", "www.moja.dom")
+        val errors = mutableListOf<String>()
+        fun review(s: String) = PolishLanguage615.edits(s,prefix.length,forms,index)
+        for ((raw,expected) in pairs + (controls+pairs.map { it.second }).map { it to it }) {
+            val doc = ReviewText(prefix+raw,0,0)
+            val edits = review(raw)
+            if (doc.edit(edits).text != prefix+expected ||
+                edits.any { !it.previewOnly || !ReviewOps.valid(doc,it) }) errors.add("$raw -> $edits")
+            if (edits.size == 2) {
+                check(edits.map { it.groupAt }.distinct().single() == edits.first().start)
+                for (one in edits) {
+                    val partial = doc.edit(listOf(one))
+                    val remaining = review(partial.text.removePrefix(prefix))
+                    check(remaining.size == 1 && remaining.single().groupAt == -1 &&
+                        partial.edit(remaining).text == prefix+expected) { "$partial $remaining" }
+                }
+            }
+        }
+        println("CK617 agreement errors=$errors")
+        check(errors.isEmpty()) { errors }
+    }
+
+    @Test fun growingSentence617() {
+        val index = PolishSyntax615(dir.resolve("syntax615.tsv").readText())
+        val part = ReviewScope(3,"Dzieci bawi ",true)
+        check(part.stillApplies("A. Dzieci bawi  "))
+        check(!part.stillApplies("A. Dzieci bawi mama."))
+        check(ReviewScope(0,"Wiem.",true).stillApplies("Wiem. Dalej."))
+        for ((tail,expected) in listOf("" to true,"mama." to false,"się." to true,"ich mama." to false)) {
+            val edits = PolishLanguage615.edits(part.text+tail,part.offset,forms,index)
+            check(edits.any { it.replacement == "bawią" } == expected) { "$tail $edits" }
+        }
+    }
+
+    @Test fun punctuation617() {
+        for (reference in listOf("Pomogli mu, podnieśli torbę.", "Czyta książkę, ogląda film.",
+                "Proszę, nie podpisuj dokumentu.", "Wiem, od kiedy pracuje.",
+                "Od kiedy pracuje?", "Jest silny jak niedźwiedź.", "Sprawdzam wszystko co godzinkę.",
+                "Czyta książkę i ogląda film.", "Nie wiem, jak wrócić.")) {
+            for (raw in listOf(reference,reference.replace(",","")).distinct()) {
+                val marks = mutableListOf<ReviewEdit>()
+                PolishPunctuation.analyze(raw,0,forms::flags).apply(marks)
+                val result = ReviewText(raw,0,0).edit(marks)
+                println("CK617 commas $raw -> ${result.text} $marks")
+                check(result.text == reference) { "$raw $marks" }
+            }
+        }
+    }
+
+    @Test fun pairedSlates617() {
+        val index = PolishSyntax615(dir.resolve("syntax615.tsv").readText())
+        val totals = sortedMapOf<String,IntArray>()
+        for (line in File("slates617.tsv").readLines()) {
+            val fields = line.split('\t')
+            val words = fields[1].split(' ')
+            val i = fields[2].toInt()
+            val gold = words[i]
+            val alt = fields[3]
+            for (top in listOf(gold,alt)) {
+                val other = if (top == gold) alt else gold
+                val raw = words.toMutableList().apply { set(i,top) }.joinToString(" ")
+                val ms = Regex("""\p{L}+""").findAll(raw).toList()
+                val rule = index.gesture(raw,ms,i,listOf(top,other),forms)
+                for ((method,choice) in listOf("rule" to rule,"left" to fields[4],"both" to fields[5])) {
+                    val t = totals.getOrPut(fields[0]+" "+method) { IntArray(3) }
+                    if (choice == null || choice == "-" || choice == top) t[2]++
+                    else if (choice == gold) t[0]++ else t[1]++
+                    if (fields[0] == "probe" && top != gold)
+                        println("CK617 probe $method $raw -> $choice gold=$gold")
+                }
+            }
+        }
+        for ((key,t) in totals) println("CK617 paired $key fixed=${t[0]} harmed=${t[1]} kept=${t[2]}")
+        check(totals.size == 6)
+    }
+
     @Test fun morphology() {
         for ((word,mask) in listOf("droga" to PolishForms.FEM,"samochód" to PolishForms.MASC,
                 "dziecko" to PolishForms.NEUT,"kamilu" to PolishForms.NAME_VOC,

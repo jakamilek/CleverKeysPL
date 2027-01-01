@@ -54,6 +54,7 @@ class PolishReviewService : Service() {
                         putInt("kind",e.kind.ordinal)
                         putBoolean("ending",e.ending)
                         putBoolean("preview",e.previewOnly)
+                        putInt("group",e.groupAt)
                         putString("old",e.old)
                         putString("new",e.replacement)
                         putStringArrayList("choices",ArrayList(e.choices.take(5)))
@@ -91,7 +92,8 @@ internal class ReviewClient(private val context: Context) : ServiceConnection {
                     val b = requireNotNull(msg.data.getBundle(i.toString()))
                     ReviewEdit(b.getInt("at"),requireNotNull(b.getString("old")),
                         requireNotNull(b.getString("new")),ReviewKind.values()[b.getInt("kind")],
-                        b.getStringArrayList("choices").orEmpty(),b.getBoolean("ending"),b.getBoolean("preview"))
+                        b.getStringArrayList("choices").orEmpty(),b.getBoolean("ending"),b.getBoolean("preview"),
+                        b.getInt("group",-1))
                 }
                 ReviewReport(edits,msg.data.getBoolean("partial"),msg.data.getBoolean("more"))
             }.getOrNull()

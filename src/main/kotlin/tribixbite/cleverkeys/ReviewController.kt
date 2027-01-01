@@ -88,6 +88,16 @@ internal class ReviewController(
             snapshot = doc
         }
         render(doc,marks,prediction)
+        // Coalesce the timer from changed(). Read the editor once, wait
+        // through a short burst of typing, never promote a manual review.
+        if (boundaryPending) {
+            boundaryPending = false
+            if (mode()==2 && doc.end == doc.start && doc.end == doc.text.length &&
+                doc.text.lastOrNull()?.isWhitespace() == true && doc.text.isNotBlank()) {
+                handler.removeCallbacks(automatic)
+                handler.postDelayed(automatic,95)
+            }
+        }
         if (!ReviewOps.mayAppend(doc)) return
         val id = revision
         task?.cancel(true)
@@ -221,6 +231,7 @@ internal class ReviewController(
     private var pending: ReviewScope? = null
     private val dismissed = LinkedHashSet<ReviewScope>()
     private var retries = 0
+    private var boundaryPending = false
     private val automatic = Runnable {
         if (!closed && !editing && mode()==2) checkText(false,false)
     }
@@ -338,6 +349,7 @@ internal class ReviewController(
     }
 
     private fun cancel() {
+        boundaryPending = false
         revision++
         editing = false
         handler.removeCallbacksAndMessages(null)
@@ -391,6 +403,7 @@ internal class ReviewController(
         pending = null
         if (hasLine()) {
             line?.reset()
+            boundaryPending = mutation && mode()==2
             handler.postDelayed(refresh,65)
         }
         ready()
@@ -473,7 +486,7 @@ internal class ReviewController(
                             ReviewScope(scope.offset+r.first,scope.text.substring(r),true)
                         }
                         val kept = if (ignored.isEmpty()) it else it.filterNot { e ->
-                            ignored.any { part -> doc.text.startsWith(part.text,part.offset) && ReviewOps.inside(part,e) }
+                            ignored.any { part -> ReviewOps.inside(part,e) && part.stillApplies(doc.text) }
                         }
                         val latest = parts.lastOrNull { part -> kept.any { e -> ReviewOps.inside(part,e) } }
                         (latest ?: scope) to kept

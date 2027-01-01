@@ -600,6 +600,25 @@ for start,tail,plural in [('Dzieci bawi','mama.','bawią'),('Dzieci bawi','klaun
     preview=row(nodes,start.split()[0]).get('text','')
     assert tail in preview and (('→ '+plural in preview)==(tail=='kota.')),preview
     print('CK616 Android',preview,flush=True)
+# Two linked adjective edits survive Binder and stay opt-in.
+clear_draft()
+raw='Moja dobra dom stoi.'
+shell('input','text',raw.replace(' ','%s'))
+nodes=inspect('agreement group')
+verify(raw)
+touch(next(n for n in nodes if 'AI' in n.get('text','') and '2' in n.get('text','')
+           and n.get('package')=='tribixbite.cleverkeys.debug'))
+nodes=inspect('group unchecked')
+assert any(n.get('text')=='Apply 0 of 2' for n in nodes)
+touch(next(n for n in nodes if '0/2' in n.get('text','') and 'Mój dobry' in n.get('text','')))
+nodes=inspect('group selected')
+assert any(n.get('text')=='Apply 2 of 2' for n in nodes)
+touch(next(n for n in nodes if n.get('class')=='android.widget.CheckBox' and '→' in n.get('text','')))
+nodes=inspect('individual override')
+assert any(n.get('text')=='Apply 1 of 2' for n in nodes)
+touch(next(n for n in nodes if n.get('text')=='Dismiss'))
+verify(raw)
+print('CK617 Android group and individual selection OK',flush=True)
 # Test the actual IME label and character after a manual Shift override.
 clear_draft()
 nodes=inspect('empty editor before Shift')

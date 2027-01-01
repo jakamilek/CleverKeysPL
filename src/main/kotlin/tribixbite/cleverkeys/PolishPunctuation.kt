@@ -260,7 +260,8 @@ internal object PolishPunctuation {
             }
             if (a > 0 && !joined && head != null && last(0,head) == null && simple(head+1,a) && complete &&
                 (i+1 until n).none { comma[it] || w[it] in boundaries || pred(it) }) {
-                if (a == head+1 || prev == "się" || a == head+2 && (noun(a-1) || has(a-1,PolishForms.ADVERB)))
+                if (a == head+1 || prev == "się" || a == head+2 && (noun(a-1) || has(a-1,PolishForms.ADVERB)) ||
+                    a == head+3 && prep(a-2) && noun(a-1) && has(a-1,PolishForms.LOC or PolishForms.INST))
                     offer(a,a != head+1 && prev != "się")
             }
         }
@@ -400,6 +401,38 @@ internal object PolishPunctuation {
                 offer(i,true)
         }
 
+        // Additional boundaries are proposals only. Require a completed
+        // clause, parallel finite verbs and a recognizable intervening object.
+        private fun sequences(i: Int) {
+            if (w[i] == "kiedy" && word(i-1) in setOf("od","do")) {
+                veto(i)
+                if (i > 1 && !comma[i] && pred(i-2) && first(i+1,i+7) != null) offer(i-1,true)
+            }
+            if (!complete) return
+            if (i == 0 && w[i] == "proszę" && word(1) == "nie" && has(2,PolishForms.IMPERATIVE)) {
+                veto(2)
+                offer(1,true)
+            }
+            if (i == 0 && w[i] == "cóż" && noun(1) && has(1,PolishForms.NOM) &&
+                word(2) in copulas && !comma[2]) offer(1,true)
+            if (!pred(i) || w[i] in auxiliary || w[i] in copulas ||
+                (0 until i).any { sub(it) || w[it] in rel }) return
+            val p = first(i+1,i+5) ?: return
+            if (p < i+2 || !simple(i+1,p) || comma[p] || w[p] in auxiliary ||
+                w[p] in copulas || capital(p) || (i+1 until p).any { w[it] == "nie" }) return
+            if (p == i+2 && w[i+1] in setOf("mi","mu","ci","go","im","nam","wam","ją") &&
+                past.matches(w[i]) && past.matches(w[p])) offer(p,true)
+            if (p == i+3 && has(i,PolishForms.IMPERATIVE) && has(p,PolishForms.IMPERATIVE) &&
+                has(i+1,PolishForms.ADJ) && has(i+2,PolishForms.ACC) && word(p+1) == "się") offer(p,true)
+            if (!has(i,PolishForms.SG_VERB) || !has(p,PolishForms.SG_VERB) ||
+                past.matches(w[i]) || past.matches(w[p]) || has(p,PolishForms.IMPERATIVE) ||
+                !noun(p-1) || prep(p-1) || has(p-1,PolishForms.ADJ)) return
+            if (p == i+2 && has(p-1,PolishForms.ACC) && !has(p-1,PolishForms.NOM) ||
+                p == i+3 && prep(i+1) && has(p-1,PolishForms.ACC or PolishForms.LOC) ||
+                p == i+4 && has(i+1,PolishForms.ACC) && prep(i+2) && has(p-1,PolishForms.INST))
+                offer(p,true)
+        }
+
         private fun protect(i: Int) {
             if (i == 0) return
             val x = w[i]
@@ -434,6 +467,7 @@ internal object PolishPunctuation {
                 enumeration(i)
                 series(i)
                 independent(i)
+                sequences(i)
                 protect(i)
             }
         }

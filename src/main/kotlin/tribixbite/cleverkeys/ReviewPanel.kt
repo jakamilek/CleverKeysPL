@@ -91,7 +91,21 @@ internal class ReviewPanel(private val ctx: Context, private val dark: Boolean) 
         footer.addView(accept, LinearLayout.LayoutParams(0,-2,1.5f))
         root.addView(footer)
         val toggles = ArrayList<CheckBox>()
+        val groups = edits.filter { it.groupAt >= 0 }.groupBy { it.groupAt }
+            .filterValues { it.size > 1 }
+        val headers = mutableMapOf<Int,TextView>()
         fun redraw() {
+            for ((key,header) in headers) {
+                val members = groups.getValue(key)
+                val selected = members.count { it in active }
+                val from = members.first().start - scope.offset
+                val to = members.last().let { it.start+it.old.length-scope.offset }
+                val original = scope.text.substring(from,to)
+                val target = ReviewText(original,0,0).edit(members.map {
+                    it.copy(start=it.start-from-scope.offset)
+                }).text
+                header.text = "$selected/${members.size}  " + ctx.getString(R.string.review_pair,original,target)
+            }
             val value = SpannableStringBuilder()
             val fills = ArrayList<Pair<IntRange,ReviewEdit>>()
             var at = 0
@@ -131,6 +145,20 @@ internal class ReviewPanel(private val ctx: Context, private val dark: Boolean) 
             accept.text = ctx.getString(R.string.review_count,active.size,edits.size)
         }
         for (e in edits) {
+            val members = groups[e.groupAt]
+            if (members != null && e == members.first()) {
+                val headerButton = Button(ctx).apply {
+                    isAllCaps = false
+                    textSize = 14f
+                    minHeight = dp(44)
+                    setOnClickListener {
+                        val on = members.any { it !in active }
+                        for (member in members) toggles[edits.indexOf(member)].isChecked = on
+                    }
+                }
+                headers[e.groupAt] = headerButton
+                body.addView(headerButton)
+            }
             val pos = e.start - scope.offset
             val fragment = scope.text.substring(maxOf(0,pos-14),pos)
             val after = scope.text.substring(pos+e.old.length).take(14)

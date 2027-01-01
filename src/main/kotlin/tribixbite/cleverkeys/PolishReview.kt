@@ -9,7 +9,7 @@ internal enum class ReviewKind { COMMA, SPELLING, CAPITAL, DELETE, TERMINAL, ALT
 
 internal data class ReviewEdit(val start: Int, val old: String, val replacement: String, val kind: ReviewKind,
                                val choices: List<String> = emptyList(), val ending: Boolean = false,
-                               val previewOnly: Boolean = false)
+                               val previewOnly: Boolean = false, val groupAt: Int = -1)
 
 internal data class ReviewText(val text: String, val start: Int, val end: Int) {
     fun edit(changes: List<ReviewEdit>): ReviewText {
@@ -36,6 +36,19 @@ internal data class ReviewText(val text: String, val start: Int, val end: Int) {
 }
 
 internal data class ReviewScope(val offset: Int, val text: String, val beginsSentence: Boolean) {
+    // A dismissed incomplete sentence must not hide a different reading
+    // after more words arrive. Ignore whitespace-only changes.
+    fun stillApplies(value: String): Boolean {
+        val key = text.trimEnd()
+        if (key.isEmpty() || !value.startsWith(key,offset)) return false
+        if (key.last() in ".!?…”’»") return true
+        for (p in offset+key.length until value.length) {
+            if (value[p] in "\r\n") return true
+            if (!value[p].isWhitespace()) return false
+        }
+        return true
+    }
+
     companion object {
         const val MAX = 16384
         private val stop = Regex("""(?:[.!?…]+[”’»"')\]]*(?=[\s\u00a0\u202f]|$)|[\r\n]+)""")

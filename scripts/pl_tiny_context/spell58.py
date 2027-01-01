@@ -53,6 +53,11 @@ def syntax(path, train):
     # preference for animate nouns separate from the union of form flags.
     noun_counts = Counter(lemma.lower() for row in corpus(train)
                           for _,pos,_,lemma in row if pos == 'NOUN')
+    # Limit modifiers to attested lemmas and the closed possessive class.
+    modifiers = {lemma.lower() for row in corpus(train)
+                 for _,pos,_,lemma in row if pos in ('ADJ','DET')}
+    modifiers.update('mój twój nasz wasz swój'.split())
+    agreement, past = defaultdict(dict), defaultdict(dict)
     objects, subjects = set(), set()
     places = set()
     travel = set("jechać pojechać dojechać przyjechać wyjechać lecieć polecieć wracać wrócić dotrzeć podróżować zmierzać".split())
@@ -81,17 +86,37 @@ def syntax(path, train):
             row[key] = value
         elif row[key] != value:
             row[key] = None
+    pairs = {}
     with gzip.open(path, 'rt', encoding='utf-8-sig') as source:
         for line in source:
             fields = line.rstrip('\n').split('\t', 3)
             if len(fields) < 3:
                 continue
             word, ident, tag = fields[:3]
+            if tag.startswith('adj:sg:') and ident.split(':')[0] in modifiers:
+                _,_,cases,genders,degree,*_ = tag.split(':')
+                if degree == 'pos' and accepted(word):
+                    for case in cases.split('.'):
+                        for gender in genders.split('.'):
+                            slot = case + gender[0]
+                            if slot in ('nomm','nomf','nomn','accf','instf'):
+                                add(agreement[ident],slot,word)
+                continue
             if not tag.startswith(('subst:', 'fin:', 'praet:', 'inf:')):
                 continue
             lemma = ident.split(':')[0]
             if not accepted(word.lower()):
                 continue
+            if tag.startswith('praet:') and word.islower() and lemma.islower():
+                _,number,genders,aspect,*_ = tag.split(':')
+                row = past[ident,aspect]
+                for gender in genders.split('.'):
+                    add(row,number + ('p' if gender == 'm1' else gender[0] if number == 'sg' else 'o'),word)
+            if tag.startswith('subst:pl:') and word.islower() and lemma.islower():
+                _,_,cases,genders,*_ = tag.split(':')
+                if 'nom' in cases.split('.'):
+                    for gender in genders.split('.'):
+                        add(pairs,'P'+word,'p' if gender == 'm1' else gender[0])
             if tag.startswith('subst:sg:') and word.islower() and lemma.islower():
                 _,_,cases,gender,*_ = tag.split(':')
                 readings = cases.split('.')
@@ -112,7 +137,18 @@ def syntax(path, train):
                         add(names[ident], case, word.lower())
             if tag.startswith('fin:') and ':ter:' in tag and word.islower():
                 add(verbs[ident], tag.split(':')[1], word)
-    pairs = {}
+    for row in agreement.values():
+        values = [row.get(k) for k in ('nomm','nomf','nomn','accf','instf')]
+        if all(values):
+            for word in set(values):
+                add(pairs,'Q'+word,','.join(values))
+    for row in past.values():
+        if row.get('plp') and row.get('plo'):
+            for k,word in row.items():
+                if k.startswith('sg') and word:
+                    add(pairs,'B'+word,row['plp']+','+row['plo'])
+    print('CK617 paradigms',len(pairs),{k:pairs.get(k) for k in
+          ('Qmoja','Qdobra','Qpiękny','Pksiążki','Pdzieci','Puczniowie','Bposzedł')})
     for table, a, b, prefix in ((names,'nom','gen','G'),(names,'nom','loc','L'),(verbs,'sg','pl','V')):
         for ident, row in table.items():
             if row.get(a) and row.get(b):

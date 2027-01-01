@@ -4,7 +4,10 @@ from tempfile import TemporaryDirectory
 from data64 import build, LABELS
 from v66.mobile import export
 
-_, _, groups = build()
+from slates617 import generate
+
+training, validation, groups = build()
+generate(training, validation['whole'])
 cases = [("UD", " ".join(w + (LABELS[t] if t else "") for w,t in zip(words, tags, strict=True)))
          for name in ("normal","complex","questions") for words,tags in groups[name]]
 assert len(cases) == 835

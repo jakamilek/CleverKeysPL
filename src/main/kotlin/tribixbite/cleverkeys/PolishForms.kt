@@ -252,10 +252,10 @@ internal object PolishLanguage615 {
         if (text.any { it in "@#_=\\\n\r" } ||
             text.contains("://") || text.contains("www.",true)) return emptyList()
         val out = ArrayList<ReviewEdit>()
-        fun propose(a: Int, old: String, value: String, ending: Boolean = false) {
+        fun propose(a: Int, old: String, value: String, ending: Boolean = false, group: Int = -1) {
             if (old == value || old.length !in 1..48 || value.length !in 1..48 ||
                 out.any { it.start < base+a+old.length && it.start+it.old.length > base+a }) return
-            out.add(ReviewEdit(base+a,old,value,ReviewKind.ALTERNATIVE,ending=ending,previewOnly=true))
+            out.add(ReviewEdit(base+a,old,value,ReviewKind.ALTERNATIVE,ending=ending,previewOnly=true,groupAt=group))
         }
         for (m in measure.findAll(text)) {
             if (m.range.first > 0 && text[m.range.first-1] !in " (") continue
@@ -324,6 +324,63 @@ internal object PolishLanguage615 {
             }
             return false
         }
+        // Match a contiguous phrase from the head noun backwards. Every
+        // replacement comes from a single SGJP paradigm, never a suffix guess.
+        for (i in 1 until w.size) {
+            if (!next(i) || !plain(i) || !noun(i) ||
+                text.getOrNull(ms[i].range.last+1)?.let { it !in " ,.?!»)”" } == true) continue
+            val l = w[i-1]
+            val raw = ms[i-1].value
+            if (l in setOf("dwa","dwie") && raw.drop(1) == l.drop(1) &&
+                has(i,PolishForms.PL_NOUN) && has(i,PolishForms.ACC) &&
+                !has(i,PolishForms.ADJ) && (i == 1 || next(i-1) && (finite(i-2) || w[i-2] == "mam"))) {
+                val numeral = when (index.get("P"+w[i])) {
+                    "f" -> "dwie"
+                    "m" -> "dwa"
+                    else -> continue
+                }
+                propose(ms[i-1].range.first,raw,if (raw == l) numeral else name(numeral),true)
+                continue
+            }
+            if (!has(i,PolishForms.SG_NOUN) || has(i,PolishForms.PL_NOUN) ||
+                !has(i-1,PolishForms.ADJ)) continue
+            var start = i
+            val rows = mutableMapOf<Int,List<String>>()
+            while (start > 0 && next(start) && i-start < 3 && has(start-1,PolishForms.ADJ)) {
+                val p = start-1
+                if (!plain(p) && (p != 0 || ms[p].value != name(w[p]))) break
+                val variants = index.get("Q"+w[p])?.split(',') ?: break
+                if (variants.size != 5) break
+                rows[p] = variants
+                start--
+            }
+            if (start == i) continue
+            val first = start == 0 && text.take(ms[start].range.first).isBlank()
+            val gov = if (next(start)) w[start-1] else ""
+            val gender = f[i] and (PolishForms.MASC or PolishForms.FEM or PolishForms.NEUT)
+            val slot = when {
+                first && has(i,PolishForms.NOM) && !has(i,PolishForms.ADJ) &&
+                    next(i+1) && has(i+1,PolishForms.SG_VERB) && !has(i+1,PolishForms.PL_VERB) ->
+                    when (gender) {
+                        PolishForms.MASC -> 0
+                        PolishForms.FEM -> 1
+                        PolishForms.NEUT -> 2
+                        else -> continue
+                    }
+                gender == PolishForms.FEM && !has(i,PolishForms.NOM or PolishForms.GEN) &&
+                    has(i,PolishForms.ACC) && w[i].endsWith("ę") &&
+                    (gov == "przez" || beforeObject.matches(gov)) -> 3
+                gender == PolishForms.FEM && !has(i,PolishForms.NOM or PolishForms.GEN) &&
+                    has(i,PolishForms.INST) && w[i].endsWith("ą") && gov in setOf("z","ze") -> 4
+                else -> continue
+            }
+            val edits = (start until i).filter { rows.getValue(it)[slot] != w[it] }
+            val group = if (edits.size > 1) base+ms[start].range.first else -1
+            for (p in edits) {
+                val value = rows.getValue(p)[slot]
+                propose(ms[p].range.first,ms[p].value,if (plain(p)) value else name(value),true,group)
+            }
+        }
         for ((i,m) in ms.withIndex()) {
             val a = m.range.first
             val x = w[i]
@@ -372,7 +429,11 @@ internal object PolishLanguage615 {
                 val j = if (r == "nie" || r == "się") i+2 else i+1
                 if (next(j) && plain(j) && has(j,PolishForms.SG_VERB) && !has(j,PolishForms.PL_VERB) &&
                     (j+1 until w.size).none { finite(it) } && !possibleSubjectAfter(i,j)) {
-                    val plural = index.get("V"+w[j])
+                    val plural = index.get("V"+w[j]) ?: when (index.get("P"+x)) {
+                        "p" -> index.get("B"+w[j])?.substringBefore(',')
+                        "m","n","f" -> index.get("B"+w[j])?.substringAfter(',')
+                        else -> null
+                    }
                     if (plural != null && forms.flags(plural) and PolishForms.PL_VERB != 0)
                         propose(ms[j].range.first,w[j],plural,true)
                 }
