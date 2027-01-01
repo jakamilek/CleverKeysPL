@@ -698,7 +698,7 @@ class Keyboard2View @JvmOverloads constructor(
                 val wasShiftLocked = recognizer.wasShiftLockedAtStart()
 
                 // Pass full swipe data for ML collection
-                val marks = if (_config.swipe_engine_mode == "polish_hybrid") recognizer.snapshotForMarks() else null
+                val marks = recognizer.snapshotForMarks()
                 _keyboard2!!.handleSwipeTyping(result.keys, result.path, result.timestamps, wasShiftActive, wasShiftLocked, marks)
             }
         } else {

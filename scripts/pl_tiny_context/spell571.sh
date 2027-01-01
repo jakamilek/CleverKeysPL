@@ -672,6 +672,7 @@ nodes=inspect('replacement retained comma')
 # Exercise Polish L-stroke on the plain Latin layout as well as C-acute.
 forms = ('podał','padał','podać','padać','przyjdę','przyjadę','pisał','pisać','pisania','podanie','rękę','tekę')
 unavailable=[]
+automatic=[]
 for target,style in ([(word,'plain') for word in forms] +
                      [(word,mode) for mode in ('turn','loop') for word in ('pisania','podanie')]):
     clear_draft()
@@ -716,10 +717,11 @@ for target,style in ([(word,'plain') for word in forms] +
                   if n.get('package')=='tribixbite.cleverkeys.debug' and
                   n.get('text','').strip() in visible})
     print('CK613.1 stroke',style,target,'committed',repr(actual),'chips',chips,flush=True)
-    if style!='plain':
-        print('CK613.1 marked',style,target,'automatic',actual==prefix+target,flush=True)
+    if actual==prefix+target:
+        automatic.append(style)
     if not actual.startswith(prefix) or len(actual)<=len(prefix) or not (target in visible or actual==prefix+target):
         unavailable.append((style,target,actual,visible))
+print('CK613.1 automatic by style', {k:automatic.count(k) for k in ('plain','turn','loop')},flush=True)
 assert not unavailable,unavailable
 # Check how the default Ctrl south-west action maps on this emulator.
 a,b,c,d=bounds(next(n for n in nodes if n.get('content-desc')=='Control'))

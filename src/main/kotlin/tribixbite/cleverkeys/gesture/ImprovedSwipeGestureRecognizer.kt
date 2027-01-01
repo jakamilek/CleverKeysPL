@@ -40,6 +40,7 @@ open class ImprovedSwipeGestureRecognizer {
         get() = _registrar.touchedKeys
 
     private var shortLetterStroke: SwipeResult? = null
+    internal var hybridMarksAtDown = false
     private var _isSwipeTyping: Boolean = false
     private var _startTime: Long = 0
     private var _lastPointTime: Long = 0
@@ -455,8 +456,8 @@ open class ImprovedSwipeGestureRecognizer {
      * decoders, trail, training capture and short-stroke path unchanged. */
     internal fun snapshotForMarks(): FloatArray? {
         val n = _rawPath.size
-        if (shortLetterStroke != null || n !in 7..512 || n != _smoothedPath.size ||
-            n != _timestamps.size || SMOOTHING_WINDOW == 1) return null
+        if (!hybridMarksAtDown || shortLetterStroke != null || n !in 7..512 || n != _smoothedPath.size ||
+            n != _timestamps.size) return null
         val xy = FloatArray(2*n)
         for (i in 0 until n) {
             xy[2*i] = _rawPath[i].x
@@ -517,6 +518,7 @@ open class ImprovedSwipeGestureRecognizer {
      */
     fun reset() {
         shortLetterStroke = null
+        hybridMarksAtDown = false
         _rawPath.clear()
         _smoothedPath.clear()
         _timestamps.clear()

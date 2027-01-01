@@ -803,6 +803,7 @@ class Pointers(
             val shiftActive = manualSwipeShift()
             val shiftLocked = _handler.isShiftLocked()
             _swipeRecognizer.startSwipe(x, y, key, shiftActive, shiftLocked)
+            _swipeRecognizer.hybridMarksAtDown = snap.swipe_engine_mode == "polish_hybrid"
         }
 
         // Don't take latched modifiers into account if an other key is pressed.
