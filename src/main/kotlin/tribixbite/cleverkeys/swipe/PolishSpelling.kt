@@ -415,7 +415,109 @@ internal class PolishSpelling private constructor(
         return count
     }
 
-    private fun prefer(raw: Line, coords: FloatArray, slate: PredictionResult,
+    // Two neighbouring keys can shift together on a long diagonal with
+    // almost no change in path length. Require the rest of the word to agree.
+    private fun parallelPair(a: String, b: String): Int {
+        if (a.length != b.length || a.first() != b.first() || a.last() != b.last()) return -1
+        val i = a.indices.firstOrNull { a[it] != b[it] } ?: return -1
+        if (i+2 >= a.length || !a.regionMatches(i+2,b,i+2,a.length-i-2)) return -1
+        val u = a[i]-'a'
+        val v = a[i+1]-'a'
+        val r = b[i]-'a'
+        val s = b[i+1]-'a'
+        val shift = x[r]-x[u]
+        if (abs(shift) !in 0.8f..1.2f || abs(x[s]-x[v]-shift) > 0.15f ||
+            abs(y[u]-y[r]) > 0.15f || abs(y[v]-y[s]) > 0.15f ||
+            abs(y[u]-y[v]) !in 0.75f..1.25f || abs(x[v]-x[u]) < 3f) return -1
+        val left = x[a[i-1]-'a']
+        val right = x[a[i+2]-'a']
+        val dir = x[v]-x[u]
+        if ((x[u]-left)*dir <= 0f || (right-x[v])*dir <= 0f ||
+            (x[r]-left)*dir <= 0f || (right-x[s])*dir <= 0f) return -1
+        return i
+    }
+
+    // Integrate time in equal-width windows, including fractions of
+    // segments. Only the matching pass over a key counts, never the return.
+    private fun slowerAtBoth(points: List<TracePoint>, coords: FloatArray, raw: Line,
+                             a: String, b: String, i: Int): Boolean {
+        if (points.size < 10 || points.first().tMillis <= 0L ||
+            points.last().tMillis-points.first().tMillis !in 100L..1800L) return false
+        val keys = intArrayOf(a[i]-'a',a[i+1]-'a',b[i]-'a',b[i+1]-'a')
+        val times = FloatArray(4)
+        val dir = sign(x[keys[1]]-x[keys[0]])
+        val expected = FloatArray(4)
+        for ((base,path) in listOf(0 to a,2 to b)) {
+            var length = 0f
+            for (j in 1 until path.length) {
+                val k = path[j]-'a'
+                val prev = path[j-1]-'a'
+                length += hypot(x[k]-x[prev],y[k]-y[prev])
+                if (j == i || j == i+1) expected[base+j-i] = length
+            }
+            expected[base] *= raw.length/length
+            expected[base+1] *= raw.length/length
+        }
+        var along = 0f
+        for (j in 1 until points.size) {
+            val dt = points[j].tMillis-points[j-1].tMillis
+            if (dt !in 0L..80L) return false
+            val start = coords[2*j-2]
+            val top = coords[2*j-1]
+            val dx = coords[2*j]-start
+            val dy = coords[2*j+1]-top
+            val length = hypot(dx,dy)
+            along += length
+            if (dx*dir < -0.07f || dt == 0L) continue
+            for (k in keys.indices) {
+                if (abs(along-length/2-expected[k]) > 1.15f) continue
+                val center = x[keys[k]]-start
+                val lo: Float
+                val hi: Float
+                if (abs(dx) < 0.001f) {
+                    if (abs(center) > 0.40f) continue
+                    lo = 0f
+                    hi = 1f
+                } else {
+                    val t = center/dx
+                    val radius = 0.40f/abs(dx)
+                    lo = maxOf(0f,t-radius)
+                    hi = minOf(1f,t+radius)
+                    if (hi <= lo) continue
+                }
+                if (abs(top+dy*((lo+hi)/2)-y[keys[k]]) <= 0.58f)
+                    times[k] += dt.toFloat()*(hi-lo)
+            }
+        }
+        return (0..1).all { times[it] >= 5f && times[it+2] >= maxOf(times[it]+16f,1.75f*times[it]) }
+    }
+
+    private fun parallelReading(raw: Line, coords: FloatArray, points: List<TracePoint>,
+                                slate: PredictionResult, leader: String, blocked: Set<String>): PredictionResult {
+        var index = -1
+        var position = -1
+        var other = ""
+        for (j in 1 until minOf(16,slate.words.size)) {
+            val word = slate.words[j]
+            if (word.length != leader.length) continue
+            val path = fold(word) ?: continue
+            val at = parallelPair(leader,path)
+            if (at < 0 || path in blocked || reading(path) != word) continue
+            if (index >= 0) return slate
+            index = j
+            position = at
+            other = path
+        }
+        if (index < 0) return slate
+        val alt = line(other)
+        if (ordinaryCost(alt,line(leader)) > 0.05f || ordinaryCost(raw,alt) > 0.35f) return slate
+        if (slowerAtBoth(points,coords,raw,leader,other,position))
+            return promote(slate,index).copy(shortPolishHint=slate.words.first())
+        // No timing, one slow key, or a tie: protect both in the strip.
+        return slate.copy(shortPolishHint=slate.words[index])
+    }
+
+    private fun prefer(raw: Line, coords: FloatArray, points: List<TracePoint>, slate: PredictionResult,
                        blocked: Set<String>): PredictionResult {
         val words = slate.words
         if (words.size !in 2..128 || slate.scores.size != words.size || slate.languages != null) return slate
@@ -425,6 +527,7 @@ internal class PolishSpelling private constructor(
             abs(raw.samples[at+1]-y[key-'a']) <= 0.72f
         if (!close(0,leader.first()) || !close(2*N-2,leader.last())) return slate
         val initial = ordinaryCost(raw,line(leader))
+        if (initial <= 0.35f) return parallelReading(raw,coords,points,slate,leader,blocked)
         if (initial < 0.78f) return slate
         var best = initial
         var next = Float.POSITIVE_INFINITY
@@ -449,6 +552,11 @@ internal class PolishSpelling private constructor(
         val expected = horizontalTurns(candidate.length) { x[candidate[it]-'a'] }
         if (observed != expected) return slate
 
+        return promote(slate,winner)
+    }
+
+    private fun promote(slate: PredictionResult, winner: Int): PredictionResult {
+        val words = slate.words
         // Add only enough support to put the winner just ahead of the
         // previous leader. Preserve the relative votes of all other words.
         val support = slate.scores.first()+20
@@ -473,8 +581,12 @@ internal class PolishSpelling private constructor(
         }
         val raw = sample(coords)
         if (raw.length !in 2.5f..140f) return slate
-        val ranked = if (hybrid) prefer(raw,coords,slate,blocked) else slate
+        val ranked = if (hybrid) prefer(raw,coords,points,slate,blocked) else slate
+        if (ranked.shortPolishHint != null) return ranked
         val hint = suggestion(raw,coords,ranked.words,blocked) ?: return ranked
+        // A spelling variant may use a different key sequence from its
+        // displayed word. Protect the literal form on every hint path.
+        if (blocked.isNotEmpty() && fold(hint)?.let { collapse(it) in blocked } == true) return ranked
         return ranked.copy(shortPolishHint=hint)
     }
 

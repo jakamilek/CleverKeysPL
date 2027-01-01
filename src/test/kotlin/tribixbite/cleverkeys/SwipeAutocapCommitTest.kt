@@ -243,6 +243,65 @@ class SwipeAutocapCommitTest {
         check(index.suggest(trace("pisanie"),1000f,400f,listOf("pisanie","panie"),emptySet()) == null)
     }
 
+    @Test fun neighbouringDiagonalNeedsTimingEvidenceAtBothInteriorKeys() {
+        val keys = ArrayList<SwipeKey>()
+        listOf("qwertyuiop","asdfghjkl","zxcvbnm").forEachIndexed { row, labels ->
+            labels.forEachIndexed { col, ch ->
+                keys.add(SwipeKey(keys.size,ch.toString(),(col+0.5f+row*0.5f)/10f,
+                    (row+0.5f)/4f,0.1f,0.25f,row,col,true))
+            }
+        }
+        val dictionary = ArrayBackedDictionary("pl",1L,arrayOf("pisał","podał","pisać","podać",
+            "pisała","podała","padać","polać","podal","pisali","podali"))
+        val index = checkNotNull(PolishSpelling.build(dictionary,keys))
+        fun trace(path: String, pauses: Set<Int>, timed: Boolean): List<TracePoint> {
+            val result = ArrayList<TracePoint>()
+            var tick = 100L
+            val centers = path.map { letter -> keys.single { it.label.single() == letter } }
+            fun add(u: Float,v: Float) {
+                result.add(TracePoint(1000f*u,400f*v,if (timed) tick else 0L))
+            }
+            add(centers[0].cx,centers[0].cy)
+            for (i in 1 until centers.size) {
+                val a = centers[i-1]
+                val b = centers[i]
+                val steps = kotlin.math.ceil(kotlin.math.hypot((b.cx-a.cx)*10f,(b.cy-a.cy)*4f)*4f).toInt()
+                for (j in 1..steps) {
+                    tick += 8
+                    add(a.cx+(b.cx-a.cx)*j/steps,a.cy+(b.cy-a.cy)*j/steps)
+                }
+                if (i in pauses) {
+                    tick += 45
+                    add(b.cx,b.cy)
+                }
+            }
+            return result
+        }
+        for ((path,first,desired) in listOf(Triple("podal","pisał","podał"),
+                Triple("pisal","podał","pisał"),Triple("podac","pisać","podać"),
+                Triple("pisac","podać","pisać"),Triple("podala","pisała","podała"),
+                Triple("pisali","podali","pisali"))) {
+            val slate = PredictionResult(listOf(first,"padać","polać",desired),listOf(500,333,167,0))
+            fun pick(pauses: Set<Int>, timed: Boolean = true, blocked: Set<String> = emptySet(),
+                     hybrid: Boolean = true, source: PredictionResult = slate) =
+                index.resolve(trace(path,pauses,timed),1000f,400f,source,blocked,hybrid)
+            val both = setOf(1,2)
+            val moved = pick(both)
+            check(moved.words.take(2) == listOf(desired,first)) { "$path $moved" }
+            check(moved.shortPolishHint == first && moved.scores.size == moved.words.size)
+            check(pick(both,source=moved.copy(shortPolishHint=null)).words == moved.words)
+            for (pause in listOf(emptySet(),setOf(1),setOf(2))) {
+                val unchanged = pick(pause)
+                check(unchanged.words == slate.words && unchanged.shortPolishHint == desired) { "$path $unchanged" }
+            }
+            check(pick(both,timed=false).words == slate.words)
+            check(pick(both,hybrid=false).words == slate.words)
+            check(pick(both,blocked=setOf(path)).words == slate.words)
+            val absent = slate.copy(words=slate.words.take(3),scores=slate.scores.take(3))
+            check(pick(both,source=absent).words == absent.words)
+        }
+    }
+
     @Test fun hybridPromotesOnlyUnambiguousInteriorTurnsAlreadyDecoded() {
         val keys = ArrayList<SwipeKey>()
         listOf("qwertyuiop","asdfghjkl","zxcvbnm").forEachIndexed { row, labels ->
@@ -289,7 +348,8 @@ class SwipeAutocapCommitTest {
         }
         val absent = decode("przyjade",travel.take(3))
         check(absent.words == travel.take(3) && absent.shortPolishHint == "przyjadę") { absent.toString() }
-        check(decode("przyjade",travel.take(3),blocked=setOf("przyjade")).shortPolishHint == null)
+        val protectedResult = decode("przyjade",travel.take(3),blocked=setOf("przyjade"))
+        check(protectedResult.shortPolishHint == null) { protectedResult.toString() }
         check(decode("przyjde",travel).words == travel)
         check(decode("przyjade",travel,blocked=setOf("przyjde")).words == travel)
         check(decode("podal",listOf("padał","podał","podal")).words.first() == "padał")
