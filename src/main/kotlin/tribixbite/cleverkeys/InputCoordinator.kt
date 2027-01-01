@@ -704,7 +704,7 @@ class InputCoordinator(
         wasShiftActive: Boolean,
         wasShiftLocked: Boolean,
         replaceSelected: ((List<String>) -> Unit)?,
-        markPathPx: FloatArray?
+        markPathPx: FloatArray? = null // CTC fallback has no local mark snapshot
     ) {
         if (swipePath.isNullOrEmpty() || timestamps == null) return
         val keyboard = keyboardView.getKeyboard() ?: return

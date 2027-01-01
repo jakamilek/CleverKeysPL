@@ -716,6 +716,8 @@ for target,style in ([(word,'plain') for word in forms] +
                   if n.get('package')=='tribixbite.cleverkeys.debug' and
                   n.get('text','').strip() in visible})
     print('CK613.1 stroke',style,target,'committed',repr(actual),'chips',chips,flush=True)
+    if style!='plain':
+        print('CK613.1 marked',style,target,'automatic',actual==prefix+target,flush=True)
     if not actual.startswith(prefix) or len(actual)<=len(prefix) or not (target in visible or actual==prefix+target):
         unavailable.append((style,target,actual,visible))
 assert not unavailable,unavailable
