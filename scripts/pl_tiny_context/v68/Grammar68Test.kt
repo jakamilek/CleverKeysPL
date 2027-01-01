@@ -107,6 +107,20 @@ class Grammar68Test {
         check(ReviewText(typed,typed.length,typed.length).edit(moves).text == samples.first())
     }
 
+    @Test fun nounEvidenceForConfusableSwipes() {
+        for (word in listOf("panią","panie","panien","pani","pisanie","pisania","podanie","podania",
+                "rękę","tekę","pytanie","pytania","moje","twoje","jest","są")) {
+            val mask = forms.flags(word)
+            println("CK612 reading $word flags=$mask noun=" + (mask and PolishForms.NOUN != 0) +
+                " gen=" + (mask and PolishForms.GEN != 0) + " neut=" + (mask and PolishForms.NEUT != 0))
+            check(mask != 0) { word }
+        }
+        check(forms.flags("panią") and PolishForms.GEN == 0)
+        check(forms.flags("panie") and PolishForms.NEUT == 0)
+        check(forms.flags("podania") and PolishForms.GEN != 0)
+        check(forms.flags("podanie") and PolishForms.NEUT != 0)
+    }
+
     @Test fun morphology() {
         for ((word,mask) in listOf("droga" to PolishForms.FEM,"samochód" to PolishForms.MASC,
                 "dziecko" to PolishForms.NEUT,"kamilu" to PolishForms.NAME_VOC,
