@@ -13,6 +13,11 @@ internal class ReviewHistory {
     // Current editor only. Store candidate spellings, never touch coordinates.
     private val swipes = LinkedHashMap<Int,List<String>>()
     fun recordSwipe(at: Int, words: List<String>) {
+        // An explicit choice retires the slate even if the spelling is unchanged.
+        if (words.isEmpty()) {
+            swipes.remove(at)
+            return
+        }
         if (at !in 0 until ReviewScope.MAX || words.size !in 1..5 ||
             words.any { it.length !in 3..32 || !it.all(Char::isLetter) }) return
         if (swipes.size >= 24) swipes.remove(swipes.keys.first())

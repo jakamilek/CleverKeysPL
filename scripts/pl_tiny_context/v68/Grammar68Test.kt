@@ -87,6 +87,7 @@ class Grammar68Test {
                 value = after.text
                 val current = value.removePrefix(prefix)
                 println("CK6101 sgjp=$sgjp step=$i raw=$raw result=$current")
+                if (word == "że") check(current == reference.substringBefore(" że ")+" że ") { current }
                 check(current.replace(",","") == words.take(i+1).joinToString(" ")+" ") { value }
                 check(current.none { it == ',' } || reference.startsWith(current.trimEnd())) { value }
             }
@@ -158,7 +159,8 @@ class Grammar68Test {
             "Dzieci nauczyciel uczy.", "Ten dom jest bardzo bardzo duży.", "Wiem że wracasz.",
             "To nie dobry lecz zły wybór.", "Nie wolno.", "Nie wiem.", "Niedziela.",
             "To jest 29 lutego 2023r.", "https://test.pl/5km", "a@5km.pl", "Kod X5kg.",
-            "Mam 5 m.", "Piszemy w domu.", "Na pewno.", "Moje miasto.", "To jest to.")
+            "Mam 5 m.", "Piszemy w domu.", "Na pewno.", "Moje miasto.", "To jest to.",
+            "Pan Niewiem wrócił.", "To nie dobry, lecz zły wybór.", "Nieład.", "Nieprawda.")
         val failures = mutableListOf<String>()
         for ((raw,expected) in pairs + controls.map { it to it }) {
             val marks = PolishLanguage615.edits(raw,prefix.length,forms,index)
@@ -186,7 +188,8 @@ class Grammar68Test {
             "Szedłem powoli, trzymając ręce w kieszeniach.", "Kupię albo samochód, albo motocykl.",
             "Wiem, że jeśli przyjedziesz, wszystko się uda.", "Droga, którą jechałem, była pusta.",
             "To mój sąsiad kupił samochód.", "Kupiłem chleb i mleko.", "Czekam na autobus.",
-            "Stoję przed domem i patrzę w niebo.", "Jest silny jak niedźwiedź.")
+            "Stoję przed domem i patrzę w niebo.", "Jest silny jak niedźwiedź.",
+            "Sprawdzam wszystko co godzinkę.", "Nie było mnie w domu, wobec tego nie odebrałem przesyłki.")
         val failures = mutableListOf<String>()
         for (reference in examples) for (raw in listOf(reference,reference.replace(",","")).distinct()) {
             val marks = mutableListOf<ReviewEdit>()
@@ -213,6 +216,10 @@ class Grammar68Test {
             Triple("Padał mi rękę.",verbs.reversed(),"Podał"),
             Triple("Podał deszcz.",listOf("Podał","Padał"),"Padał"),
             Triple("Podał śnieg.",listOf("Podał","Padał"),"Padał"),
+            Triple("Podał list.",listOf("Podał","Pisał"),null),
+            Triple("Pisał mi książkę.",verbs,null),
+            Triple("Pisał mi rękę.",listOf("Pisał","Podał","Przekazał"),null),
+            Triple("Pisał mi rękę.",listOf("Pisał","Pisała","Padał","Pisałem","Pisały","Podał"),null),
             Triple("Podał mi list.",listOf("Podał","Pisał"),null),
             Triple("Pisał do mnie wczoraj.",verbs,null),
             Triple("Pisał mi rękę.",listOf("Pisał","Padał"),null),
@@ -225,6 +232,38 @@ class Grammar68Test {
         }
         println("CK615 gesture errors "+results)
         check(results.isEmpty()) { results }
+    }
+
+    @Test fun explicitChoiceAndMultilinePreview() {
+        val history = ReviewHistory()
+        fun doc(s: String) = ReviewText(s,s.length,s.length)
+        val before = doc("Pisał ")
+        history.observe(before)
+        history.recordSwipe(0,listOf("Pisał","Podał"))
+        check(history.slates(before).size == 1)
+        history.recordSwipe(0,emptyList())
+        val after = doc("Pisał mi rękę.")
+        history.observe(after)
+        check(history.slates(after).isEmpty())
+        val index = PolishSyntax615(dir.resolve("syntax615.tsv").readText())
+        val raw = doc("do Warszawa.\nmasa 5kg.")
+        val marks = ReviewScope.parts(raw.text).flatMap {
+            PolishLanguage615.edits(raw.text.substring(it),it.first,forms,index)
+        }
+        history.observe(raw)
+        check(marks.size == 2 && marks.all { it.previewOnly })
+        check(ReviewOps.markedScope(raw,raw,marks)?.text == raw.text)
+        check(history.plan(raw,marks,true).isEmpty())
+        val edited = raw.edit(marks)
+        check(edited == doc("do Warszawy.\nmasa 5 kg."))
+        history.committed(edited,marks,false)
+        check(edited.edit(history.entries.map { it.edit }) == raw)
+        history.clear()
+        history.observe(raw)
+        history.ignore(marks.last())
+        history.observe(raw)
+        check(history.blocked(marks.last()) && !history.blocked(marks.first()))
+        println("CK615 explicit choice, two lines, undo and rejection OK")
     }
 
     @Test fun morphology() {

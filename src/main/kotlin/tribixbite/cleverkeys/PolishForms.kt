@@ -192,7 +192,11 @@ internal class PolishSyntax615(private val data: String) {
         val original = old.lowercase()
         val kind = if (wanted == "document") PolishForms.ACC else
             forms.flags(original) and (PolishForms.SG_VERB or PolishForms.PL_VERB or PolishForms.INFINITIVE)
-        if (kind == 0 || wanted in role(original) || wanted != "document" && role(original).isEmpty()) return null
+        val roles = role(original)
+        if (kind == 0 || wanted in roles || wanted != "document" && roles.isEmpty()) return null
+        // Texts can be handed over as well as written, including books.
+        if (wanted == "message" && "transfer" in roles ||
+            wanted == "transfer" && "message" in roles && "text" in obj) return null
         if (wanted == "document" && !original.endsWith("nie") && !original.endsWith("cie")) return null
         val candidate = choices.drop(1).take(4).map { it.lowercase() }.distinct().singleOrNull {
             it.length >= 3 && it.first() == original.first() && it.last() == original.last() &&
@@ -325,11 +329,13 @@ internal object PolishLanguage615 {
                     has(i+1,PolishForms.FEM) && has(i+1,PolishForms.ACC) && !has(i+1,PolishForms.NOM) &&
                     (l == "przez" || l.isNotEmpty() && finite(i-1))) suggest(target,true)
             }
-            // Negated verbs are separate. A dictionary reading of the whole
-            // word vetoes a split, including lexicalised stems beginning nie-.
-            if (x.startsWith("nie") && x.length >= 6 && f[i] == 0 && !forms.recognizes(x)) {
+            // A name-only reading can collide with a negated first-person
+            // verb at the start of a sentence. Preserve names elsewhere.
+            if (x.startsWith("nie") && x.length >= 6 && !forms.recognizes(x)) {
                 val rest = x.drop(3)
                 val mask = forms.flags(rest)
+                if (f[i] != 0 && !(prefix && onlyName(x) && (rest.endsWith('m') || rest.endsWith('ę')) &&
+                        mask and PolishForms.SG_VERB != 0 && (r.isEmpty() || plain(i+1)))) continue
                 if (mask and (PolishForms.INFINITIVE or PolishForms.SG_VERB or PolishForms.PL_VERB) != 0 &&
                     mask and (PolishForms.NOUN or PolishForms.ADJ) == 0) suggest("nie "+rest)
             }

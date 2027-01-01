@@ -2780,6 +2780,11 @@ class SuggestionHandler(
                 keepAlternatives = accepted && isManualSelection && !wasNextWordSelection && !addDot &&
                     !inPasswordField && !inTermuxApp && !hasSpaceAfter &&
                     (repeatChoice != null || replacedSwipeWord != null || currentWord.isNotEmpty())
+                if (accepted && isManualSelection && (replacedSwipeWord != null || repeatChoice != null) &&
+                    preCommitCursorPos >= 0 && addedTrailingSpace && !inPasswordField && hasReviewLine?.invoke() == true) {
+                    val at = preCommitCursorPos + textToInsert.length + (comma?.delta ?: 0) - 1 - writtenWord.length
+                    reviewSlate?.invoke(at,emptyList())
+                }
                 if (isManualSelection) observing?.let { o ->
                     val old = replacedSwipeWord ?: repeatChoice?.word
                     if (accepted && observationValid(o,inputConnection,editorInfo) &&

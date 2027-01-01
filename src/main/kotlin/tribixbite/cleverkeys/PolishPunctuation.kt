@@ -374,6 +374,10 @@ internal object PolishPunctuation {
             if (comma[i] || w[i-1] in boundaries || prep(i-1)) return
             val left = last(i-9,i) ?: return
             if (w[left] in auxiliary || !simple(left+1,i) || (0 until i).any { sub(it) || w[it] in rel }) return
+            // A result connector already introduces the next clause. An
+            // instrumental phrase can modify the following predicate.
+            if ("${word(i-2)} ${word(i-1)}" in consequences ||
+                has(i-2,PolishForms.ADJ) && has(i-1,PolishForms.INST)) return
             val neg = w[i] == "nie"
             val right = if (neg) i+1 else i
             if (pred(right) && closed(right) && right > left+1 && !comma[right] &&
@@ -645,7 +649,7 @@ internal object PolishPunctuation {
                         // Never split the group while waiting for the first
                         // word of its clause. Preserve the existing behaviour
                         // for connectors already licensed without look-ahead.
-                        if (right == null && group !in compound && !closed(i+1)) {
+                        if (right == null && group !in compound && !(closed(i) && group.endsWith(" że")) && !closed(i+1)) {
                             for (gap in a..i) block(gap)
                         } else {
                             phrase(a,i)

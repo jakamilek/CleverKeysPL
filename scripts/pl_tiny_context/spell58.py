@@ -62,7 +62,7 @@ def syntax(path):
         'weather': 'deszcz śnieg grad mżawka ulewa krupa śnieżyca szron',
         'physical': 'ręka dłoń ramię noga piłka klucz torba kubek woda butelka książka talerz kurtka',
         'document': 'podanie wniosek prośba skarga dokument pozew zaświadczenie reklamacja pismo',
-        'text': 'wiadomość list tekst odpowiedź email wiersz artykuł notatka zdanie słowo',
+        'text': 'książka wiadomość list tekst odpowiedź email wiersz artykuł notatka zdanie słowo',
     }
     by_lemma = defaultdict(set)
     for group, words in groups.items():

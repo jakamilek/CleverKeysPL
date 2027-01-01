@@ -581,6 +581,29 @@ for raw,expected in [('do Warszawa.', 'Warszawy'), ('masa 5kg.', '5 kg')]:
     verify(raw)
     candidate=row(nodes,expected)
     print('CK615 Android proposal',candidate.get('text'),flush=True)
+    assert '→ '+expected in candidate.get('text')
+    if raw=='masa 5kg.':
+        touch(candidate)
+        time.sleep(1)
+        verify('masa 5 kg.')
+        undo_edit(raw)
+# Test the actual IME label and character after a manual Shift override.
+clear_draft()
+nodes=inspect('empty editor before Shift')
+def check_case(nodes,upper):
+    letter=next(n for n in nodes if n.get('content-desc','').lower()=='a')
+    shift=next(n for n in nodes if n.get('content-desc')=='Shift')
+    assert letter.get('content-desc')==('A' if upper else 'a')
+    assert shift.get('checked')==str(upper).lower()
+    return letter,shift
+letter,shift=check_case(nodes,True)
+touch(shift)
+nodes=inspect('manual lowercase in empty editor')
+letter,shift=check_case(nodes,False)
+touch(letter)
+time.sleep(1)
+verify('a')
+print('CK615 empty field and manual Shift OK',flush=True)
 # Manual punctuation still enables Shift on the next key.
 clear_draft()
 # Inject the draft, then tap Space through the IME. ADB input text bypasses
