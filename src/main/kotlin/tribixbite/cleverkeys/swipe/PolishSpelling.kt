@@ -549,15 +549,203 @@ internal class PolishSpelling private constructor(
         return slate.copy(shortPolishHint=slate.words[index])
     }
 
+    // A local turn describes a particular PASS over a key. Never reuse it
+    // on a later crossing, or save touch points beyond this worker call.
+    private class Mark(val key: Int, val distance: Float, val weight: Int)
+    private class MarkedStroke(val line: Line, val marks: List<Mark>)
+
+    private fun markedStroke(coords: FloatArray, points: List<TracePoint>, raw: Line): MarkedStroke? {
+        val n = points.size
+        if (n !in 7..512) return null
+        val path = FloatArray(coords.size)
+        val times = LongArray(n)
+        val loops = BooleanArray(n)
+        var size = 0
+        var loopCount = 0
+        var i = 0
+        var timed = points.first().tMillis > 0L &&
+            points.last().tMillis - points.first().tMillis in 100L..2200L
+        while (i < n) {
+            if (i % 32 == 0 && Thread.currentThread().isInterrupted) return null
+            val u = coords[2*i]
+            val v = coords[2*i+1]
+            path[2*size] = u
+            path[2*size+1] = v
+            times[size] = points[i].tMillis
+            if (i > 0 && times[size]-points[i-1].tMillis !in 0L..80L) timed = false
+            // A short, nearly closed circuit, with signed area. Straight
+            // out-and-back strokes, jitter and wide detours are not loops.
+            if (i > 0 && i+5 < n) {
+                var minX = u
+                var maxX = u
+                var minY = v
+                var maxY = v
+                var twiceArea = 0f
+                var length = 0f
+                var end = -1
+                var bestArea = 0f
+                for (j in i+1..minOf(i+24,n-2)) {
+                    val a = coords[2*j]
+                    val b = coords[2*j+1]
+                    minX = minOf(minX,a)
+                    maxX = maxOf(maxX,a)
+                    minY = minOf(minY,b)
+                    maxY = maxOf(maxY,b)
+                    val width = maxX-minX
+                    val height = maxY-minY
+                    if (maxOf(width,height) > 0.88f) break
+                    val prevX = coords[2*j-2]
+                    val prevY = coords[2*j-1]
+                    length += hypot(a-prevX,b-prevY)
+                    if (length > 3.2f) break
+                    twiceArea += (prevX-u)*(b-v) - (prevY-v)*(a-u)
+                    if (j-i < 4 || minOf(width,height) < 0.20f || length < 0.70f ||
+                        hypot(a-u,b-v) > minOf(0.22f,0.42f*maxOf(width,height))) continue
+                    val area = abs(twiceArea)
+                    if (area < maxOf(0.072f,0.82f*width*height) ||
+                        area < 0.076f*length*length || area <= bestArea) continue
+                    bestArea = area
+                    end = j
+                    path[2*size] = (minX+maxX)/2
+                    path[2*size+1] = (minY+maxY)/2
+                }
+                if (end >= 0) {
+                    if (++loopCount > 6) return null
+                    loops[size] = true
+                    i = end
+                    timed = false // do not count circling as a second dwell
+                }
+            }
+            size++
+            i++
+        }
+        if (size < 3) return null
+        val shape = if (loopCount == 0) raw else sample(path.copyOf(size*2))
+        if (shape.length !in 2.5f..140f) return null
+        val arc = FloatArray(size)
+        for (j in 1 until size) arc[j] = arc[j-1] +
+            hypot(path[2*j]-path[2*j-2],path[2*j+1]-path[2*j-1])
+        val rate = (times[size-1]-times[0]).toFloat()/shape.length
+        val marks = ArrayList<Mark>(6)
+        var left = 0
+        var right = 0
+        for (j in 1 until size-1) {
+            val pos = arc[j]
+            if (pos < 0.48f || shape.length-pos < 0.48f) continue
+            // Measure across a fraction of a key, independent of sample rate.
+            while (left+1 < j && pos-arc[left+1] >= 0.34f) left++
+            right = maxOf(right,j+1)
+            while (right < size-1 && arc[right]-pos < 0.34f) right++
+            val u = path[2*j]
+            val v = path[2*j+1]
+            val ax = u-path[2*left]
+            val ay = v-path[2*left+1]
+            val bx = path[2*right]-u
+            val by = path[2*right+1]-v
+            val scale = hypot(ax,ay)*hypot(bx,by)
+            val bend = scale >= 0.075f && ax*bx+ay*by <= 0.57f*scale
+            val span = arc[right]-arc[left]
+            val slow = timed && span < 1.65f && times[right]-times[left] >= maxOf(38f,2f*rate*span)
+            val weight = when {
+                loops[j] -> 4
+                bend && slow -> 5
+                bend -> 3
+                slow -> 2
+                else -> continue
+            }
+            val key = nearest(u,v)[0]
+            if (key < 0 || hypot(u-x[key],v-y[key]) > 0.43f) continue
+            val last = marks.lastOrNull()
+            if (last != null && pos-last.distance < 0.64f) {
+                if (last.weight >= weight) continue
+                marks.removeAt(marks.lastIndex)
+            }
+            if (marks.size == 12) return null
+            marks.add(Mark(key,pos,weight))
+        }
+        if (marks.none { it.weight >= 3 }) return null
+        return MarkedStroke(shape,marks)
+    }
+
+    // Bit k represents an observed mark explained by this candidate at
+    // the correct distance along the gesture. Common corners cancel out.
+    private fun explained(stroke: MarkedStroke, path: String, template: Line): Int {
+        var mask = 0
+        var distance = 0f
+        for (i in 1 until path.lastIndex) {
+            val a = path[i-1]-'a'
+            val b = path[i]-'a'
+            distance += hypot(x[b]-x[a],y[b]-y[a])
+            val at = distance*stroke.line.length/template.length
+            for (j in stroke.marks.indices) {
+                val m = stroke.marks[j]
+                if (b == m.key && abs(at-m.distance) <= 0.66f) mask = mask or (1 shl j)
+            }
+        }
+        return mask
+    }
+
+    private fun strength(stroke: MarkedStroke, bits: Int): Int {
+        var score = 0
+        for (j in stroke.marks.indices) if (bits and (1 shl j) != 0) score += stroke.marks[j].weight
+        return score
+    }
+
+    private fun markedChoice(stroke: MarkedStroke, slate: PredictionResult, leader: String,
+                             blocked: Set<String>): PredictionResult? {
+        val template = line(leader)
+        val initial = ordinaryCost(stroke.line,template)
+        if (initial > 0.48f) return null
+        val baseline = explained(stroke,leader,template)
+        if (strength(stroke,baseline.inv()) < 4) return null
+        var best = 0
+        var next = 0
+        var winner = 0
+        val paths = HashSet<String>()
+        paths.add(leader)
+        for (j in 1 until minOf(16,slate.words.size)) {
+            val word = slate.words[j]
+            val path = fold(word) ?: continue
+            if (path.length !in 4..12 || path.first() != leader.first() || path.last() != leader.last() ||
+                abs(path.length-leader.length) > 2) continue
+            // A loop may mean a doubled letter. Leave that decision to the
+            // decoder, as well as homographs and user-protected readings.
+            val compact = collapse(path)
+            if (compact != path || !paths.add(path)) return null
+            val other = line(path)
+            val cost = ordinaryCost(stroke.line,other)
+            if (cost > 0.32f || cost-initial > 0.065f || ordinaryCost(template,other) > 0.18f) continue
+            val found = explained(stroke,path,other)
+            val gained = found and baseline.inv()
+            val lost = baseline and found.inv()
+            val score = strength(stroke,gained)-strength(stroke,lost)
+            if (score < 4 || strength(stroke,lost) >= 3) continue
+            // Two different intermediate keys need two independent marks.
+            val pair = parallelPair(leader,path) >= 0 || path.length == leader.length+2
+            if (pair && (Integer.bitCount(gained) < 2 || score < 5)) continue
+            if (path in blocked || reading(path) != word) return null
+            if (score > best) {
+                next = best
+                best = score
+                winner = j
+            } else next = maxOf(next,score)
+        }
+        if (winner == 0 || best-next < 2 || Thread.currentThread().isInterrupted) return null
+        return promote(slate,winner).copy(shortPolishHint=slate.words.first())
+    }
+
     private fun prefer(raw: Line, coords: FloatArray, points: List<TracePoint>, slate: PredictionResult,
-                       blocked: Set<String>): PredictionResult {
+                       blocked: Set<String>, stroke: MarkedStroke?): PredictionResult {
         val words = slate.words
         if (words.size !in 2..128 || slate.scores.size != words.size || slate.languages != null) return slate
         val leader = fold(words.first()) ?: return slate
-        if (leader.length !in 5..12 || leader in blocked || leader != collapse(leader)) return slate
+        if (leader.length !in 4..12 || leader in blocked || leader != collapse(leader)) return slate
         fun close(at: Int, key: Char) = abs(raw.samples[at]-x[key-'a']) <= 0.72f &&
             abs(raw.samples[at+1]-y[key-'a']) <= 0.72f
         if (!close(0,leader.first()) || !close(2*N-2,leader.last())) return slate
+        if (stroke != null && slate.shortPolishHint == null)
+            markedChoice(stroke,slate,leader,blocked)?.let { return it }
+        if (leader.length < 5) return slate
         val initial = ordinaryCost(raw,line(leader))
         if (initial <= 0.35f) return parallelReading(raw,coords,points,slate,leader,blocked)
         if (initial < 0.78f) return slate
@@ -613,11 +801,14 @@ internal class PolishSpelling private constructor(
         }
         val raw = sample(coords)
         if (raw.length !in 2.5f..140f) return slate
-        val ranked = if (hybrid) prefer(raw,coords,points,slate,blocked) else slate
+        val stroke = if (hybrid && slate.languages == null && slate.words.size in 2..128 &&
+            slate.words.first().length in 4..12 && slate.scores.size == slate.words.size)
+            markedStroke(coords,points,raw) else null
+        val ranked = if (hybrid) prefer(raw,coords,points,slate,blocked,stroke) else slate
         if (ranked.shortPolishHint != null) return ranked
         val alternatives = if (hybrid && slate.languages == null && ranked.words.isNotEmpty() &&
             fold(ranked.words.first())?.let { it !in blocked } == true) ArrayList<String>(4) else null
-        val hint = suggestion(raw,coords,ranked.words,blocked,alternatives)
+        val hint = suggestion(stroke?.line ?: raw,coords,ranked.words,blocked,alternatives)
         // A shorter reading can hide both long diagonals. Compare just the
         // dictionary hits from the existing scan. Never promote over the seed.
         if (alternatives != null && alternatives.size >= 2 && !Thread.currentThread().isInterrupted) {
@@ -628,8 +819,11 @@ internal class PolishSpelling private constructor(
                 if (pos < 0 || ordinaryCost(line(a),line(b)) > 0.05f) continue
                 val first = alternatives[i]
                 val second = alternatives[j]
-                val swap = slowerAtBoth(points,coords,raw,a,b,pos) ||
-                    (hint == second && !slowerAtBoth(points,coords,raw,b,a,pos))
+                val diff = if (stroke == null) 0 else
+                    strength(stroke,explained(stroke,b,line(b))) - strength(stroke,explained(stroke,a,line(a)))
+                val swap = if (abs(diff) >= 3) diff > 0 else
+                    slowerAtBoth(points,coords,raw,a,b,pos) ||
+                        (hint == second && !slowerAtBoth(points,coords,raw,b,a,pos))
                 val pair = if (swap) listOf(second,first) else listOf(first,second)
                 return ranked.copy(shortPolishHint=pair.first(),polishCrossings=pair)
             }

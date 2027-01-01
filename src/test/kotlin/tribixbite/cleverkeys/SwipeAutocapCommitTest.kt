@@ -359,6 +359,86 @@ class SwipeAutocapCommitTest {
         }
     }
 
+    @Test fun hybridLocalMarksUseTheCorrectPassAndRequireIndependentEvidence() {
+        val keys = ArrayList<SwipeKey>()
+        listOf("qwertyuiop","asdfghjkl","zxcvbnm").forEachIndexed { row, labels ->
+            labels.forEachIndexed { col, ch ->
+                keys.add(SwipeKey(keys.size,ch.toString(),(col+0.5f+row*0.5f)/10f,
+                    (row+0.5f)/4f,0.1f,0.25f,row,col,true))
+            }
+        }
+        val index = checkNotNull(PolishSpelling.build(ArrayBackedDictionary("pl",1L,
+            arrayOf("panie","pisanie","podanie","pisał","podał","pisać","podać","kota","kora",
+                "listy","lisy","podania","pisania","panią","panien","panienko")),keys))
+        fun trace(path: String, marks: Set<Int>, style: String, radius: Float = 0.26f,
+                  shift: Float = 0f): List<TracePoint> {
+            val result = ArrayList<TracePoint>()
+            val centers = path.map { c -> keys.single { it.label.single() == c } }
+            fun point(u: Float, v: Float) {
+                result.add(TracePoint((u+shift)*100f,(v-shift)*100f,0L))
+            }
+            for ((i,k) in centers.withIndex()) {
+                val u = k.cx*10
+                val v = k.cy*4
+                if (i !in marks) point(u,v)
+                else if (style == "turn") {
+                    point(u+0.35f,v)
+                    point(u,v+0.38f)
+                    point(u-0.35f,v)
+                } else {
+                    for (t in 0..8) {
+                        val angle = t*Math.PI/4 * (if (style == "reverse") -1 else 1)
+                        point(u+radius*kotlin.math.cos(angle).toFloat(),v+radius*kotlin.math.sin(angle).toFloat())
+                    }
+                }
+            }
+            return result
+        }
+        fun pick(points: List<TracePoint>, words: List<String>, hybrid: Boolean = true,
+                 protectedKeys: Set<String> = emptySet()) =
+            index.resolve(points,1000f,400f,PredictionResult(words,words.indices.map { 360-it*50 }),protectedKeys,hybrid)
+        val both = setOf(1,2)
+        for ((path,leader,desired) in listOf(
+                Triple("pisanie","panie","pisanie"), Triple("podanie","panie","podanie"),
+                Triple("pisania","panią","pisania"), Triple("podania","panią","podania"),
+                Triple("pisal","podał","pisał"), Triple("podal","pisał","podał"),
+                Triple("pisac","podać","pisać"), Triple("podac","pisać","podać"))) {
+            val words = listOf(leader,desired)
+            for (style in listOf("loop","reverse","turn")) {
+                val stroke = trace(path,both,style)
+                val result = pick(stroke,words)
+                check(result.words == words.reversed() && result.shortPolishHint == leader) { "$path $style $result" }
+                check(result.scores.size == 2 && result.scores.first() > result.scores.last())
+                check(pick(stroke,words.reversed()).words == words.reversed())
+                check(pick(stroke,words,hybrid=false).words == words)
+                check(pick(stroke,words,protectedKeys=setOf(path)).words == words)
+            }
+            for (j in listOf(emptySet(),setOf(1),setOf(2)))
+                check(pick(trace(path,j,"loop"),words).words == words) { "$path $j" }
+            check(pick(trace(path,both,"loop",0.03f),words).words == words)
+            check(pick(trace(path,both,"loop",0.22f,0.06f),words).words.first() == desired)
+        }
+        val slate = listOf("panie","panien","panienko")
+        val missing = pick(trace("podanie",both,"loop"),slate)
+        check(missing.words == slate && missing.polishCrossings == listOf("podanie","pisanie")) { missing.toString() }
+        val single = trace("kota",setOf(2),"loop")
+        check(pick(single,listOf("kora","kota")).words.first() == "kota")
+        check(pick(single,listOf("kora","kota","kotta")).words.first() == "kora")
+        check(pick(trace("listy",setOf(3),"reverse"),listOf("lisy","listy")).words.first() == "listy")
+        val inputs = listOf(trace("pisanie",both,"loop"),trace("podanie",both,"turn"),trace("panie",emptySet(),""))
+        val choices = listOf("panie","pisanie","podanie")
+        repeat(120) { pick(inputs[it%3],choices) }
+        val samples = LongArray(600) { i ->
+            val start = System.nanoTime()
+            val result = pick(inputs[i%3],choices)
+            val elapsed = System.nanoTime()-start
+            check(result.words.first() == listOf("pisanie","podanie","panie")[i%3]) { "$i $result" }
+            elapsed
+        }
+        samples.sort()
+        println("CK613 resolve synthetic n=600 medianNs=${samples[300]} p95Ns=${samples[570]}")
+    }
+
     @Test fun hybridPromotesOnlyUnambiguousInteriorTurnsAlreadyDecoded() {
         val keys = ArrayList<SwipeKey>()
         listOf("qwertyuiop","asdfghjkl","zxcvbnm").forEachIndexed { row, labels ->
