@@ -222,6 +222,9 @@ internal object PolishLanguage615 {
     private val short = setOf("mi","ci","mu","go","się","jej","ich","nam","im","wam")
     private val avoidDuplicate = setOf("to","że","co","jak","czy","tak","nie","i","albo","ani","jeszcze","bardzo","już","sam","sama")
     private val splitPrefix = setOf("na","po","w","z","za","od","do","bez","przy")
+    private val subjectPronouns = setOf("on","ona","ono","to","ktoś","kto","nikt","coś","nic")
+    private val oblique = setOf("z","ze","w","we","na","do","u","o","od","po","za","przy","przez")
+    private val clauseStarts = setOf("że","bo","lecz","ale","gdy","jeśli","ponieważ")
     private val beforeObject = Regex(""".+(?:łem|łam|łeś|łaś|liśmy|łyśmy|liście|łyście)""")
 
     fun merge(marks: MutableList<ReviewEdit>, proposals: List<ReviewEdit>) {
@@ -286,6 +289,41 @@ internal object PolishLanguage615 {
             val reading = forms.flags(x)
             return reading != 0 && reading and PolishForms.LOWER == 0
         }
+        // The apparent subject can be an object before a singular verb.
+        // Look through modifiers for a possible postposed subject. A
+        // preposition governs its own noun, not the rest of the clause.
+        fun possibleSubjectAfter(left: Int, verb: Int): Boolean {
+            if (!has(left,PolishForms.ACC or PolishForms.GEN or PolishForms.DAT)) return false
+            var governed = false
+            for (p in verb+1 until w.size) {
+                if (!next(p)) {
+                    // A number or other unparsed material may introduce a subject.
+                    return text.substring(ms[p-1].range.last+1,ms[p].range.first).any(Char::isDigit)
+                }
+                val t = w[p]
+                if (t in clauseStarts) break
+                if (t == "się" || t == "nie") continue
+                if (t in oblique ||
+                    has(p,PolishForms.PREP) && !noun(p)) {
+                    governed = true
+                    continue
+                }
+                if (governed) {
+                    if (noun(p) && !has(p,PolishForms.ADJ)) governed = false
+                    continue
+                }
+                if (!plain(p) || t in subjectPronouns) return true
+                if (has(p,PolishForms.SG_NOUN) && has(p,PolishForms.NOM)) {
+                    // Allow an inflected animate object only when its lemma
+                    // has corpus support and the competing subject does not.
+                    if (p == verb+1 && has(p,PolishForms.ACC) &&
+                        !has(p,PolishForms.ADJ) && index.get("A"+t) != null) continue
+                    return true
+                }
+                if (t.length >= 3 && !has(p,PolishForms.LOWER)) return true
+            }
+            return false
+        }
         for ((i,m) in ms.withIndex()) {
             val a = m.range.first
             val x = w[i]
@@ -333,7 +371,7 @@ internal object PolishLanguage615 {
                 !has(i,PolishForms.SG_NOUN or PolishForms.ADJ) && r.isNotEmpty()) {
                 val j = if (r == "nie" || r == "się") i+2 else i+1
                 if (next(j) && plain(j) && has(j,PolishForms.SG_VERB) && !has(j,PolishForms.PL_VERB) &&
-                    (j+1 until w.size).none { finite(it) }) {
+                    (j+1 until w.size).none { finite(it) } && !possibleSubjectAfter(i,j)) {
                     val plural = index.get("V"+w[j])
                     if (plural != null && forms.flags(plural) and PolishForms.PL_VERB != 0)
                         propose(ms[j].range.first,w[j],plural,true)

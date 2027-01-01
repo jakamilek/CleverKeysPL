@@ -295,6 +295,30 @@ class Grammar68Test {
         println("CK6151 four proposals, CRLF, LF, trailing spaces and controls OK")
     }
 
+    @Test fun subjectAfterVerb() {
+        val index = PolishSyntax615(dir.resolve("syntax615.tsv").readText())
+        val controls = listOf("Dzieci bawi mama", "Dzieci bawi klaun.", "Dzieci bawi ich mama.",
+            "Dzieci bawi dziś tata.", "Dzieci nie bawi ten film.", "Dzieci bawi Anna.",
+            "Dzieci bawi w parku klaun.", "Dzieci bawią mamę.", "Dzieci bawią się.",
+            "Wiem, że dzieci bawi mama.", "Psy goni kot.", "Psy goni mały kot.",
+            "Psy goni samochód.", "Psy gonią kota.", "Dzieci uczy nauczyciel.",
+            "Dzieci prowadzi nauczycielka.", "Dzieci widzi lekarz.", "Dzieci bawi ona.")
+        val fixes = listOf("Dzieci bawi się" to "bawią", "Dzieci nie bawi się." to "bawią",
+            "Dzieci bawi się na dworze." to "bawią", "Psy goni kota." to "gonią",
+            "Psy goni piłkę." to "gonią", "Dzieci widzi mamę." to "widzą",
+            "Dzieci uczy się w domu." to "uczą", "Uczniowie czyta książkę." to "czytają")
+        val errors = mutableListOf<String>()
+        for ((raw,expected) in fixes + controls.map { it to "" }) {
+            val prefix = "Start.\n"
+            val marks = PolishLanguage615.edits(raw,prefix.length,forms,index)
+            val actual = marks.filter { it.ending }.map { it.replacement }
+            if (actual != listOf(expected).filter { it.isNotEmpty() }) errors.add("$raw -> $marks")
+            check(marks.all { it.previewOnly && ReviewOps.valid(ReviewText(prefix+raw,0,0),it) })
+        }
+        println("CK616 agreement controls="+controls.size+" fixes="+fixes.size+" errors="+errors)
+        check(errors.isEmpty()) { errors }
+    }
+
     @Test fun morphology() {
         for ((word,mask) in listOf("droga" to PolishForms.FEM,"samochód" to PolishForms.MASC,
                 "dziecko" to PolishForms.NEUT,"kamilu" to PolishForms.NAME_VOC,

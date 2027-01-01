@@ -588,6 +588,18 @@ for raw,expected in [('do Warszawa.', 'Warszawy'), ('masa 5kg.', '5 kg'),
         time.sleep(1)
         verify('masa 5 kg.')
         undo_edit(raw)
+# Check the live preview, including re-analysis after the next word.
+for start,tail,plural in [('Dzieci bawi','mama.','bawią'),('Dzieci bawi','klaun.','bawią'),
+                          ('Psy goni','kot.','gonią'),('Psy goni','kota.','gonią')]:
+    clear_draft()
+    shell('input','text',start.replace(' ','%s')+'%s')
+    time.sleep(2)
+    shell('input','text',tail)
+    nodes=inspect('postposed subject')
+    verify(start+' '+tail)
+    preview=row(nodes,start.split()[0]).get('text','')
+    assert tail in preview and (('→ '+plural in preview)==(tail=='kota.')),preview
+    print('CK616 Android',preview,flush=True)
 # Test the actual IME label and character after a manual Shift override.
 clear_draft()
 nodes=inspect('empty editor before Shift')

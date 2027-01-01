@@ -47,8 +47,13 @@ def morphology(tag, common):
             'impt': 1 << 21, 'adv': 1 << 22, 'prep': 1 << 23}.get(t[0], 0)
 
 
-def syntax(path):
+def syntax(path, train):
     """Keep actual lemma links, which the union of form flags cannot recover."""
+    # Only use the existing public training split. Keep the accusative
+    # preference for animate nouns separate from the union of form flags.
+    noun_counts = Counter(lemma.lower() for row in corpus(train)
+                          for _,pos,_,lemma in row if pos == 'NOUN')
+    objects, subjects = set(), set()
     places = set()
     travel = set("jechać pojechać dojechać przyjechać wyjechać lecieć polecieć wracać wrócić dotrzeć podróżować zmierzać".split())
     travel_forms = set()
@@ -87,6 +92,14 @@ def syntax(path):
             lemma = ident.split(':')[0]
             if not accepted(word.lower()):
                 continue
+            if tag.startswith('subst:sg:') and word.islower() and lemma.islower():
+                _,_,cases,gender,*_ = tag.split(':')
+                readings = cases.split('.')
+                if 'nom' in readings and noun_counts[lemma]:
+                    subjects.add(word)
+                if ('acc' in readings and gender in ('m1','m2') and
+                        lemma != word and noun_counts[lemma] >= 2):
+                    objects.add(word)
             if lemma in travel and word.islower() and tag.startswith(('fin:', 'praet:', 'inf:')):
                 travel_forms.add(word)
             if lemma in by_lemma and word.islower():
@@ -108,6 +121,9 @@ def syntax(path):
                     pairs['C'+prefix+row[b]] = '1'
                     if prefix == 'G':
                         pairs['D'+row[a]] = '1'
+    pairs.update(('A'+word, '1') for word in objects - subjects)
+    print('CK616 supported accusatives',len(objects-subjects),
+          'control', {w:(w in objects, w in subjects, noun_counts[w]) for w in ('kot','kota','mama')})
     pairs.update(('J'+word, '1') for word in travel_forms)
     pairs.update(('R'+key, ','.join(sorted(value))) for key,value in roles.items())
     # Sorted lines let Android look up a key without allocating a large map.
@@ -364,5 +380,5 @@ if __name__ == '__main__':
         continuations(corpus(train))
         fit(list(corpus(train)),list(corpus(dev)))
         source = download(folder,'sgjp.gz',SOURCE,'756a395fe4ad771ad76eb2de8066010af304da15e3c85aa67003090c80af15f9')
-        syntax(source)
+        syntax(source, train)
         dictionary(source)
