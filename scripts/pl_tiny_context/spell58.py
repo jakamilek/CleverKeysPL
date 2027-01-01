@@ -50,6 +50,8 @@ def morphology(tag, common):
 def syntax(path):
     """Keep actual lemma links, which the union of form flags cannot recover."""
     places = set()
+    travel = set("jechać pojechać dojechać przyjechać wyjechać lecieć polecieć wracać wrócić dotrzeć podróżować zmierzać".split())
+    travel_forms = set()
     names, verbs = defaultdict(dict), defaultdict(dict)
     roles = {}
     # Semantic classes apply to whole paradigms. No surface-to-surface
@@ -85,6 +87,8 @@ def syntax(path):
             lemma = ident.split(':')[0]
             if not accepted(word.lower()):
                 continue
+            if lemma in travel and word.islower() and tag.startswith(('fin:', 'praet:', 'inf:')):
+                travel_forms.add(word)
             if lemma in by_lemma and word.islower():
                 roles.setdefault(word, set()).update(by_lemma[lemma])
             if tag.startswith('subst:sg:') and word.istitle() and lemma.istitle():
@@ -102,6 +106,9 @@ def syntax(path):
                 add(pairs, prefix+row[a], row[b])
                 if prefix in ('G','L') and row[a] != row[b] and len(row[a]) >= 6 and ident in places:
                     pairs['C'+prefix+row[b]] = '1'
+                    if prefix == 'G':
+                        pairs['D'+row[a]] = '1'
+    pairs.update(('J'+word, '1') for word in travel_forms)
     pairs.update(('R'+key, ','.join(sorted(value))) for key,value in roles.items())
     # Sorted lines let Android look up a key without allocating a large map.
     data = ''.join(key+'\t'+value+'\n' for key,value in sorted(pairs.items())

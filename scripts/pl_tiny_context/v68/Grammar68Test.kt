@@ -266,6 +266,35 @@ class Grammar68Test {
         println("CK615 explicit choice, two lines, undo and rejection OK")
     }
 
+    @Test fun proposalsSurviveLineBreaks() {
+        val index = PolishSyntax615(dir.resolve("syntax615.tsv").readText())
+        val examples = listOf("Jadę do warszawa." to "Jadę do Warszawy.",
+            "Dzieci bawi się" to "Dzieci bawią się",
+            "Niewiem jak wrócić" to "Nie wiem jak wrócić",
+            "Masa 2,5kg." to "Masa 2,5 kg.")
+        for (sep in listOf("\n"," \n","\r\n"," \r\n")) {
+            val prefix = "Padał deszcz, ulice były mokre."+sep
+            val raw = prefix+examples.joinToString(sep) { it.first }+sep
+            val doc = ReviewText(raw,raw.length,raw.length)
+            val marks = ReviewScope.parts(raw).flatMap {
+                PolishLanguage615.edits(raw.substring(it),it.first,forms,index)
+            }
+            check(marks.size == 4 && marks.all { it.previewOnly && ReviewOps.valid(doc,it) }) { marks }
+            val edited = doc.edit(marks)
+            check(edited.text == prefix+examples.joinToString(sep) { it.second }+sep) { edited }
+            val h = ReviewHistory()
+            h.observe(doc)
+            h.committed(edited,marks,false)
+            check(edited.edit(h.entries.map { it.edit }) == doc)
+        }
+        for (text in listOf("Jadę do szkoły.", "Wracam do domu.", "To warszawa.",
+                "Jadę do miasta rodzinnego.", "Jadę do pracy.", "do\nwarszawa", "Dzieci\nbawi się")) {
+            val edits = PolishLanguage615.edits(text,0,forms,index)
+            check(edits.isEmpty()) { "$text $edits" }
+        }
+        println("CK6151 four proposals, CRLF, LF, trailing spaces and controls OK")
+    }
+
     @Test fun morphology() {
         for ((word,mask) in listOf("droga" to PolishForms.FEM,"samochód" to PolishForms.MASC,
                 "dziecko" to PolishForms.NEUT,"kamilu" to PolishForms.NAME_VOC,

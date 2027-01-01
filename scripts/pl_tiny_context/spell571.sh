@@ -574,7 +574,8 @@ for raw,expected in [
     print('CK69 Android verified',expected)
 # Confirm both a displaced phrase and an inflected word survive the
 # Binder round trip. A preview must not modify the editor on its own.
-for raw,expected in [('do Warszawa.', 'Warszawy'), ('masa 5kg.', '5 kg')]:
+for raw,expected in [('do Warszawa.', 'Warszawy'), ('masa 5kg.', '5 kg'),
+                     ('Jedziemy do warszawa.', 'Warszawy'), ('Masa 2,5kg.', '2,5 kg')]:
     clear_draft()
     shell('input','text',raw.replace(' ','%s'))
     nodes=inspect('contextual review v6.15')

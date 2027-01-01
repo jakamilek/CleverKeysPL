@@ -237,7 +237,16 @@ internal object PolishLanguage615 {
     }
 
     fun edits(text: String, base: Int, forms: PolishForms, index: PolishSyntax615): List<ReviewEdit> {
-        if (text.length !in 3..1024 || text.any { it in "@#_=\\\n\r" } ||
+        // ReviewScope.parts includes the final line separator. Preserve all
+        // offsets, never allow a match to cross into a different line.
+        if (text.length !in 3..1024) return emptyList()
+        val line = text.trimEnd('\r','\n')
+        if (line.length < 3) return emptyList()
+        return lineEdits(line,base,forms,index)
+    }
+
+    private fun lineEdits(text: String, base: Int, forms: PolishForms, index: PolishSyntax615): List<ReviewEdit> {
+        if (text.any { it in "@#_=\\\n\r" } ||
             text.contains("://") || text.contains("www.",true)) return emptyList()
         val out = ArrayList<ReviewEdit>()
         fun propose(a: Int, old: String, value: String, ending: Boolean = false) {
@@ -299,11 +308,23 @@ internal object PolishLanguage615 {
                 l.isNotEmpty() && finite(i-1) && (i+2 until w.size).none { finite(it) }) suggest("ze")
             if (l in genitive || l in setOf("w","we","przy")) {
                 val key = if (l in genitive) "G" else "L"
-                if (raw == x && x.length >= 5 && index.get("C"+key+x) != null) suggest(name(x))
-                else if ((onlyName(x) || raw != x) && x.length >= 3) {
-                    val candidate = index.get(key+x)
-                    if (candidate != null && forms.flags(candidate) != 0) suggest(name(candidate),true)
-                    else if (raw == x && onlyName(x)) suggest(name(x))
+                if (raw == x && x.length >= 5 && index.get("C"+key+x) != null) {
+                    // A following adjective can describe a common noun with
+                    // the very same surface form as a geographic name.
+                    if (!(noun(i) && next(i+1) && has(i+1,PolishForms.ADJ))) suggest(name(x))
+                } else if (x.length >= 3) {
+                    // A lowercase common noun may share a geographic name.
+                    // Require a travel verb and an unambiguous geographic
+                    // paradigm, and never override a valid genitive here.
+                    val destination = l == "do" && raw == x && x.length >= 6 &&
+                        next(i-1) && has(i,PolishForms.NOM) &&
+                        !has(i,PolishForms.GEN or PolishForms.PREP or PolishForms.ADJ) &&
+                        index.get("J"+w[i-2]) != null && index.get("D"+x) != null
+                    if (onlyName(x) || raw != x || destination) {
+                        val candidate = index.get(key+x)
+                        if (candidate != null && forms.flags(candidate) != 0) suggest(name(candidate),true)
+                        else if (raw == x && onlyName(x)) suggest(name(x))
+                    }
                 }
             } else if (plain(i) && !prefix && x.length >= 4 && onlyName(x) && l.isNotEmpty() &&
                 (finite(i-1) || r.isNotEmpty() && finite(i+1))) suggest(name(x))
