@@ -135,7 +135,7 @@ internal fun SettingsActivity.PrivacySection() {
                 var forgetProfile by remember { mutableStateOf(false) }
                 var refresh by remember { mutableIntStateOf(0) }
                 var reviewed by remember { mutableIntStateOf(0) }
-                var counts by remember { mutableStateOf<GestureProfile.Stats?>(null) }
+                var gestureCounts by remember { mutableStateOf<GestureProfile.Stats?>(null) }
                 var baseline by remember(learnedRefreshKey) { mutableStateOf<Int?>(null) }
                 var changed by remember { mutableStateOf<Int?>(null) }
                 var checked by remember { mutableStateOf("") }
@@ -167,7 +167,7 @@ internal fun SettingsActivity.PrivacySection() {
                         reviewed = refresh
                         reportOpen = true
                     }
-                    counts = updated
+                    gestureCounts = updated
                     reading = false
                 }
                 SettingsSwitch(
@@ -182,7 +182,7 @@ internal fun SettingsActivity.PrivacySection() {
                         GestureProfiles.invalidate()
                     }
                 )
-                val data = counts
+                val data = gestureCounts
                 val status = stringResource(when {
                     reading -> R.string.pl_profile_wait
                     failed -> R.string.pl_profile_error

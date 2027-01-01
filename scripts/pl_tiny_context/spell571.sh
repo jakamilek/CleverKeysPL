@@ -773,6 +773,11 @@ for trial in range(2):
         first=count
     else:
         assert count==first
+        touch(next(i for i in dialog if i.get('text')=='Copy statistics'))
+        time.sleep(1)
+        dialog=screen()
+        assert any(i.get('text')=='Copied' for i in dialog)
+        print('CK6132 copy confirmed',flush=True)
     touch(next(i for i in dialog if i.get('text')=='Close'))
     time.sleep(.6)
 print('CK6132 checked stable nonzero count',first,flush=True)

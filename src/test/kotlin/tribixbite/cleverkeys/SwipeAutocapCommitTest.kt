@@ -2599,7 +2599,7 @@ class SwipeAutocapCommitTest {
         model.learn(point,1,0,GestureLabel.KEPT)
         model.learn(point,0,0,GestureLabel.KEPT)
         val data = model.stats()
-        check(before.total == 0 && data.total == 5)
+        check(before.total == 0 && before.different == 0 && data.total == 5)
         check(data.picked == 2 && data.typed == 1 && data.kept == 2)
         check(data.different == 4 && data.fixes == 1 && data.unconfirmed == 1)
         check(data.risks - data.unconfirmed == 1)
